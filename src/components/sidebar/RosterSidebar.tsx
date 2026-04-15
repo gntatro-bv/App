@@ -39,13 +39,14 @@ function ParaChip({ para }: { para: Para }) {
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      className={`px-2 py-1 rounded border bg-amber-50 border-amber-300 cursor-grab text-sm flex justify-between items-center ${isDragging ? "opacity-40" : ""}`}
+      className={`px-2 py-1 rounded border border-slate-400 cursor-grab text-sm flex justify-between items-center ${isDragging ? "opacity-40" : ""}`}
+      style={{ backgroundColor: para.color }}
     >
       <span className="font-medium">{para.name}</span>
       <button
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => setEditing(para.id)}
-        className="text-xs text-amber-800 hover:underline"
+        className="text-xs text-slate-800 hover:underline"
       >
         edit
       </button>

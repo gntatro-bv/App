@@ -4,7 +4,7 @@ import { useScheduleStore } from "../state/useScheduleStore";
 import { computeWarnings } from "../domain/warnings";
 import TopBar from "../components/TopBar";
 import RosterSidebar from "../components/sidebar/RosterSidebar";
-import ScheduleGrid from "../components/grid/ScheduleGrid";
+import StudentGrid from "../components/grid/StudentGrid";
 import WarningsPanel from "../components/warnings/WarningsPanel";
 import StudentDrawer from "../components/drawers/StudentDrawer";
 import ParaDrawer from "../components/drawers/ParaDrawer";
@@ -58,31 +58,40 @@ export default function App() {
     if (!overId) return;
 
     // active id formats: stu:<id> | par:<id> | blk:<id>
-    // over id formats:   cell:<day>:<slot>:<settingId> | block:<blockId>
+    // over id formats:
+    //   scell:<day>:<slot>:<studentId>  (student-column empty cell)
+    //   block:<blockId>                  (existing block — assign para/student)
     const [aKind, aRef] = activeId.split(":");
-    if (overId.startsWith("cell:")) {
-      const [, day, slotStr, settingId] = overId.split(":");
+    const settings = useScheduleStore.getState().roster.settings;
+    const defaultSetting =
+      settings.find((s) => s.kind === "gen-ed") ?? settings[0];
+
+    if (overId.startsWith("scell:")) {
+      const [, day, slotStr, studentId] = overId.split(":");
       const slot = parseInt(slotStr, 10);
-      if (aKind === "blk") {
-        moveBlock(aRef, { day: day as any, startSlot: slot });
-      } else if (aKind === "stu") {
+      if (aKind === "stu") {
+        if (!defaultSetting) return;
         const id = createBlock({
           day: day as any,
           startSlot: slot,
-          endSlot: slot + 2, // default 30 min
-          settingId,
+          endSlot: slot + 1,
+          settingId: defaultSetting.id,
           studentId: aRef,
         });
         useScheduleStore.getState().setSelectedBlock(id);
       } else if (aKind === "par") {
+        if (!defaultSetting) return;
         const id = createBlock({
           day: day as any,
           startSlot: slot,
-          endSlot: slot + 2,
-          settingId,
+          endSlot: slot + 1,
+          settingId: defaultSetting.id,
+          studentId,
           paraId: aRef,
         });
         useScheduleStore.getState().setSelectedBlock(id);
+      } else if (aKind === "blk") {
+        moveBlock(aRef, { day: day as any, startSlot: slot });
       }
     } else if (overId.startsWith("block:")) {
       const blockId = overId.split(":")[1];
@@ -107,7 +116,7 @@ export default function App() {
         ) : (
           <div className="flex-1 flex min-h-0">
             <RosterSidebar />
-            <ScheduleGrid warnings={warnings} />
+            <StudentGrid warnings={warnings} />
             <WarningsPanel warnings={warnings} />
           </div>
         )}

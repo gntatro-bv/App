@@ -33,6 +33,7 @@ function para(id: string, overrides: Partial<Para> = {}): Para {
   return {
     id,
     name: id,
+    color: "#fde68a",
     shiftStart: 8 * 60,
     shiftEnd: 15 * 60 + 30,
     lunch: { lengthMin: 30, windowStart: 11 * 60, windowEnd: 13 * 60 },

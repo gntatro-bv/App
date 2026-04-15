@@ -15,3 +15,20 @@ export const DEFAULT_SETTINGS: Setting[] = [
 export const DEFAULT_DAY_START = 8 * 60;
 export const DEFAULT_DAY_END = 15 * 60 + 30;
 export const DEFAULT_SLOT_MIN = 15;
+
+// Palette for new paras (pastel, high-contrast on black text).
+export const PARA_COLOR_PALETTE = [
+  "#fde68a", // amber
+  "#bbf7d0", // green
+  "#bfdbfe", // blue
+  "#fbcfe8", // pink
+  "#ddd6fe", // violet
+  "#fecaca", // red
+  "#a7f3d0", // teal
+  "#fed7aa", // orange
+];
+
+export function nextParaColor(used: string[]): string {
+  for (const c of PARA_COLOR_PALETTE) if (!used.includes(c)) return c;
+  return PARA_COLOR_PALETTE[used.length % PARA_COLOR_PALETTE.length];
+}

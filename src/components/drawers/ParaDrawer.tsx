@@ -1,6 +1,7 @@
 import { useScheduleStore } from "../../state/useScheduleStore";
 import { fromMinutes, toMinutes } from "../../domain/timeUtils";
 import { computeParaDayTotals } from "../../domain/warnings";
+import { PARA_COLOR_PALETTE } from "../../domain/constants";
 
 export default function ParaDrawer() {
   const editingId = useScheduleStore((s) => s.ui.editingParaId);
@@ -41,6 +42,27 @@ export default function ParaDrawer() {
           onChange={(e) => updatePara(para.id, { name: e.target.value })}
         />
       </label>
+      <div className="mt-2 text-sm">
+        Color
+        <div className="mt-1 flex flex-wrap gap-1">
+          {PARA_COLOR_PALETTE.map((c) => (
+            <button
+              key={c}
+              onClick={() => updatePara(para.id, { color: c })}
+              className={`w-7 h-7 rounded border-2 ${para.color === c ? "border-slate-900" : "border-slate-300"}`}
+              style={{ backgroundColor: c }}
+              aria-label={`Choose ${c}`}
+            />
+          ))}
+          <input
+            type="color"
+            value={para.color}
+            onChange={(e) => updatePara(para.id, { color: e.target.value })}
+            className="w-7 h-7 rounded border border-slate-300 p-0 cursor-pointer"
+            title="Custom color"
+          />
+        </div>
+      </div>
       {timeInput("Shift start", para.shiftStart, (n) => updatePara(para.id, { shiftStart: n }))}
       {timeInput("Shift end", para.shiftEnd, (n) => updatePara(para.id, { shiftEnd: n }))}
 

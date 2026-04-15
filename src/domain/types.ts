@@ -40,6 +40,7 @@ export interface ParaLunchRule {
 export interface Para {
   id: string;
   name: string;
+  color: string; // hex color used on the schedule grid, e.g. "#fde68a"
   shiftStart: number; // minutes since midnight
   shiftEnd: number;
   lunch: ParaLunchRule;
@@ -80,8 +81,14 @@ export interface Roster {
   providers: string[]; // names of OT/Speech providers
 }
 
+export interface DayNote {
+  day: DayOfWeek;
+  text: string;
+}
+
 export interface ScheduleData {
   blocks: Record<string, Block>;
+  notes?: Partial<Record<DayOfWeek, string>>;
 }
 
 // Warnings produced by the pure engine.

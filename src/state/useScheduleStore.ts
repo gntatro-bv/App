@@ -16,6 +16,8 @@ import {
   DEFAULT_DAY_START,
   DEFAULT_SETTINGS,
   DEFAULT_SLOT_MIN,
+  PARA_COLOR_PALETTE,
+  nextParaColor,
 } from "../domain/constants";
 import { uid } from "../domain/timeUtils";
 
@@ -36,7 +38,7 @@ export interface StoreState {
   addStudent: (s: Omit<Student, "id">) => void;
   updateStudent: (id: string, patch: Partial<Student>) => void;
   removeStudent: (id: string) => void;
-  addPara: (p: Omit<Para, "id">) => void;
+  addPara: (p: Omit<Para, "id" | "color"> & { color?: string }) => void;
   updatePara: (id: string, patch: Partial<Para>) => void;
   removePara: (id: string) => void;
   addSetting: (s: Omit<Setting, "id">) => void;
@@ -67,6 +69,9 @@ export interface StoreState {
   setSelectedBlock: (id: string | null) => void;
   setEditingStudent: (id: string | null) => void;
   setEditingPara: (id: string | null) => void;
+
+  // Day notes
+  setDayNote: (day: DayOfWeek, text: string) => void;
 
   // App settings
   updateAppSettings: (patch: Partial<AppSettings>) => void;
@@ -130,9 +135,13 @@ export const useScheduleStore = create<StoreState>()(
         })),
 
       addPara: (p) =>
-        set((st) => ({
-          roster: { ...st.roster, paras: [...st.roster.paras, { ...p, id: uid("par") }] },
-        })),
+        set((st) => {
+          const used = st.roster.paras.map((x) => x.color);
+          const color = p.color || nextParaColor(used);
+          return {
+            roster: { ...st.roster, paras: [...st.roster.paras, { ...p, color, id: uid("par") }] },
+          };
+        }),
       updatePara: (id, patch) =>
         set((st) => ({
           roster: {
@@ -287,6 +296,14 @@ export const useScheduleStore = create<StoreState>()(
           };
         }),
 
+      setDayNote: (day, text) =>
+        set((st) => ({
+          schedule: {
+            ...st.schedule,
+            notes: { ...(st.schedule.notes ?? {}), [day]: text },
+          },
+        })),
+
       setSelectedDay: (d) => set((st) => ({ ui: { ...st.ui, selectedDay: d } })),
       setSelectedBlock: (id) => set((st) => ({ ui: { ...st.ui, selectedBlockId: id } })),
       setEditingStudent: (id) => set((st) => ({ ui: { ...st.ui, editingStudentId: id } })),
@@ -312,11 +329,23 @@ export const useScheduleStore = create<StoreState>()(
     }),
     {
       name: "sped-scheduler-v1",
-      version: 1,
+      version: 2,
       migrate: (persisted: unknown, version: number) => {
-        // Future schema migrations go here.
-        if (version === 1) return persisted as StoreState;
-        return persisted as StoreState;
+        // v1 -> v2: add color to each para; add schedule.notes.
+        const p = persisted as any;
+        if (!p || typeof p !== "object") return p as StoreState;
+        if (version < 2) {
+          const paras = (p.roster?.paras ?? []).map((para: any, i: number) => ({
+            ...para,
+            color: para.color ?? PARA_COLOR_PALETTE[i % PARA_COLOR_PALETTE.length],
+          }));
+          return {
+            ...p,
+            roster: { ...(p.roster ?? {}), paras },
+            schedule: { ...(p.schedule ?? {}), notes: p.schedule?.notes ?? {} },
+          } as StoreState;
+        }
+        return p as StoreState;
       },
     }
   )
@@ -355,7 +384,8 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
   const paras: Para[] = [
     {
       id: uid("par"),
-      name: "Ms. Jordan",
+      name: "Bell",
+      color: PARA_COLOR_PALETTE[0],
       shiftStart: 8 * 60,
       shiftEnd: 15 * 60 + 30,
       lunch: { lengthMin: 30, windowStart: 11 * 60, windowEnd: 13 * 60 },
@@ -365,10 +395,22 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
     },
     {
       id: uid("par"),
-      name: "Mr. Kim",
+      name: "Kapple",
+      color: PARA_COLOR_PALETTE[1],
       shiftStart: 8 * 60,
       shiftEnd: 15 * 60 + 30,
       lunch: { lengthMin: 30, windowStart: 11 * 60 + 30, windowEnd: 13 * 60 + 30 },
+      maxConsecutiveMin: 180,
+      maxDailyMin: 390,
+      transitionThreshold: 5,
+    },
+    {
+      id: uid("par"),
+      name: "Lucas",
+      color: PARA_COLOR_PALETTE[2],
+      shiftStart: 8 * 60,
+      shiftEnd: 15 * 60 + 30,
+      lunch: { lengthMin: 30, windowStart: 11 * 60, windowEnd: 13 * 60 },
       maxConsecutiveMin: 180,
       maxDailyMin: 390,
       transitionThreshold: 5,

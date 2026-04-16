@@ -1,5 +1,21 @@
 import { useScheduleStore } from "../../state/useScheduleStore";
 import { computeStudentMinuteTotals } from "../../domain/warnings";
+import { DAYS } from "../../domain/constants";
+import type { DayOfWeek, IEPTargets, ServiceDayTarget } from "../../domain/types";
+
+type ServiceKey = "genEd" | "sped" | "ot" | "speech" | "pt";
+
+const SERVICE_LABELS: Record<ServiceKey, string> = {
+  genEd: "Gen-Ed (incl. specials/recess)",
+  sped: "SpEd / INT-R",
+  ot: "OT",
+  speech: "Speech (SLP)",
+  pt: "PT",
+};
+
+function sumRows(rows: ServiceDayTarget[]): number {
+  return rows.reduce((acc, r) => acc + r.minutes, 0);
+}
 
 export default function StudentDrawer() {
   const editingId = useScheduleStore((s) => s.ui.editingStudentId);
@@ -17,22 +33,58 @@ export default function StudentDrawer() {
   if (!student) return null;
   const totals = computeStudentMinuteTotals(schedule, student, settings, paras, slotMin);
 
-  const delta = (actual: number, target: number) => actual - target;
-  const row = (label: string, actual: number, target: number) => {
-    const d = delta(actual, target);
-    const color = target === 0 ? "text-slate-600" : d < 0 ? "text-err" : d > 0 ? "text-warn" : "text-ok";
+  function patchIep(patch: Partial<IEPTargets>) {
+    if (!student) return;
+    updateStudent(student.id, { iep: { ...student.iep, ...patch } });
+  }
+
+  function updateRow(key: ServiceKey, index: number, row: ServiceDayTarget) {
+    if (!student) return;
+    const next = student.iep[key].map((r, i) => (i === index ? row : r));
+    patchIep({ [key]: next } as Partial<IEPTargets>);
+  }
+
+  function addRow(key: ServiceKey) {
+    if (!student) return;
+    // Default new row to the first weekday not yet used by this service,
+    // falling back to Mon if all 5 are already represented.
+    const used = new Set(student.iep[key].map((r) => r.day));
+    const nextDay: DayOfWeek = (DAYS.find((d) => !used.has(d)) as DayOfWeek) ?? "Mon";
+    const next: ServiceDayTarget[] = [...student.iep[key], { day: nextDay, minutes: 30 }];
+    patchIep({ [key]: next } as Partial<IEPTargets>);
+  }
+
+  function removeRow(key: ServiceKey, index: number) {
+    if (!student) return;
+    const next = student.iep[key].filter((_, i) => i !== index);
+    patchIep({ [key]: next } as Partial<IEPTargets>);
+  }
+
+  function perDayRow(label: string, key: ServiceKey) {
+    const target = sumRows(student!.iep[key]);
+    const actual = totals.weekly[key];
+    const d = actual - target;
+    const color =
+      target === 0 && actual === 0
+        ? "text-slate-600"
+        : d < 0
+          ? "text-err"
+          : d > 0
+            ? "text-warn"
+            : "text-ok";
     return (
       <div className="flex justify-between">
         <span>{label}</span>
         <span className={color}>
-          {actual} / {target} ({d >= 0 ? "+" : ""}{d})
+          {actual} / {target} ({d >= 0 ? "+" : ""}
+          {d})
         </span>
       </div>
     );
-  };
+  }
 
   return (
-    <div className="no-print fixed inset-y-0 right-0 w-96 bg-white border-l shadow-lg p-4 overflow-y-auto z-20">
+    <div className="no-print fixed inset-y-0 right-0 w-[28rem] bg-white border-l shadow-lg p-4 overflow-y-auto z-20">
       <div className="flex justify-between items-center mb-3">
         <h2 className="text-lg font-semibold">Edit student</h2>
         <button className="text-slate-500" onClick={() => setEditing(null)}>✕</button>
@@ -77,86 +129,73 @@ export default function StudentDrawer() {
         />
       </label>
 
-      <h3 className="mt-4 font-semibold text-sm">Gen-Ed weekly target</h3>
-      <label className="block text-sm mt-1">
-        Gen-Ed minutes/week (incl. specials/recess)
-        <input
-          type="number"
-          className="mt-1 w-full border rounded px-2 py-1"
-          value={student.iep.genEdMinutesWeek}
-          onChange={(e) =>
-            updateStudent(student.id, {
-              iep: { ...student.iep, genEdMinutesWeek: parseInt(e.target.value) || 0 },
-            })
-          }
-        />
-      </label>
-
-      <h3 className="mt-4 font-semibold text-sm">Services (minutes × sessions per week)</h3>
-      {(["sped", "ot", "speech", "pt"] as const).map((key) => {
-        const label = {
-          sped: "SpEd / INT-R",
-          ot: "OT",
-          speech: "Speech (SLP)",
-          pt: "PT",
-        }[key];
-        const st = student.iep[key];
-        const weekly = st.minutes * st.frequency;
+      <h3 className="mt-4 font-semibold text-sm">IEP targets (per day)</h3>
+      <p className="text-xs text-slate-500 mt-0.5">
+        Add a row for each day a service is scheduled. Warnings are checked per-day.
+      </p>
+      {(["genEd", "sped", "ot", "speech", "pt"] as const).map((key) => {
+        const rows = student.iep[key];
+        const weekly = sumRows(rows);
         return (
-          <div key={key} className="mt-2">
-            <div className="text-sm font-medium flex justify-between items-baseline">
-              <span>{label}</span>
-              <span className="text-xs text-slate-500">
-                = {weekly} min/wk
-              </span>
+          <div key={key} className="mt-3 border rounded p-2 bg-slate-50">
+            <div className="flex justify-between items-baseline">
+              <span className="text-sm font-medium">{SERVICE_LABELS[key]}</span>
+              <span className="text-xs text-slate-500">= {weekly} min/wk</span>
             </div>
-            <div className="flex gap-2 mt-1">
-              <label className="flex-1 text-xs text-slate-600">
-                Minutes per session
+            {rows.length === 0 && (
+              <p className="text-xs text-slate-400 mt-1">No scheduled days.</p>
+            )}
+            {rows.map((r, i) => (
+              <div key={i} className="flex gap-2 mt-1 items-center">
+                <select
+                  className="border rounded px-1 py-0.5 text-sm"
+                  value={r.day}
+                  onChange={(e) =>
+                    updateRow(key, i, { ...r, day: e.target.value as DayOfWeek })
+                  }
+                >
+                  {DAYS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="number"
                   min={0}
-                  className="mt-0.5 w-full border rounded px-2 py-1 text-sm"
-                  value={st.minutes}
+                  className="flex-1 border rounded px-2 py-0.5 text-sm"
+                  value={r.minutes}
                   onChange={(e) =>
-                    updateStudent(student.id, {
-                      iep: {
-                        ...student.iep,
-                        [key]: { ...st, minutes: parseInt(e.target.value) || 0 },
-                      },
-                    })
+                    updateRow(key, i, { ...r, minutes: parseInt(e.target.value) || 0 })
                   }
                 />
-              </label>
-              <label className="flex-1 text-xs text-slate-600">
-                Times per week
-                <input
-                  type="number"
-                  min={0}
-                  className="mt-0.5 w-full border rounded px-2 py-1 text-sm"
-                  value={st.frequency}
-                  onChange={(e) =>
-                    updateStudent(student.id, {
-                      iep: {
-                        ...student.iep,
-                        [key]: { ...st, frequency: parseInt(e.target.value) || 0 },
-                      },
-                    })
-                  }
-                />
-              </label>
-            </div>
+                <span className="text-xs text-slate-500">min</span>
+                <button
+                  className="text-xs text-err hover:underline"
+                  onClick={() => removeRow(key, i)}
+                  title="Remove this row"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            <button
+              className="mt-2 text-xs px-2 py-0.5 bg-slate-200 hover:bg-slate-300 rounded"
+              onClick={() => addRow(key)}
+            >
+              + Add day
+            </button>
           </div>
         );
       })}
 
       <h3 className="mt-4 font-semibold text-sm">Current weekly totals</h3>
       <div className="text-sm mt-1 space-y-0.5">
-        {row("Gen-Ed (incl. specials/recess)", totals.genEd, student.iep.genEdMinutesWeek)}
-        {row("SpEd / INT-R", totals.sped, student.iep.sped.minutes * student.iep.sped.frequency)}
-        {row("OT", totals.ot, student.iep.ot.minutes * student.iep.ot.frequency)}
-        {row("Speech (SLP)", totals.speech, student.iep.speech.minutes * student.iep.speech.frequency)}
-        {row("PT", totals.pt, student.iep.pt.minutes * student.iep.pt.frequency)}
+        {perDayRow("Gen-Ed (incl. specials/recess)", "genEd")}
+        {perDayRow("SpEd / INT-R", "sped")}
+        {perDayRow("OT", "ot")}
+        {perDayRow("Speech (SLP)", "speech")}
+        {perDayRow("PT", "pt")}
       </div>
 
       <div className="mt-4 flex justify-between">

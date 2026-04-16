@@ -21,12 +21,21 @@ export default function StudentDayPrint({ studentId }: { studentId: string }) {
       </div>
       <h1 className="text-2xl font-semibold">{student.name} — weekly schedule</h1>
       <p className="text-sm text-slate-600">
-        Grade {student.grade} · {student.supportLevel} · IEP: Gen-Ed{" "}
-        {student.iep.genEdMinutesWeek} min · SpEd {student.iep.sped.minutes}×
-        {student.iep.sped.frequency} · OT {student.iep.ot.minutes}×
-        {student.iep.ot.frequency} · Speech {student.iep.speech.minutes}×
-        {student.iep.speech.frequency} · PT {student.iep.pt.minutes}×
-        {student.iep.pt.frequency}
+        Grade {student.grade} · {student.supportLevel}
+      </p>
+      <p className="text-xs text-slate-600 mt-1">
+        {(["genEd", "sped", "ot", "speech", "pt"] as const).map((key) => {
+          const rows = student.iep[key];
+          const total = rows.reduce((a, r) => a + r.minutes, 0);
+          if (total === 0) return null;
+          const label = { genEd: "Gen-Ed", sped: "SpEd", ot: "OT", speech: "Speech", pt: "PT" }[key];
+          const per = rows.map((r) => `${r.day} ${r.minutes}`).join(", ");
+          return (
+            <span key={key} className="mr-3">
+              <strong>{label}:</strong> {per} (= {total} min/wk)
+            </span>
+          );
+        })}
       </p>
       {DAYS.map((day) => {
         const mine = Object.values(schedule.blocks)

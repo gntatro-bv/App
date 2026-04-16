@@ -72,6 +72,32 @@ export function computeWarnings(
 //     teacher), the block is reclassified as sped, regardless of the room.
 //     This does NOT take away from ot/speech/pt pull-out minutes.
 //
+type StudentCategory = "gen-ed" | "sped" | "ot" | "speech" | "pt";
+
+/** Classify a block into one of the five IEP categories (or null if it doesn't count). */
+function classifyBlock(
+  b: Block,
+  setting: Setting,
+  paraById: Map<string, Para>
+): StudentCategory | null {
+  const hasSpedAdult = b.paraIds.some((pid) => paraById.get(pid)?.countsAsSped);
+  if (setting.kind === "ot") return "ot";
+  if (setting.kind === "speech") return "speech";
+  if (setting.kind === "pt") return "pt";
+  if (setting.kind === "lunch" || setting.kind === "student-lunch") return null;
+  if (setting.kind === "sped" || hasSpedAdult) return "sped";
+  if (setting.kind === "gen-ed" || setting.kind === "specials" || setting.kind === "recess")
+    return "gen-ed";
+  return null;
+}
+
+/** Sum minutes for a service's per-day rows on a given day (duplicates combine). */
+function targetForDay(rows: { day: DayOfWeek; minutes: number }[], day: DayOfWeek): number {
+  let sum = 0;
+  for (const r of rows) if (r.day === day) sum += r.minutes;
+  return sum;
+}
+
 function studentMinuteWarnings({ schedule, roster, appSettings }: Context): Warning[] {
   const byId = settingsById(roster.settings);
   const slotMin = appSettings.slotMinutes;
@@ -79,46 +105,62 @@ function studentMinuteWarnings({ schedule, roster, appSettings }: Context): Warn
   const out: Warning[] = [];
 
   for (const student of roster.students) {
-    const totals = { "gen-ed": 0, sped: 0, ot: 0, speech: 0, pt: 0 };
+    // Per-day actual minutes, plus blockIds that contributed, per category.
+    const perDay: Record<string, Record<StudentCategory, number>> = {};
+    const blockIdsPerDayCat: Record<string, Record<StudentCategory, string[]>> = {};
+
     for (const b of Object.values(schedule.blocks)) {
       if (!b.studentIds.includes(student.id)) continue;
       const s = byId.get(b.settingId);
       if (!s) continue;
+      const cat = classifyBlock(b, s, paraById);
+      if (!cat) continue;
       const dur = blockDurationMin(b.startSlot, b.endSlot, slotMin);
-      const hasSpedAdult = b.paraIds.some((pid) => paraById.get(pid)?.countsAsSped);
-
-      if (s.kind === "ot") totals.ot += dur;
-      else if (s.kind === "speech") totals.speech += dur;
-      else if (s.kind === "pt") totals.pt += dur;
-      else if (s.kind === "lunch" || s.kind === "student-lunch") {
-        // Student lunch blocks don't count toward any IEP target.
-      } else if (s.kind === "sped" || hasSpedAdult) totals.sped += dur;
-      else if (s.kind === "gen-ed" || s.kind === "specials" || s.kind === "recess")
-        totals["gen-ed"] += dur;
-    }
-    const targets: Array<[keyof typeof totals, number, "gen-ed" | "sped" | "ot" | "speech" | "pt"]> = [
-      ["gen-ed", student.iep.genEdMinutesWeek, "gen-ed"],
-      ["sped", student.iep.sped.minutes * student.iep.sped.frequency, "sped"],
-      ["ot", student.iep.ot.minutes * student.iep.ot.frequency, "ot"],
-      ["speech", student.iep.speech.minutes * student.iep.speech.frequency, "speech"],
-      ["pt", student.iep.pt.minutes * student.iep.pt.frequency, "pt"],
-    ];
-    for (const [key, target, setting] of targets) {
-      if (target === 0 && totals[key] === 0) continue;
-      const delta = totals[key] - target;
-      if (delta === 0) continue;
-      const short = delta < 0;
-      out.push({
-        kind: "student-minutes",
-        id: `sm_${student.id}_${setting}`,
-        severity: short ? "error" : "warn",
-        studentId: student.id,
-        setting,
-        targetMin: target,
-        actualMin: totals[key],
-        deltaMin: delta,
-        message: `${student.name}: ${setting} ${short ? "short" : "over"} by ${Math.abs(delta)} min (have ${totals[key]} / target ${target})`,
+      const pd = (perDay[b.day] ||= { "gen-ed": 0, sped: 0, ot: 0, speech: 0, pt: 0 });
+      pd[cat] += dur;
+      const ids = (blockIdsPerDayCat[b.day] ||= {
+        "gen-ed": [], sped: [], ot: [], speech: [], pt: [],
       });
+      ids[cat].push(b.id);
+    }
+
+    const services: Array<[StudentCategory, { day: DayOfWeek; minutes: number }[]]> = [
+      ["gen-ed", student.iep.genEd],
+      ["sped", student.iep.sped],
+      ["ot", student.iep.ot],
+      ["speech", student.iep.speech],
+      ["pt", student.iep.pt],
+    ];
+
+    // Collect every day that has either a target row or scheduled minutes, so
+    // we also flag "over" days (scheduled when there's no target row).
+    for (const [cat, rows] of services) {
+      const daysToCheck = new Set<DayOfWeek>();
+      for (const r of rows) daysToCheck.add(r.day);
+      for (const d of Object.keys(perDay) as DayOfWeek[]) {
+        if ((perDay[d]?.[cat] ?? 0) > 0) daysToCheck.add(d);
+      }
+      for (const day of daysToCheck) {
+        const target = targetForDay(rows, day);
+        const actual = perDay[day]?.[cat] ?? 0;
+        if (target === 0 && actual === 0) continue;
+        const delta = actual - target;
+        if (delta === 0) continue;
+        const short = delta < 0;
+        out.push({
+          kind: "student-minutes",
+          id: `sm_${student.id}_${cat}_${day}`,
+          severity: short ? "error" : "warn",
+          studentId: student.id,
+          setting: cat,
+          day,
+          targetMin: target,
+          actualMin: actual,
+          deltaMin: delta,
+          blockIds: blockIdsPerDayCat[day]?.[cat] ?? [],
+          message: `${student.name}: ${day} ${cat} ${short ? "short" : "over"} by ${Math.abs(delta)} min (have ${actual} / target ${target})`,
+        });
+      }
     }
   }
   return out;
@@ -436,32 +478,48 @@ function providerConflictWarnings({ schedule, roster, appSettings }: Context): W
 }
 
 // Exports for selectors in the UI.
+export type StudentTotalsByCat = {
+  genEd: number;
+  sped: number;
+  ot: number;
+  speech: number;
+  pt: number;
+};
+
 export function computeStudentMinuteTotals(
   schedule: ScheduleData,
   student: Student,
   settings: Setting[],
   paras: Para[],
   slotMin: number
-): { genEd: number; sped: number; ot: number; speech: number; pt: number } {
+): {
+  weekly: StudentTotalsByCat;
+  perDay: Partial<Record<DayOfWeek, StudentTotalsByCat>>;
+} {
   const byId = new Map(settings.map((s) => [s.id, s]));
   const paraById = new Map(paras.map((p) => [p.id, p]));
-  const totals = { genEd: 0, sped: 0, ot: 0, speech: 0, pt: 0 };
+  const weekly: StudentTotalsByCat = { genEd: 0, sped: 0, ot: 0, speech: 0, pt: 0 };
+  const perDay: Partial<Record<DayOfWeek, StudentTotalsByCat>> = {};
+  const empty = (): StudentTotalsByCat => ({ genEd: 0, sped: 0, ot: 0, speech: 0, pt: 0 });
   for (const b of Object.values(schedule.blocks)) {
     if (!b.studentIds.includes(student.id)) continue;
     const s = byId.get(b.settingId);
     if (!s) continue;
     const d = blockDurationMin(b.startSlot, b.endSlot, slotMin);
     const hasSpedAdult = b.paraIds.some((pid) => paraById.get(pid)?.countsAsSped);
-    if (s.kind === "ot") totals.ot += d;
-    else if (s.kind === "speech") totals.speech += d;
-    else if (s.kind === "pt") totals.pt += d;
+    const day = b.day;
+    const pd = (perDay[day] ||= empty());
+    if (s.kind === "ot") { weekly.ot += d; pd.ot += d; }
+    else if (s.kind === "speech") { weekly.speech += d; pd.speech += d; }
+    else if (s.kind === "pt") { weekly.pt += d; pd.pt += d; }
     else if (s.kind === "lunch" || s.kind === "student-lunch") {
       // no IEP category
-    } else if (s.kind === "sped" || hasSpedAdult) totals.sped += d;
-    else if (s.kind === "gen-ed" || s.kind === "specials" || s.kind === "recess")
-      totals.genEd += d;
+    } else if (s.kind === "sped" || hasSpedAdult) { weekly.sped += d; pd.sped += d; }
+    else if (s.kind === "gen-ed" || s.kind === "specials" || s.kind === "recess") {
+      weekly.genEd += d; pd.genEd += d;
+    }
   }
-  return totals;
+  return { weekly, perDay };
 }
 
 export function computeParaDayTotals(

@@ -23,11 +23,11 @@ function student(id: string, overrides: Partial<Student> = {}): Student {
     name: id,
     grade: "3",
     iep: {
-      genEdMinutesWeek: 0,
-      sped: { minutes: 0, frequency: 0 },
-      ot: { minutes: 0, frequency: 0 },
-      speech: { minutes: 0, frequency: 0 },
-      pt: { minutes: 0, frequency: 0 },
+      genEd: [],
+      sped: [],
+      ot: [],
+      speech: [],
+      pt: [],
     },
     supportLevel: "small-group",
     transitionThreshold: 4,
@@ -80,14 +80,15 @@ function schedule(blocks: Block[]): ScheduleData {
 }
 
 describe("warning engine: student minutes", () => {
-  it("flags short sped minutes against target", () => {
+  it("flags short sped minutes against per-day target", () => {
+    // Target: 120 min sped on Mon; schedule only 60 min → short by 60 on Mon.
     const stu = student("s1", {
       iep: {
-        genEdMinutesWeek: 0,
-        sped: { minutes: 60, frequency: 2 },
-        ot: { minutes: 0, frequency: 0 },
-        speech: { minutes: 0, frequency: 0 },
-        pt: { minutes: 0, frequency: 0 },
+        genEd: [],
+        sped: [{ day: "Mon", minutes: 120 }],
+        ot: [],
+        speech: [],
+        pt: [],
       },
     });
     const r = roster({ students: [stu] });
@@ -104,20 +105,56 @@ describe("warning engine: student minutes", () => {
     expect(w).toBeDefined();
     expect(w!.severity).toBe("error");
     if (w!.kind === "student-minutes") {
+      expect(w!.day).toBe("Mon");
       expect(w!.deltaMin).toBe(-60);
       expect(w!.actualMin).toBe(60);
       expect(w!.targetMin).toBe(120);
     }
   });
 
+  it("flags the specific day that is short, not days that are met", () => {
+    // Target: 60 min sped Mon + 60 min sped Tue. Schedule only Mon.
+    const stu = student("s1", {
+      iep: {
+        genEd: [],
+        sped: [
+          { day: "Mon", minutes: 60 },
+          { day: "Tue", minutes: 60 },
+        ],
+        ot: [],
+        speech: [],
+        pt: [],
+      },
+    });
+    const r = roster({ students: [stu] });
+    const s = schedule([
+      block("b1", {
+        settingId: "set_sped",
+        startSlot: 0,
+        endSlot: 4,
+        studentIds: ["s1"],
+        day: "Mon",
+      }),
+    ]);
+    const minutes = computeWarnings(s, r, app).filter((w) => w.kind === "student-minutes");
+    // Only Tuesday should warn (Monday met exactly).
+    expect(minutes).toHaveLength(1);
+    const w = minutes[0];
+    if (w.kind === "student-minutes") {
+      expect(w.day).toBe("Tue");
+      expect(w.targetMin).toBe(60);
+      expect(w.actualMin).toBe(0);
+    }
+  });
+
   it("does not flag when targets are met exactly", () => {
     const stu = student("s1", {
       iep: {
-        genEdMinutesWeek: 60,
-        sped: { minutes: 0, frequency: 0 },
-        ot: { minutes: 0, frequency: 0 },
-        speech: { minutes: 0, frequency: 0 },
-        pt: { minutes: 0, frequency: 0 },
+        genEd: [{ day: "Mon", minutes: 60 }],
+        sped: [],
+        ot: [],
+        speech: [],
+        pt: [],
       },
     });
     const r = roster({ students: [stu] });
@@ -192,11 +229,11 @@ describe("warning engine: gen-ed counts specials and recess", () => {
   it("specials and recess count toward gen-ed minutes", () => {
     const stu = student("s1", {
       iep: {
-        genEdMinutesWeek: 90,
-        sped: { minutes: 0, frequency: 0 },
-        ot: { minutes: 0, frequency: 0 },
-        speech: { minutes: 0, frequency: 0 },
-        pt: { minutes: 0, frequency: 0 },
+        genEd: [{ day: "Mon", minutes: 90 }],
+        sped: [],
+        ot: [],
+        speech: [],
+        pt: [],
       },
     });
     const r = roster({ students: [stu] });
@@ -215,11 +252,11 @@ describe("warning engine: countsAsSped adult reclassifies block", () => {
   it("teacher on a gen-ed block makes it sped for the student", () => {
     const stu = student("s1", {
       iep: {
-        genEdMinutesWeek: 0,
-        sped: { minutes: 60, frequency: 1 },
-        ot: { minutes: 0, frequency: 0 },
-        speech: { minutes: 0, frequency: 0 },
-        pt: { minutes: 0, frequency: 0 },
+        genEd: [],
+        sped: [{ day: "Mon", minutes: 60 }],
+        ot: [],
+        speech: [],
+        pt: [],
       },
     });
     const teacher = para("teacher", { countsAsSped: true, isTeacher: true });

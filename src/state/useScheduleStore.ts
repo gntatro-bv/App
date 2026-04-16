@@ -377,7 +377,7 @@ export const useScheduleStore = create<StoreState>()(
     }),
     {
       name: "sped-scheduler-v1",
-      version: 4,
+      version: 5,
       migrate: (persisted: unknown, version: number) => {
         const p = persisted as any;
         if (!p || typeof p !== "object") return p as StoreState;
@@ -462,6 +462,56 @@ export const useScheduleStore = create<StoreState>()(
           });
           p.roster = { ...(p.roster ?? {}), students };
         }
+
+        // v4 -> v5: convert each service's { minutes, frequency } into an array of
+        //   per-day { day, minutes } rows, and split the Gen-Ed weekly total evenly
+        //   across Mon-Fri. For services, frequency N picks days by a reasonable
+        //   convention (freq 5 = all weekdays, 4 = skip Wed, 3 = M/W/F, 2 = M/Th,
+        //   1 = Mon). The user can then edit rows to match each student's IEP.
+        if (version < 5) {
+          const all: DayOfWeek[] = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+          const freqToDays = (freq: number): DayOfWeek[] => {
+            if (freq >= 5) return all;
+            if (freq === 4) return ["Mon", "Tue", "Thu", "Fri"];
+            if (freq === 3) return ["Mon", "Wed", "Fri"];
+            if (freq === 2) return ["Mon", "Thu"];
+            if (freq === 1) return ["Mon"];
+            return [];
+          };
+          const serviceToRows = (t: any): { day: DayOfWeek; minutes: number }[] => {
+            if (Array.isArray(t)) return t; // already migrated
+            const min = typeof t?.minutes === "number" ? t.minutes : 0;
+            const freq = typeof t?.frequency === "number" ? t.frequency : 0;
+            if (min <= 0 || freq <= 0) return [];
+            return freqToDays(freq).map((day) => ({ day, minutes: min }));
+          };
+          const genEdToRows = (weekly: unknown): { day: DayOfWeek; minutes: number }[] => {
+            const w = typeof weekly === "number" ? weekly : 0;
+            if (w <= 0) return [];
+            const base = Math.floor(w / 5);
+            const extra = w - base * 5;
+            return all.map((day, i) => ({
+              day,
+              minutes: base + (i < extra ? 1 : 0),
+            }));
+          };
+          const students = (p.roster?.students ?? []).map((s: any) => {
+            const old = s.iep ?? {};
+            return {
+              ...s,
+              iep: {
+                genEd: Array.isArray(old.genEd)
+                  ? old.genEd
+                  : genEdToRows(old.genEdMinutesWeek),
+                sped: serviceToRows(old.sped),
+                ot: serviceToRows(old.ot),
+                speech: serviceToRows(old.speech),
+                pt: serviceToRows(old.pt),
+              },
+            };
+          });
+          p.roster = { ...(p.roster ?? {}), students };
+        }
         return p as StoreState;
       },
     }
@@ -478,11 +528,29 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
       name: "Avery",
       grade: "3",
       iep: {
-        genEdMinutesWeek: 900,
-        sped: { minutes: 90, frequency: 5 },
-        ot: { minutes: 30, frequency: 2 },
-        speech: { minutes: 30, frequency: 2 },
-        pt: { minutes: 0, frequency: 0 },
+        genEd: [
+          { day: "Mon", minutes: 180 },
+          { day: "Tue", minutes: 180 },
+          { day: "Wed", minutes: 180 },
+          { day: "Thu", minutes: 180 },
+          { day: "Fri", minutes: 180 },
+        ],
+        sped: [
+          { day: "Mon", minutes: 90 },
+          { day: "Tue", minutes: 90 },
+          { day: "Wed", minutes: 90 },
+          { day: "Thu", minutes: 90 },
+          { day: "Fri", minutes: 90 },
+        ],
+        ot: [
+          { day: "Mon", minutes: 30 },
+          { day: "Thu", minutes: 30 },
+        ],
+        speech: [
+          { day: "Tue", minutes: 30 },
+          { day: "Fri", minutes: 30 },
+        ],
+        pt: [],
       },
       supportLevel: "small-group",
       transitionThreshold: 4,
@@ -492,11 +560,23 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
       name: "Blake",
       grade: "4",
       iep: {
-        genEdMinutesWeek: 600,
-        sped: { minutes: 150, frequency: 5 },
-        ot: { minutes: 30, frequency: 1 },
-        speech: { minutes: 0, frequency: 0 },
-        pt: { minutes: 30, frequency: 1 },
+        genEd: [
+          { day: "Mon", minutes: 120 },
+          { day: "Tue", minutes: 120 },
+          { day: "Wed", minutes: 120 },
+          { day: "Thu", minutes: 120 },
+          { day: "Fri", minutes: 120 },
+        ],
+        sped: [
+          { day: "Mon", minutes: 150 },
+          { day: "Tue", minutes: 150 },
+          { day: "Wed", minutes: 150 },
+          { day: "Thu", minutes: 150 },
+          { day: "Fri", minutes: 150 },
+        ],
+        ot: [{ day: "Wed", minutes: 30 }],
+        speech: [],
+        pt: [{ day: "Fri", minutes: 30 }],
       },
       supportLevel: "1:1",
       transitionThreshold: 3,
@@ -506,11 +586,26 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
       name: "Cory",
       grade: "3",
       iep: {
-        genEdMinutesWeek: 1200,
-        sped: { minutes: 30, frequency: 5 },
-        ot: { minutes: 0, frequency: 0 },
-        speech: { minutes: 30, frequency: 2 },
-        pt: { minutes: 0, frequency: 0 },
+        genEd: [
+          { day: "Mon", minutes: 240 },
+          { day: "Tue", minutes: 240 },
+          { day: "Wed", minutes: 240 },
+          { day: "Thu", minutes: 240 },
+          { day: "Fri", minutes: 240 },
+        ],
+        sped: [
+          { day: "Mon", minutes: 30 },
+          { day: "Tue", minutes: 30 },
+          { day: "Wed", minutes: 30 },
+          { day: "Thu", minutes: 30 },
+          { day: "Fri", minutes: 30 },
+        ],
+        ot: [],
+        speech: [
+          { day: "Tue", minutes: 30 },
+          { day: "Thu", minutes: 30 },
+        ],
+        pt: [],
       },
       supportLevel: "independent",
       transitionThreshold: 5,

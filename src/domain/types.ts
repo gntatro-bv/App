@@ -17,20 +17,21 @@ export type SupportLevel = "1:1" | "small-group" | "independent";
 
 export type DayOfWeek = "Mon" | "Tue" | "Wed" | "Thu" | "Fri";
 
-export interface ServiceTarget {
-  minutes: number; // minutes per session
-  frequency: number; // sessions per week
+export interface ServiceDayTarget {
+  day: DayOfWeek;
+  minutes: number; // minutes on this day
 }
 
 export interface IEPTargets {
-  // Gen-ed is a placement total, not a service, so it's just a weekly minute target.
-  genEdMinutesWeek: number;
-  // Services are defined as (minutes per session) x (sessions per week).
-  // Weekly target = minutes * frequency.
-  sped: ServiceTarget;
-  ot: ServiceTarget;
-  speech: ServiceTarget;
-  pt: ServiceTarget;
+  // Each service (including Gen-Ed) is a list of per-day rows.
+  // Weekly target for a service = sum of all row minutes.
+  // Warnings are checked per-day: each day's scheduled minutes are compared
+  // against the sum of that day's rows for that service.
+  genEd: ServiceDayTarget[];
+  sped: ServiceDayTarget[];
+  ot: ServiceDayTarget[];
+  speech: ServiceDayTarget[];
+  pt: ServiceDayTarget[];
 }
 
 export interface Student {
@@ -118,6 +119,7 @@ export interface StudentMinuteWarning extends BaseWarning {
   kind: "student-minutes";
   studentId: string;
   setting: "gen-ed" | "sped" | "ot" | "speech" | "pt";
+  day: DayOfWeek;
   targetMin: number;
   actualMin: number;
   deltaMin: number; // negative = short

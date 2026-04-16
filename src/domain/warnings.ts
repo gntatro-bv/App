@@ -52,12 +52,11 @@ export function computeWarnings(
     ...studentMinuteWarnings(ctx),
     ...studentDoubleBookedWarnings(ctx),
     ...studentSupportWarnings(ctx),
-    ...studentTransitionWarnings(ctx),
+    ...studentLunchSupportWarnings(ctx),
     ...paraLunchWarnings(ctx),
     ...paraDoubleBookedWarnings(ctx),
     ...paraConsecutiveWarnings(ctx),
     ...paraDailyMaxWarnings(ctx),
-    ...paraTransitionWarnings(ctx),
     ...providerConflictWarnings(ctx),
   ];
 }
@@ -228,27 +227,26 @@ function studentSupportWarnings({ schedule, roster, appSettings }: Context): War
   return out;
 }
 
-// ---------- Student transitions (room changes per day) ----------
-function studentTransitionWarnings({ schedule, roster, appSettings }: Context): Warning[] {
-  const byDay = blocksByDay(schedule, appSettings.activeDays);
+// ---------- Student lunch support (if required, must be on a student-lunch block) ----------
+function studentLunchSupportWarnings({ schedule, roster, appSettings }: Context): Warning[] {
+  const byId = settingsById(roster.settings);
   const out: Warning[] = [];
   for (const student of roster.students) {
+    if (!student.lunchSupportRequired) continue;
     for (const day of appSettings.activeDays) {
-      const mine = byDay[day].filter((b) => b.studentIds.includes(student.id));
-      let transitions = 0;
-      for (let i = 1; i < mine.length; i++) {
-        if (mine[i].settingId !== mine[i - 1].settingId) transitions++;
-      }
-      if (transitions > student.transitionThreshold) {
+      const mine = Object.values(schedule.blocks).filter(
+        (b) => b.day === day && b.studentIds.includes(student.id)
+      );
+      if (mine.length === 0) continue; // student not at school that day
+      const hasLunchSupport = mine.some((b) => byId.get(b.settingId)?.kind === "student-lunch");
+      if (!hasLunchSupport) {
         out.push({
-          kind: "student-transitions",
-          id: `str_${student.id}_${day}`,
-          severity: "warn",
+          kind: "student-lunch-support",
+          id: `sls_${student.id}_${day}`,
+          severity: "error",
           studentId: student.id,
           day,
-          count: transitions,
-          threshold: student.transitionThreshold,
-          message: `${student.name}: ${transitions} transitions on ${day} (threshold ${student.transitionThreshold})`,
+          message: `${student.name} needs lunch support on ${day} (no student-lunch block assigned)`,
         });
       }
     }
@@ -416,35 +414,6 @@ function paraDailyMaxWarnings({ schedule, roster, appSettings }: Context): Warni
   return out;
 }
 
-// ---------- Para transitions ----------
-function paraTransitionWarnings({ schedule, roster, appSettings }: Context): Warning[] {
-  const byDay = blocksByDay(schedule, appSettings.activeDays);
-  const out: Warning[] = [];
-  for (const para of roster.paras) {
-    if (para.isTeacher) continue;
-    for (const day of appSettings.activeDays) {
-      const mine = byDay[day].filter((b) => b.paraIds.includes(para.id));
-      let t = 0;
-      for (let i = 1; i < mine.length; i++) {
-        if (mine[i].settingId !== mine[i - 1].settingId) t++;
-      }
-      if (t > para.transitionThreshold) {
-        out.push({
-          kind: "para-transitions",
-          id: `ptr_${para.id}_${day}`,
-          severity: "warn",
-          paraId: para.id,
-          day,
-          count: t,
-          threshold: para.transitionThreshold,
-          message: `${para.name}: ${t} transitions on ${day} (threshold ${para.transitionThreshold})`,
-        });
-      }
-    }
-  }
-  return out;
-}
-
 // ---------- Provider (OT/Speech) double-booked ----------
 function providerConflictWarnings({ schedule, roster, appSettings }: Context): Warning[] {
   const byDay = blocksByDay(schedule, appSettings.activeDays);
@@ -532,7 +501,6 @@ export function computeParaDayTotals(
   workedMin: number;
   lunchMin: number;
   studentLunchMin: number;
-  transitions: number;
 } {
   const byId = new Map(settings.map((s) => [s.id, s]));
   const mine = Object.values(schedule.blocks)
@@ -541,9 +509,7 @@ export function computeParaDayTotals(
   let worked = 0;
   let lunch = 0;
   let studentLunch = 0;
-  let transitions = 0;
-  for (let i = 0; i < mine.length; i++) {
-    const b = mine[i];
+  for (const b of mine) {
     const kind = byId.get(b.settingId)?.kind;
     const d = blockDurationMin(b.startSlot, b.endSlot, slotMin);
     if (kind === "lunch") lunch += d;
@@ -551,7 +517,6 @@ export function computeParaDayTotals(
       studentLunch += d;
       worked += d; // still real work time
     } else worked += d;
-    if (i > 0 && mine[i].settingId !== mine[i - 1].settingId) transitions++;
   }
-  return { workedMin: worked, lunchMin: lunch, studentLunchMin: studentLunch, transitions };
+  return { workedMin: worked, lunchMin: lunch, studentLunchMin: studentLunch };
 }

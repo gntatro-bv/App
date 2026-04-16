@@ -93,7 +93,6 @@ function defaultTeacher(): Para {
     lunch: { lengthMin: 0, windowStart: 11 * 60, windowEnd: 13 * 60 }, // no required lunch
     maxConsecutiveMin: 600,
     maxDailyMin: 600,
-    transitionThreshold: 99,
     countsAsSped: true,
     isTeacher: true,
   };
@@ -377,7 +376,7 @@ export const useScheduleStore = create<StoreState>()(
     }),
     {
       name: "sped-scheduler-v1",
-      version: 5,
+      version: 6,
       migrate: (persisted: unknown, version: number) => {
         const p = persisted as any;
         if (!p || typeof p !== "object") return p as StoreState;
@@ -512,6 +511,21 @@ export const useScheduleStore = create<StoreState>()(
           });
           p.roster = { ...(p.roster ?? {}), students };
         }
+
+        // v5 -> v6: drop `transitionThreshold` from students and paras (feature
+        //   removed). Add `lunchSupportRequired: false` to each student so the
+        //   new per-student toggle has a defined value.
+        if (version < 6) {
+          const students = (p.roster?.students ?? []).map((s: any) => {
+            const { transitionThreshold: _tt, ...rest } = s;
+            return { lunchSupportRequired: false, ...rest };
+          });
+          const paras = (p.roster?.paras ?? []).map((para: any) => {
+            const { transitionThreshold: _tt, ...rest } = para;
+            return rest;
+          });
+          p.roster = { ...(p.roster ?? {}), students, paras };
+        }
         return p as StoreState;
       },
     }
@@ -553,7 +567,7 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
         pt: [],
       },
       supportLevel: "small-group",
-      transitionThreshold: 4,
+      lunchSupportRequired: false,
     },
     {
       id: uid("stu"),
@@ -579,7 +593,7 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
         pt: [{ day: "Fri", minutes: 30 }],
       },
       supportLevel: "1:1",
-      transitionThreshold: 3,
+      lunchSupportRequired: true,
     },
     {
       id: uid("stu"),
@@ -608,7 +622,7 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
         pt: [],
       },
       supportLevel: "independent",
-      transitionThreshold: 5,
+      lunchSupportRequired: false,
     },
   ];
   const sampleParaCommon = {
@@ -618,7 +632,6 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
     shiftEnd: 15 * 60 + 30,
     maxConsecutiveMin: 180,
     maxDailyMin: 390,
-    transitionThreshold: 5,
   };
   const paras: Para[] = [
     defaultTeacher(),

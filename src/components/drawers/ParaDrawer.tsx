@@ -122,15 +122,6 @@ export default function ParaDrawer() {
           onChange={(e) => updatePara(para.id, { maxDailyMin: parseInt(e.target.value) || 0 })}
         />
       </label>
-      <label className="block text-sm mt-2">
-        Transition threshold (per day)
-        <input
-          type="number"
-          className="mt-1 w-full border rounded px-2 py-1"
-          value={para.transitionThreshold}
-          onChange={(e) => updatePara(para.id, { transitionThreshold: parseInt(e.target.value) || 0 })}
-        />
-      </label>
 
       <h3 className="mt-4 font-semibold text-sm">Per-day totals (min)</h3>
       <table className="text-xs w-full mt-1">
@@ -140,7 +131,6 @@ export default function ParaDrawer() {
             <th>Worked</th>
             <th title="Student lunch support (included in worked)">Stu-Lunch</th>
             <th>Own lunch</th>
-            <th>Trans.</th>
           </tr>
         </thead>
         <tbody>
@@ -152,7 +142,6 @@ export default function ParaDrawer() {
                 <td className="text-center">{t.workedMin}</td>
                 <td className="text-center">{t.studentLunchMin}</td>
                 <td className="text-center">{t.lunchMin}</td>
-                <td className="text-center">{t.transitions}</td>
               </tr>
             );
           })}

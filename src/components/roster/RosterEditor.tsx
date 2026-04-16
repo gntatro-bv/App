@@ -41,7 +41,7 @@ export default function RosterEditor() {
                   pt: [],
                 },
                 supportLevel: "small-group",
-                transitionThreshold: 4,
+                lunchSupportRequired: false,
               });
             }}
           >
@@ -81,7 +81,6 @@ export default function RosterEditor() {
                 lunch: { lengthMin: 30, windowStart: 11 * 60, windowEnd: 13 * 60 },
                 maxConsecutiveMin: 180,
                 maxDailyMin: 390,
-                transitionThreshold: 5,
                 countsAsSped: false,
                 isTeacher: false,
               });

@@ -117,16 +117,20 @@ export default function StudentDrawer() {
           <option value="independent">Independent</option>
         </select>
       </label>
-      <label className="block text-sm mt-2">
-        Transition threshold (per day)
+      <label className="flex items-center gap-2 text-sm mt-3 bg-amber-50 border border-amber-200 rounded px-2 py-1">
         <input
-          type="number"
-          className="mt-1 w-full border rounded px-2 py-1"
-          value={student.transitionThreshold}
+          type="checkbox"
+          checked={student.lunchSupportRequired}
           onChange={(e) =>
-            updateStudent(student.id, { transitionThreshold: parseInt(e.target.value) || 0 })
+            updateStudent(student.id, { lunchSupportRequired: e.target.checked })
           }
         />
+        <span>
+          Lunch support required
+          <span className="block text-xs text-slate-500">
+            Warn if this student has no "student-lunch" block on a scheduled day.
+          </span>
+        </span>
       </label>
 
       <h3 className="mt-4 font-semibold text-sm">IEP targets (per day)</h3>

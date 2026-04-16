@@ -40,7 +40,7 @@ export interface Student {
   grade: string;
   iep: IEPTargets;
   supportLevel: SupportLevel;
-  transitionThreshold: number; // warn if >N transitions/day
+  lunchSupportRequired: boolean; // if true, warn on days without a student-lunch block
 }
 
 export interface ParaLunchRule {
@@ -58,7 +58,6 @@ export interface Para {
   lunch: ParaLunchRule; // lengthMin === 0 means no lunch required for this person
   maxConsecutiveMin: number;
   maxDailyMin: number;
-  transitionThreshold: number;
   countsAsSped: boolean; // when on a block, student minutes count as sped regardless of room
   isTeacher: boolean; // the primary teacher: exempt from para-specific warnings
 }
@@ -125,14 +124,6 @@ export interface StudentMinuteWarning extends BaseWarning {
   deltaMin: number; // negative = short
 }
 
-export interface StudentTransitionWarning extends BaseWarning {
-  kind: "student-transitions";
-  studentId: string;
-  day: DayOfWeek;
-  count: number;
-  threshold: number;
-}
-
 export interface StudentDoubleBookedWarning extends BaseWarning {
   kind: "student-double-booked";
   studentId: string;
@@ -141,6 +132,12 @@ export interface StudentDoubleBookedWarning extends BaseWarning {
 
 export interface StudentSupportWarning extends BaseWarning {
   kind: "student-support";
+  studentId: string;
+  day: DayOfWeek;
+}
+
+export interface StudentLunchSupportWarning extends BaseWarning {
+  kind: "student-lunch-support";
   studentId: string;
   day: DayOfWeek;
 }
@@ -173,14 +170,6 @@ export interface ParaDoubleBookedWarning extends BaseWarning {
   day: DayOfWeek;
 }
 
-export interface ParaTransitionWarning extends BaseWarning {
-  kind: "para-transitions";
-  paraId: string;
-  day: DayOfWeek;
-  count: number;
-  threshold: number;
-}
-
 export interface ProviderConflictWarning extends BaseWarning {
   kind: "provider-conflict";
   providerId: string;
@@ -189,12 +178,11 @@ export interface ProviderConflictWarning extends BaseWarning {
 
 export type Warning =
   | StudentMinuteWarning
-  | StudentTransitionWarning
   | StudentDoubleBookedWarning
   | StudentSupportWarning
+  | StudentLunchSupportWarning
   | ParaLunchWarning
   | ParaConsecutiveWarning
   | ParaDailyMaxWarning
   | ParaDoubleBookedWarning
-  | ParaTransitionWarning
   | ProviderConflictWarning;

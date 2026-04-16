@@ -30,7 +30,7 @@ function student(id: string, overrides: Partial<Student> = {}): Student {
       pt: [],
     },
     supportLevel: "small-group",
-    transitionThreshold: 4,
+    lunchSupportRequired: false,
     ...overrides,
   };
 }
@@ -45,7 +45,6 @@ function para(id: string, overrides: Partial<Para> = {}): Para {
     lunch: { lengthMin: 30, windowStart: 11 * 60, windowEnd: 13 * 60 },
     maxConsecutiveMin: 180,
     maxDailyMin: 390,
-    transitionThreshold: 5,
     countsAsSped: false,
     isTeacher: false,
     ...overrides,
@@ -297,7 +296,7 @@ describe("warning engine: lunch rule", () => {
   });
 });
 
-describe("warning engine: para consecutive + transitions", () => {
+describe("warning engine: para consecutive", () => {
   it("flags consecutive working minutes over limit", () => {
     const p = para("p1", { maxConsecutiveMin: 60 });
     const r = roster({ paras: [p] });
@@ -315,17 +314,42 @@ describe("warning engine: para consecutive + transitions", () => {
       expect(w.consecutiveMin).toBe(120);
     }
   });
+});
 
-  it("flags para transitions over threshold", () => {
-    const p = para("p1", { transitionThreshold: 1 });
-    const r = roster({ paras: [p] });
+describe("warning engine: student lunch support", () => {
+  it("flags a student who needs lunch support but has none on a scheduled day", () => {
+    const stu = student("s1", { lunchSupportRequired: true });
+    const r = roster({ students: [stu] });
     const s = schedule([
-      block("b1", { paraIds: ["p1"], startSlot: 0, endSlot: 2, settingId: "set_gen_ed" }),
-      block("b2", { paraIds: ["p1"], startSlot: 2, endSlot: 4, settingId: "set_sped" }),
-      block("b3", { paraIds: ["p1"], startSlot: 4, endSlot: 6, settingId: "set_gen_ed" }),
-      block("b4", { paraIds: ["p1"], startSlot: 14, endSlot: 16, settingId: "set_lunch" }),
+      block("b1", { startSlot: 0, endSlot: 4, studentIds: ["s1"], settingId: "set_gen_ed" }),
     ]);
     const warnings = computeWarnings(s, r, app);
-    expect(warnings.find((x) => x.kind === "para-transitions")).toBeDefined();
+    expect(warnings.find((w) => w.kind === "student-lunch-support")).toBeDefined();
+  });
+
+  it("does not flag when a student-lunch block is present on the day", () => {
+    const stu = student("s1", { lunchSupportRequired: true });
+    const r = roster({ students: [stu] });
+    const s = schedule([
+      block("b1", { startSlot: 0, endSlot: 4, studentIds: ["s1"], settingId: "set_gen_ed" }),
+      block("b2", {
+        startSlot: 14,
+        endSlot: 16,
+        studentIds: ["s1"],
+        settingId: "set_student_lunch",
+      }),
+    ]);
+    const warnings = computeWarnings(s, r, app);
+    expect(warnings.find((w) => w.kind === "student-lunch-support")).toBeUndefined();
+  });
+
+  it("does not flag when the toggle is off", () => {
+    const stu = student("s1", { lunchSupportRequired: false });
+    const r = roster({ students: [stu] });
+    const s = schedule([
+      block("b1", { startSlot: 0, endSlot: 4, studentIds: ["s1"], settingId: "set_gen_ed" }),
+    ]);
+    const warnings = computeWarnings(s, r, app);
+    expect(warnings.find((w) => w.kind === "student-lunch-support")).toBeUndefined();
   });
 });

@@ -3,14 +3,26 @@ import { computeStudentMinuteTotals } from "../../domain/warnings";
 import { DAYS } from "../../domain/constants";
 import type { DayOfWeek, IEPTargets, ServiceDayTarget } from "../../domain/types";
 
-type ServiceKey = "genEd" | "sped" | "ot" | "speech" | "pt";
+type PerDayKey = "genEd" | "sped";
+type WeeklyKey = "ot" | "speech" | "pt" | "sw";
 
-const SERVICE_LABELS: Record<ServiceKey, string> = {
+const PER_DAY_LABELS: Record<PerDayKey, string> = {
   genEd: "Gen-Ed (incl. specials/recess)",
   sped: "SpEd / INT-R",
+};
+
+const WEEKLY_LABELS: Record<WeeklyKey, string> = {
   ot: "OT",
   speech: "Speech (SLP)",
   pt: "PT",
+  sw: "Social Work",
+};
+
+const WEEKLY_TOTAL_KEY: Record<WeeklyKey, "ot" | "speech" | "pt" | "sw"> = {
+  ot: "ot",
+  speech: "speech",
+  pt: "pt",
+  sw: "sw",
 };
 
 function sumRows(rows: ServiceDayTarget[]): number {
@@ -38,31 +50,27 @@ export default function StudentDrawer() {
     updateStudent(student.id, { iep: { ...student.iep, ...patch } });
   }
 
-  function updateRow(key: ServiceKey, index: number, row: ServiceDayTarget) {
+  function updateRow(key: PerDayKey, index: number, row: ServiceDayTarget) {
     if (!student) return;
     const next = student.iep[key].map((r, i) => (i === index ? row : r));
     patchIep({ [key]: next } as Partial<IEPTargets>);
   }
 
-  function addRow(key: ServiceKey) {
+  function addRow(key: PerDayKey) {
     if (!student) return;
-    // Default new row to the first weekday not yet used by this service,
-    // falling back to Mon if all 5 are already represented.
     const used = new Set(student.iep[key].map((r) => r.day));
     const nextDay: DayOfWeek = (DAYS.find((d) => !used.has(d)) as DayOfWeek) ?? "Mon";
     const next: ServiceDayTarget[] = [...student.iep[key], { day: nextDay, minutes: 30 }];
     patchIep({ [key]: next } as Partial<IEPTargets>);
   }
 
-  function removeRow(key: ServiceKey, index: number) {
+  function removeRow(key: PerDayKey, index: number) {
     if (!student) return;
     const next = student.iep[key].filter((_, i) => i !== index);
     patchIep({ [key]: next } as Partial<IEPTargets>);
   }
 
-  function perDayRow(label: string, key: ServiceKey) {
-    const target = sumRows(student!.iep[key]);
-    const actual = totals.weekly[key];
+  function totalRow(label: string, target: number, actual: number) {
     const d = actual - target;
     const color =
       target === 0 && actual === 0
@@ -73,7 +81,7 @@ export default function StudentDrawer() {
             ? "text-warn"
             : "text-ok";
     return (
-      <div className="flex justify-between">
+      <div className="flex justify-between" key={label}>
         <span>{label}</span>
         <span className={color}>
           {actual} / {target} ({d >= 0 ? "+" : ""}
@@ -133,17 +141,17 @@ export default function StudentDrawer() {
         </span>
       </label>
 
-      <h3 className="mt-4 font-semibold text-sm">IEP targets (per day)</h3>
+      <h3 className="mt-4 font-semibold text-sm">Gen-Ed &amp; SpEd targets (per day)</h3>
       <p className="text-xs text-slate-500 mt-0.5">
-        Add a row for each day a service is scheduled. Warnings are checked per-day.
+        Add a row for each day. Warnings are checked per-day.
       </p>
-      {(["genEd", "sped", "ot", "speech", "pt"] as const).map((key) => {
+      {(["genEd", "sped"] as const).map((key) => {
         const rows = student.iep[key];
         const weekly = sumRows(rows);
         return (
           <div key={key} className="mt-3 border rounded p-2 bg-slate-50">
             <div className="flex justify-between items-baseline">
-              <span className="text-sm font-medium">{SERVICE_LABELS[key]}</span>
+              <span className="text-sm font-medium">{PER_DAY_LABELS[key]}</span>
               <span className="text-xs text-slate-500">= {weekly} min/wk</span>
             </div>
             {rows.length === 0 && (
@@ -193,13 +201,33 @@ export default function StudentDrawer() {
         );
       })}
 
+      <h3 className="mt-4 font-semibold text-sm">Pull-out services (weekly)</h3>
+      <p className="text-xs text-slate-500 mt-0.5">
+        Scheduled on any day(s); only the weekly total is checked.
+      </p>
+      {(["ot", "speech", "pt", "sw"] as const).map((key) => (
+        <label key={key} className="flex items-center gap-2 mt-2 text-sm">
+          <span className="w-28">{WEEKLY_LABELS[key]}</span>
+          <input
+            type="number"
+            min={0}
+            className="flex-1 border rounded px-2 py-1 text-sm"
+            value={student.iep[key]}
+            onChange={(e) =>
+              patchIep({ [key]: parseInt(e.target.value) || 0 } as Partial<IEPTargets>)
+            }
+          />
+          <span className="text-xs text-slate-500">min/wk</span>
+        </label>
+      ))}
+
       <h3 className="mt-4 font-semibold text-sm">Current weekly totals</h3>
       <div className="text-sm mt-1 space-y-0.5">
-        {perDayRow("Gen-Ed (incl. specials/recess)", "genEd")}
-        {perDayRow("SpEd / INT-R", "sped")}
-        {perDayRow("OT", "ot")}
-        {perDayRow("Speech (SLP)", "speech")}
-        {perDayRow("PT", "pt")}
+        {totalRow("Gen-Ed (incl. specials/recess)", sumRows(student.iep.genEd), totals.weekly.genEd)}
+        {totalRow("SpEd / INT-R", sumRows(student.iep.sped), totals.weekly.sped)}
+        {(["ot", "speech", "pt", "sw"] as const).map((k) =>
+          totalRow(WEEKLY_LABELS[k], student.iep[k], totals.weekly[WEEKLY_TOTAL_KEY[k]])
+        )}
       </div>
 
       <div className="mt-4 flex justify-between">

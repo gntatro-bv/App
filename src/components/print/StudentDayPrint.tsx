@@ -24,15 +24,25 @@ export default function StudentDayPrint({ studentId }: { studentId: string }) {
         Grade {student.grade} · {student.supportLevel}
       </p>
       <p className="text-xs text-slate-600 mt-1">
-        {(["genEd", "sped", "ot", "speech", "pt"] as const).map((key) => {
+        {(["genEd", "sped"] as const).map((key) => {
           const rows = student.iep[key];
           const total = rows.reduce((a, r) => a + r.minutes, 0);
           if (total === 0) return null;
-          const label = { genEd: "Gen-Ed", sped: "SpEd", ot: "OT", speech: "Speech", pt: "PT" }[key];
+          const label = { genEd: "Gen-Ed", sped: "SpEd" }[key];
           const per = rows.map((r) => `${r.day} ${r.minutes}`).join(", ");
           return (
             <span key={key} className="mr-3">
               <strong>{label}:</strong> {per} (= {total} min/wk)
+            </span>
+          );
+        })}
+        {(["ot", "speech", "pt", "sw"] as const).map((key) => {
+          const total = student.iep[key];
+          if (total === 0) return null;
+          const label = { ot: "OT", speech: "Speech", pt: "PT", sw: "Social Work" }[key];
+          return (
+            <span key={key} className="mr-3">
+              <strong>{label}:</strong> {total} min/wk
             </span>
           );
         })}

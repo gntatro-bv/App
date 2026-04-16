@@ -102,7 +102,7 @@ const initialRoster: Roster = {
   students: [],
   paras: [defaultTeacher()],
   settings: DEFAULT_SETTINGS,
-  providers: ["OT: Ms. Chen", "PT: Ms. Rivera", "SLP: Mr. Ortiz"],
+  providers: ["OT: Ms. Chen", "PT: Ms. Rivera", "SLP: Mr. Ortiz", "SW: Ms. Patel"],
 };
 
 const initialAppSettings: AppSettings = {
@@ -376,7 +376,7 @@ export const useScheduleStore = create<StoreState>()(
     }),
     {
       name: "sped-scheduler-v1",
-      version: 6,
+      version: 7,
       migrate: (persisted: unknown, version: number) => {
         const p = persisted as any;
         if (!p || typeof p !== "object") return p as StoreState;
@@ -526,6 +526,47 @@ export const useScheduleStore = create<StoreState>()(
           });
           p.roster = { ...(p.roster ?? {}), students, paras };
         }
+
+        // v6 -> v7: collapse per-day rows for ot/speech/pt into a scalar
+        //   weekly minutes value (those services are now any-day-in-week).
+        //   Add `sw: 0` (social work). Add a default Social Work Room setting
+        //   if the roster doesn't have one.
+        if (version < 7) {
+          const sumRows = (v: any): number => {
+            if (typeof v === "number") return v;
+            if (Array.isArray(v)) {
+              return v.reduce(
+                (acc: number, r: any) =>
+                  acc + (typeof r?.minutes === "number" ? r.minutes : 0),
+                0
+              );
+            }
+            return 0;
+          };
+          const students = (p.roster?.students ?? []).map((s: any) => {
+            const old = s.iep ?? {};
+            return {
+              ...s,
+              iep: {
+                genEd: Array.isArray(old.genEd) ? old.genEd : [],
+                sped: Array.isArray(old.sped) ? old.sped : [],
+                ot: sumRows(old.ot),
+                speech: sumRows(old.speech),
+                pt: sumRows(old.pt),
+                sw: typeof old.sw === "number" ? old.sw : 0,
+              },
+            };
+          });
+          const existingSettings: Setting[] = p.roster?.settings ?? [];
+          const hasSw = existingSettings.some((s) => s.kind === "sw");
+          const settings = hasSw
+            ? existingSettings
+            : [
+                ...existingSettings,
+                { id: "set_sw", name: "Social Work Room", kind: "sw" } as Setting,
+              ];
+          p.roster = { ...(p.roster ?? {}), students, settings };
+        }
         return p as StoreState;
       },
     }
@@ -556,15 +597,10 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
           { day: "Thu", minutes: 90 },
           { day: "Fri", minutes: 90 },
         ],
-        ot: [
-          { day: "Mon", minutes: 30 },
-          { day: "Thu", minutes: 30 },
-        ],
-        speech: [
-          { day: "Tue", minutes: 30 },
-          { day: "Fri", minutes: 30 },
-        ],
-        pt: [],
+        ot: 60,
+        speech: 60,
+        pt: 0,
+        sw: 0,
       },
       supportLevel: "small-group",
       lunchSupportRequired: false,
@@ -588,9 +624,10 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
           { day: "Thu", minutes: 150 },
           { day: "Fri", minutes: 150 },
         ],
-        ot: [{ day: "Wed", minutes: 30 }],
-        speech: [],
-        pt: [{ day: "Fri", minutes: 30 }],
+        ot: 30,
+        speech: 0,
+        pt: 30,
+        sw: 30,
       },
       supportLevel: "1:1",
       lunchSupportRequired: true,
@@ -614,12 +651,10 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
           { day: "Thu", minutes: 30 },
           { day: "Fri", minutes: 30 },
         ],
-        ot: [],
-        speech: [
-          { day: "Tue", minutes: 30 },
-          { day: "Thu", minutes: 30 },
-        ],
-        pt: [],
+        ot: 0,
+        speech: 60,
+        pt: 0,
+        sw: 0,
       },
       supportLevel: "independent",
       lunchSupportRequired: false,

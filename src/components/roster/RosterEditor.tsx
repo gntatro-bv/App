@@ -19,7 +19,7 @@ export default function RosterEditor() {
   const setEditingPara = useScheduleStore((s) => s.setEditingPara);
 
   const [newSettingName, setNewSettingName] = useState("");
-  const [newSettingKind, setNewSettingKind] = useState<"gen-ed" | "sped" | "ot" | "speech" | "pt" | "lunch" | "specials" | "recess" | "student-lunch">("gen-ed");
+  const [newSettingKind, setNewSettingKind] = useState<"gen-ed" | "sped" | "ot" | "speech" | "pt" | "sw" | "lunch" | "specials" | "recess" | "student-lunch">("gen-ed");
   const [newProvider, setNewProvider] = useState("");
 
   return (
@@ -36,9 +36,10 @@ export default function RosterEditor() {
                 iep: {
                   genEd: [],
                   sped: [],
-                  ot: [],
-                  speech: [],
-                  pt: [],
+                  ot: 0,
+                  speech: 0,
+                  pt: 0,
+                  sw: 0,
                 },
                 supportLevel: "small-group",
                 lunchSupportRequired: false,
@@ -143,6 +144,7 @@ export default function RosterEditor() {
               <option value="ot">ot</option>
               <option value="speech">speech (SLP)</option>
               <option value="pt">pt</option>
+              <option value="sw">social work</option>
               <option value="lunch">lunch (adult)</option>
               <option value="student-lunch">student lunch support</option>
               <option value="specials">specials</option>

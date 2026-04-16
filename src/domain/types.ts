@@ -8,6 +8,7 @@ export type SettingKind =
   | "ot"
   | "speech"
   | "pt"
+  | "sw"
   | "lunch"
   | "specials"
   | "recess"
@@ -23,15 +24,15 @@ export interface ServiceDayTarget {
 }
 
 export interface IEPTargets {
-  // Each service (including Gen-Ed) is a list of per-day rows.
-  // Weekly target for a service = sum of all row minutes.
-  // Warnings are checked per-day: each day's scheduled minutes are compared
-  // against the sum of that day's rows for that service.
+  // Gen-Ed and SpEd are per-day rows: warnings check each day's scheduled
+  // minutes against the sum of that day's rows. Pull-out services (OT,
+  // Speech, PT, Social Work) are weekly totals that can be met on any day.
   genEd: ServiceDayTarget[];
   sped: ServiceDayTarget[];
-  ot: ServiceDayTarget[];
-  speech: ServiceDayTarget[];
-  pt: ServiceDayTarget[];
+  ot: number; // minutes per week
+  speech: number;
+  pt: number;
+  sw: number; // social work
 }
 
 export interface Student {
@@ -117,8 +118,8 @@ interface BaseWarning {
 export interface StudentMinuteWarning extends BaseWarning {
   kind: "student-minutes";
   studentId: string;
-  setting: "gen-ed" | "sped" | "ot" | "speech" | "pt";
-  day: DayOfWeek;
+  setting: "gen-ed" | "sped" | "ot" | "speech" | "pt" | "sw";
+  day?: DayOfWeek; // absent for weekly checks (ot/speech/pt/sw)
   targetMin: number;
   actualMin: number;
   deltaMin: number; // negative = short

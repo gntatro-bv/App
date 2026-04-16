@@ -25,9 +25,10 @@ function student(id: string, overrides: Partial<Student> = {}): Student {
     iep: {
       genEd: [],
       sped: [],
-      ot: [],
-      speech: [],
-      pt: [],
+      ot: 0,
+      speech: 0,
+      pt: 0,
+      sw: 0,
     },
     supportLevel: "small-group",
     lunchSupportRequired: false,
@@ -85,9 +86,10 @@ describe("warning engine: student minutes", () => {
       iep: {
         genEd: [],
         sped: [{ day: "Mon", minutes: 120 }],
-        ot: [],
-        speech: [],
-        pt: [],
+        ot: 0,
+        speech: 0,
+        pt: 0,
+        sw: 0,
       },
     });
     const r = roster({ students: [stu] });
@@ -120,9 +122,10 @@ describe("warning engine: student minutes", () => {
           { day: "Mon", minutes: 60 },
           { day: "Tue", minutes: 60 },
         ],
-        ot: [],
-        speech: [],
-        pt: [],
+        ot: 0,
+        speech: 0,
+        pt: 0,
+        sw: 0,
       },
     });
     const r = roster({ students: [stu] });
@@ -151,9 +154,10 @@ describe("warning engine: student minutes", () => {
       iep: {
         genEd: [{ day: "Mon", minutes: 60 }],
         sped: [],
-        ot: [],
-        speech: [],
-        pt: [],
+        ot: 0,
+        speech: 0,
+        pt: 0,
+        sw: 0,
       },
     });
     const r = roster({ students: [stu] });
@@ -162,6 +166,73 @@ describe("warning engine: student minutes", () => {
     ]);
     const warnings = computeWarnings(s, r, app);
     expect(warnings.filter((x) => x.kind === "student-minutes")).toHaveLength(0);
+  });
+});
+
+describe("warning engine: weekly pull-out services", () => {
+  it("accepts OT on any day as long as the weekly total is met", () => {
+    // Target: 60 min/week OT. Scheduled as 60 min on Friday (not in activeDays of the base test).
+    // Use a fixture with Friday active.
+    const stu = student("s1", {
+      iep: {
+        genEd: [],
+        sped: [],
+        ot: 60,
+        speech: 0,
+        pt: 0,
+        sw: 0,
+      },
+    });
+    const r = roster({ students: [stu] });
+    const s = schedule([
+      block("b1", {
+        day: "Fri",
+        settingId: "set_ot",
+        startSlot: 0,
+        endSlot: 4, // 60 min
+        studentIds: ["s1"],
+      }),
+    ]);
+    const warnings = computeWarnings(s, r, { ...app, activeDays: ["Mon", "Fri"] });
+    expect(warnings.filter((w) => w.kind === "student-minutes")).toHaveLength(0);
+  });
+
+  it("flags a short weekly OT total regardless of day", () => {
+    const stu = student("s1", {
+      iep: { genEd: [], sped: [], ot: 90, speech: 0, pt: 0, sw: 0 },
+    });
+    const r = roster({ students: [stu] });
+    const s = schedule([
+      block("b1", {
+        day: "Wed",
+        settingId: "set_ot",
+        startSlot: 0,
+        endSlot: 2, // 30 min
+        studentIds: ["s1"],
+      }),
+    ]);
+    const warnings = computeWarnings(s, r, { ...app, activeDays: ["Mon", "Wed"] });
+    const w = warnings.find((x) => x.kind === "student-minutes");
+    expect(w).toBeDefined();
+    if (w && w.kind === "student-minutes") {
+      expect(w.setting).toBe("ot");
+      expect(w.day).toBeUndefined();
+      expect(w.targetMin).toBe(90);
+      expect(w.actualMin).toBe(30);
+      expect(w.deltaMin).toBe(-60);
+    }
+  });
+
+  it("counts social work minutes against the weekly sw target", () => {
+    const stu = student("s1", {
+      iep: { genEd: [], sped: [], ot: 0, speech: 0, pt: 0, sw: 30 },
+    });
+    const r = roster({ students: [stu] });
+    const s = schedule([
+      block("b1", { settingId: "set_sw", startSlot: 0, endSlot: 2, studentIds: ["s1"] }),
+    ]);
+    const warnings = computeWarnings(s, r, app);
+    expect(warnings.filter((w) => w.kind === "student-minutes")).toHaveLength(0);
   });
 });
 
@@ -230,9 +301,10 @@ describe("warning engine: gen-ed counts specials and recess", () => {
       iep: {
         genEd: [{ day: "Mon", minutes: 90 }],
         sped: [],
-        ot: [],
-        speech: [],
-        pt: [],
+        ot: 0,
+        speech: 0,
+        pt: 0,
+        sw: 0,
       },
     });
     const r = roster({ students: [stu] });
@@ -253,9 +325,10 @@ describe("warning engine: countsAsSped adult reclassifies block", () => {
       iep: {
         genEd: [],
         sped: [{ day: "Mon", minutes: 60 }],
-        ot: [],
-        speech: [],
-        pt: [],
+        ot: 0,
+        speech: 0,
+        pt: 0,
+        sw: 0,
       },
     });
     const teacher = para("teacher", { countsAsSped: true, isTeacher: true });

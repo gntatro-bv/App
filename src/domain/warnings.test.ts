@@ -293,6 +293,44 @@ describe("warning engine: student double-book and support", () => {
     const warnings = computeWarnings(s, r, app);
     expect(warnings.find((x) => x.kind === "student-support")).toBeDefined();
   });
+
+  it("two different students sharing a para is para-double-booked, not student-double-booked", () => {
+    const s1 = student("s1");
+    const s2 = student("s2");
+    const p = para("p1");
+    const r = roster({ students: [s1, s2], paras: [p] });
+    const s = schedule([
+      block("b1", {
+        startSlot: 0, endSlot: 4, studentIds: ["s1"], paraIds: ["p1"], settingId: "set_gen_ed",
+      }),
+      block("b2", {
+        startSlot: 0, endSlot: 4, studentIds: ["s2"], paraIds: ["p1"], settingId: "set_sped",
+      }),
+    ]);
+    const warnings = computeWarnings(s, r, app);
+    expect(warnings.find((w) => w.kind === "student-double-booked")).toBeUndefined();
+    expect(warnings.find((w) => w.kind === "para-double-booked")).toBeDefined();
+  });
+});
+
+describe("warning engine: staff-lunch column counts as para lunch", () => {
+  it("a kind='lunch' block with no students still counts when a para is on it", () => {
+    // Mirrors the far-right staff-lunch column: lunch kind, no students, one para.
+    const p = para("p1");
+    const r = roster({ paras: [p] });
+    const s = schedule([
+      block("b1", { paraIds: ["p1"], startSlot: 0, endSlot: 4, settingId: "set_gen_ed" }),
+      block("far", {
+        paraIds: ["p1"],
+        studentIds: [],
+        startSlot: 14,
+        endSlot: 16,
+        settingId: "set_lunch",
+      }),
+    ]);
+    const warnings = computeWarnings(s, r, app);
+    expect(warnings.find((w) => w.kind === "para-lunch")).toBeUndefined();
+  });
 });
 
 describe("warning engine: gen-ed counts specials and recess", () => {

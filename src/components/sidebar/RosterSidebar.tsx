@@ -73,9 +73,9 @@ export default function RosterSidebar() {
         )}
       </div>
       <div>
-        <h2 className="text-xs font-semibold uppercase text-slate-500 mb-1">Paras</h2>
+        <h2 className="text-xs font-semibold uppercase text-slate-500 mb-1">Staff</h2>
         {paras.length === 0 ? (
-          <p className="text-xs text-slate-400">Add paras via the Roster tab.</p>
+          <p className="text-xs text-slate-400">Add staff via the Roster tab.</p>
         ) : (
           <div className="flex flex-col gap-1">
             {paras.map((p) => (
@@ -85,7 +85,7 @@ export default function RosterSidebar() {
         )}
       </div>
       <p className="text-xs text-slate-500 mt-auto">
-        Drag a student or para onto a grid cell to assign. Drag onto an existing block to add.
+        Drag a student or staff member onto a grid cell to assign. Drag onto an existing block to add.
       </p>
     </aside>
   );

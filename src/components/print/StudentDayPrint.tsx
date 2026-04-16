@@ -38,7 +38,7 @@ export default function StudentDayPrint({ studentId }: { studentId: string }) {
                 <tr className="text-left text-slate-500">
                   <th className="w-40">Time</th>
                   <th>Setting</th>
-                  <th>Paras</th>
+                  <th>Staff</th>
                   <th className="w-20 text-right">Min</th>
                 </tr>
               </thead>

@@ -32,13 +32,13 @@ export default function ParaDrawer() {
     <div className="no-print fixed inset-y-0 right-0 w-96 bg-white border-l shadow-lg p-4 overflow-y-auto z-20">
       <div className="flex justify-between items-center mb-3">
         <h2 className="text-lg font-semibold">
-          {para.isTeacher ? "Edit teacher" : "Edit para"}
+          {para.isTeacher ? "Edit teacher" : "Edit staff"}
         </h2>
         <button className="text-slate-500" onClick={() => setEditing(null)}>✕</button>
       </div>
       {para.isTeacher && (
         <p className="text-xs text-violet-700 bg-violet-50 border border-violet-200 rounded px-2 py-1 mb-2">
-          This is you. Skipped by para-specific warnings (lunch, consecutive, daily max).
+          This is you. Skipped by staff-specific warnings (lunch, consecutive, daily max).
         </p>
       )}
       <label className="block text-sm">
@@ -163,7 +163,7 @@ export default function ParaDrawer() {
         <button
           className="text-sm text-err hover:underline"
           onClick={() => {
-            if (confirm(`Delete para ${para.name}?`)) {
+            if (confirm(`Delete staff ${para.name}?`)) {
               removePara(para.id);
               setEditing(null);
             }

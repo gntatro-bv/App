@@ -113,7 +113,7 @@ function StudentCell({
       title={[
         `${setting?.name ?? ""}${block.label ? ` — ${block.label}` : ""}`,
         block.providerId ? `Provider: ${block.providerId}` : null,
-        blockParas.length ? `Paras: ${blockParas.map((p) => p.name).join(", ")}` : null,
+        blockParas.length ? `Staff: ${blockParas.map((p) => p.name).join(", ")}` : null,
         ...blockWarnings.map((w) => `⚠ ${w.message}`),
       ]
         .filter(Boolean)
@@ -224,6 +224,155 @@ function StudentColumn({
   );
 }
 
+function StaffLunchEmptyCell({ day, slot }: { day: string; slot: number }) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `lcell:${day}:${slot}`,
+  });
+  const createBlock = useScheduleStore((s) => s.createBlock);
+  const setSelectedBlock = useScheduleStore((s) => s.setSelectedBlock);
+  const settings = useScheduleStore((s) => s.roster.settings);
+
+  function create() {
+    const lunch = settings.find((s) => s.kind === "lunch");
+    if (!lunch) return;
+    const id = createBlock({
+      day: day as any,
+      startSlot: slot,
+      endSlot: slot + 1,
+      settingId: lunch.id,
+    });
+    setSelectedBlock(id);
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      onClick={create}
+      className={`border border-slate-200 cursor-pointer hover:bg-slate-50 ${
+        isOver ? "bg-indigo-100" : ""
+      }`}
+      style={{ height: "1.5rem" }}
+    />
+  );
+}
+
+function StaffLunchCell({
+  block,
+  spanSlots,
+  blockWarnings,
+}: {
+  block: Block;
+  spanSlots: number;
+  blockWarnings: Warning[];
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: `block:${block.id}` });
+  const settings = useScheduleStore((s) => s.roster.settings);
+  const paras = useScheduleStore((s) => s.roster.paras);
+  const setSelectedBlock = useScheduleStore((s) => s.setSelectedBlock);
+  const selectedBlockId = useScheduleStore((s) => s.ui.selectedBlockId);
+
+  const setting = settings.find((x) => x.id === block.settingId);
+  const blockParas = block.paraIds
+    .map((id) => paras.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => !!p);
+
+  const primary = blockParas[0];
+  const bg = primary?.color ?? kindBg(setting?.kind);
+  const selected = selectedBlockId === block.id;
+  const hasError = blockWarnings.some((w) => w.severity === "error");
+  const hasWarn = blockWarnings.some((w) => w.severity === "warn");
+
+  const bgStyle: React.CSSProperties =
+    blockParas.length > 1
+      ? {
+          backgroundImage: `linear-gradient(90deg, ${blockParas
+            .map((p, i, arr) => `${p.color} ${(i * 100) / arr.length}%, ${p.color} ${((i + 1) * 100) / arr.length}%`)
+            .join(", ")})`,
+        }
+      : { backgroundColor: bg };
+
+  const label = blockParas.length
+    ? blockParas.map((p) => p.name).join(", ")
+    : "Lunch (drop staff)";
+
+  return (
+    <div
+      ref={setNodeRef}
+      onClick={(e) => {
+        e.stopPropagation();
+        setSelectedBlock(block.id);
+      }}
+      className={`relative border border-slate-300 px-1 text-[11px] leading-tight overflow-hidden cursor-pointer flex flex-col justify-center ${
+        selected ? "outline outline-2 outline-indigo-600 " : ""
+      }${hasError ? "outline outline-2 outline-red-600 " : hasWarn ? "outline outline-2 outline-amber-500 " : ""}${
+        isOver ? "ring-2 ring-indigo-400 " : ""
+      }`}
+      style={{ ...bgStyle, height: `${spanSlots * 1.5}rem` }}
+      title={[
+        `${setting?.name ?? "Lunch"}${block.label ? ` — ${block.label}` : ""}`,
+        blockParas.length ? `Staff: ${blockParas.map((p) => p.name).join(", ")}` : "No staff assigned",
+        ...blockWarnings.map((w) => `⚠ ${w.message}`),
+      ]
+        .filter(Boolean)
+        .join("\n")}
+    >
+      <div className="font-medium truncate">{label}</div>
+    </div>
+  );
+}
+
+function StaffLunchColumn({
+  warningsByBlock,
+}: {
+  warningsByBlock: Record<string, Warning[]>;
+}) {
+  const selectedDay = useScheduleStore((s) => s.ui.selectedDay);
+  const appSettings = useScheduleStore((s) => s.appSettings);
+  const blocks = useScheduleStore((s) => s.schedule.blocks);
+  const settings = useScheduleStore((s) => s.roster.settings);
+  const nSlots = slotCount(appSettings.dayStart, appSettings.dayEnd, appSettings.slotMinutes);
+
+  // Lunch blocks are kind="lunch" and not assigned to any student.
+  const mine = Object.values(blocks)
+    .filter((b) => {
+      if (b.day !== selectedDay) return false;
+      if (b.studentIds.length > 0) return false;
+      const s = settings.find((x) => x.id === b.settingId);
+      return s?.kind === "lunch";
+    })
+    .sort((a, b) => a.startSlot - b.startSlot);
+
+  const rows: Array<
+    { kind: "empty" } | { kind: "block"; block: Block; span: number } | { kind: "covered" }
+  > = Array(nSlots).fill(null as any);
+  for (let i = 0; i < nSlots; i++) rows[i] = { kind: "empty" };
+  for (const b of mine) {
+    const start = Math.max(0, b.startSlot);
+    const end = Math.min(nSlots, b.endSlot);
+    if (end <= start) continue;
+    rows[start] = { kind: "block", block: b, span: end - start };
+    for (let i = start + 1; i < end; i++) rows[i] = { kind: "covered" };
+  }
+
+  return (
+    <>
+      {rows.map((row, i) => {
+        if (row.kind === "empty")
+          return <StaffLunchEmptyCell key={i} day={selectedDay} slot={i} />;
+        if (row.kind === "covered") return null;
+        return (
+          <StaffLunchCell
+            key={i}
+            block={row.block}
+            spanSlots={row.span}
+            blockWarnings={warningsByBlock[row.block.id] ?? []}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 function NotesColumn() {
   const selectedDay = useScheduleStore((s) => s.ui.selectedDay);
   const note = useScheduleStore((s) => s.schedule.notes?.[selectedDay] ?? "");
@@ -259,8 +408,8 @@ export default function StudentGrid({ warnings }: Props) {
     <main className="flex-1 overflow-auto bg-white">
       {/* Para legend */}
       <div className="no-print sticky top-0 z-20 flex gap-2 items-center px-2 py-1 bg-slate-50 border-b text-xs">
-        <span className="font-semibold text-slate-500">Paras:</span>
-        {paras.length === 0 && <span className="text-slate-400">Add paras in Roster</span>}
+        <span className="font-semibold text-slate-500">Staff:</span>
+        {paras.length === 0 && <span className="text-slate-400">Add staff in Roster</span>}
         {paras.map((p) => (
           <span key={p.id} className="inline-flex items-center gap-1">
             <span
@@ -315,6 +464,16 @@ export default function StudentGrid({ warnings }: Props) {
               Notes
             </div>
             <NotesColumn />
+          </div>
+        )}
+
+        {/* Staff Lunch column (far right) */}
+        {students.length > 0 && (
+          <div className="w-32 border-r border-l">
+            <div className="h-12 border-b bg-amber-700 text-white text-xs flex items-center justify-center font-semibold sticky top-0 z-10">
+              Staff Lunch
+            </div>
+            <StaffLunchColumn warningsByBlock={warningsByBlock} />
           </div>
         )}
       </div>

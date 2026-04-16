@@ -98,7 +98,7 @@ export default function TopBar({ route, warnings }: Props) {
                 {s.name}
               </a>
             ))}
-            <div className="px-2 py-1 text-xs text-slate-500 border-t">Paras</div>
+            <div className="px-2 py-1 text-xs text-slate-500 border-t">Staff</div>
             {paras.map((p) => (
               <a key={p.id} href={`#/print/para/${p.id}`} className="block px-2 py-1 hover:bg-slate-100">
                 {p.name}

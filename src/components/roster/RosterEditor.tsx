@@ -70,12 +70,12 @@ export default function RosterEditor() {
 
       <section className="border rounded bg-white p-3">
         <div className="flex justify-between items-center mb-2">
-          <h2 className="font-semibold">Paras ({paras.length})</h2>
+          <h2 className="font-semibold">Staff ({paras.length})</h2>
           <button
             className="px-2 py-1 bg-amber-600 text-white rounded text-sm"
             onClick={() => {
               addPara({
-                name: "New para",
+                name: "New staff",
                 shiftStart: 8 * 60,
                 shiftEnd: 15 * 60 + 30,
                 lunch: { lengthMin: 30, windowStart: 11 * 60, windowEnd: 13 * 60 },
@@ -87,7 +87,7 @@ export default function RosterEditor() {
               });
             }}
           >
-            + Add para
+            + Add staff
           </button>
         </div>
         <ul className="text-sm divide-y">

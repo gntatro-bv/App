@@ -60,11 +60,32 @@ export default function App() {
     // active id formats: stu:<id> | par:<id> | blk:<id>
     // over id formats:
     //   scell:<day>:<slot>:<studentId>  (student-column empty cell)
+    //   lcell:<day>:<slot>               (staff-lunch column empty cell)
     //   block:<blockId>                  (existing block — assign para/student)
     const [aKind, aRef] = activeId.split(":");
     const settings = useScheduleStore.getState().roster.settings;
     const defaultSetting =
       settings.find((s) => s.kind === "gen-ed") ?? settings[0];
+    const lunchSetting = settings.find((s) => s.kind === "lunch");
+
+    if (overId.startsWith("lcell:")) {
+      const [, day, slotStr] = overId.split(":");
+      const slot = parseInt(slotStr, 10);
+      if (!lunchSetting) return;
+      if (aKind === "par") {
+        const id = createBlock({
+          day: day as any,
+          startSlot: slot,
+          endSlot: slot + 1,
+          settingId: lunchSetting.id,
+          paraId: aRef,
+        });
+        useScheduleStore.getState().setSelectedBlock(id);
+      } else if (aKind === "blk") {
+        moveBlock(aRef, { day: day as any, startSlot: slot });
+      }
+      return;
+    }
 
     if (overId.startsWith("scell:")) {
       const [, day, slotStr, studentId] = overId.split(":");

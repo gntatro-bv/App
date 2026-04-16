@@ -9,7 +9,7 @@ export default function ParaDayPrint({ paraId }: { paraId: string }) {
   const appSettings = useScheduleStore((s) => s.appSettings);
   const students = useScheduleStore((s) => s.roster.students);
 
-  if (!para) return <p className="p-4">Para not found. <a className="text-indigo-700" href="#/">Back</a></p>;
+  if (!para) return <p className="p-4">Staff not found. <a className="text-indigo-700" href="#/">Back</a></p>;
 
   return (
     <div className="p-6 max-w-3xl mx-auto">

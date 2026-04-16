@@ -111,7 +111,7 @@ export default function BlockDrawer() {
         </select>
       )}
 
-      <h3 className="mt-4 font-semibold text-sm">Paras</h3>
+      <h3 className="mt-4 font-semibold text-sm">Staff</h3>
       {block.paraIds.length === 0 && <p className="text-xs text-slate-500">None assigned.</p>}
       <ul className="mt-1">
         {block.paraIds.map((id) => {
@@ -135,7 +135,7 @@ export default function BlockDrawer() {
           value=""
           onChange={(e) => e.target.value && assignPara(block.id, e.target.value)}
         >
-          <option value="">+ add para…</option>
+          <option value="">+ add staff…</option>
           {unassignedParas.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}

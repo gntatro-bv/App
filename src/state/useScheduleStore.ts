@@ -377,7 +377,7 @@ export const useScheduleStore = create<StoreState>()(
     }),
     {
       name: "sped-scheduler-v1",
-      version: 3,
+      version: 4,
       migrate: (persisted: unknown, version: number) => {
         const p = persisted as any;
         if (!p || typeof p !== "object") return p as StoreState;
@@ -436,6 +436,32 @@ export const useScheduleStore = create<StoreState>()(
             settings: [...existing, ...toAdd],
           };
         }
+
+        // v3 -> v4: convert scalar service minutes (spedMinutesWeek, otMinutesWeek,
+        //   speechMinutesWeek, ptMinutesWeek) to ServiceTarget { minutes, frequency }.
+        //   Preserve the weekly total with frequency=1 as a safe starting point;
+        //   the user can split into a per-session + frequency pair afterwards.
+        if (version < 4) {
+          const toTarget = (weekly: unknown) => {
+            const w = typeof weekly === "number" ? weekly : 0;
+            return w > 0 ? { minutes: w, frequency: 1 } : { minutes: 0, frequency: 0 };
+          };
+          const students = (p.roster?.students ?? []).map((s: any) => {
+            const oldIep = s.iep ?? {};
+            return {
+              ...s,
+              iep: {
+                genEdMinutesWeek:
+                  typeof oldIep.genEdMinutesWeek === "number" ? oldIep.genEdMinutesWeek : 0,
+                sped: oldIep.sped ?? toTarget(oldIep.spedMinutesWeek),
+                ot: oldIep.ot ?? toTarget(oldIep.otMinutesWeek),
+                speech: oldIep.speech ?? toTarget(oldIep.speechMinutesWeek),
+                pt: oldIep.pt ?? toTarget(oldIep.ptMinutesWeek),
+              },
+            };
+          });
+          p.roster = { ...(p.roster ?? {}), students };
+        }
         return p as StoreState;
       },
     }
@@ -453,10 +479,10 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
       grade: "3",
       iep: {
         genEdMinutesWeek: 900,
-        spedMinutesWeek: 450,
-        otMinutesWeek: 60,
-        speechMinutesWeek: 60,
-        ptMinutesWeek: 0,
+        sped: { minutes: 90, frequency: 5 },
+        ot: { minutes: 30, frequency: 2 },
+        speech: { minutes: 30, frequency: 2 },
+        pt: { minutes: 0, frequency: 0 },
       },
       supportLevel: "small-group",
       transitionThreshold: 4,
@@ -467,10 +493,10 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
       grade: "4",
       iep: {
         genEdMinutesWeek: 600,
-        spedMinutesWeek: 750,
-        otMinutesWeek: 30,
-        speechMinutesWeek: 0,
-        ptMinutesWeek: 30,
+        sped: { minutes: 150, frequency: 5 },
+        ot: { minutes: 30, frequency: 1 },
+        speech: { minutes: 0, frequency: 0 },
+        pt: { minutes: 30, frequency: 1 },
       },
       supportLevel: "1:1",
       transitionThreshold: 3,
@@ -481,10 +507,10 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
       grade: "3",
       iep: {
         genEdMinutesWeek: 1200,
-        spedMinutesWeek: 150,
-        otMinutesWeek: 0,
-        speechMinutesWeek: 60,
-        ptMinutesWeek: 0,
+        sped: { minutes: 30, frequency: 5 },
+        ot: { minutes: 0, frequency: 0 },
+        speech: { minutes: 30, frequency: 2 },
+        pt: { minutes: 0, frequency: 0 },
       },
       supportLevel: "independent",
       transitionThreshold: 5,

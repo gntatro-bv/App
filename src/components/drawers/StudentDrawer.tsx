@@ -77,38 +77,86 @@ export default function StudentDrawer() {
         />
       </label>
 
-      <h3 className="mt-4 font-semibold text-sm">IEP weekly minute targets</h3>
-      {(["genEdMinutesWeek", "spedMinutesWeek", "otMinutesWeek", "speechMinutesWeek", "ptMinutesWeek"] as const).map(
-        (key) => (
-          <label key={key} className="block text-sm mt-1">
-            {{
-              genEdMinutesWeek: "Gen-Ed (incl. specials/recess)",
-              spedMinutesWeek: "SpEd / INT-R",
-              otMinutesWeek: "OT",
-              speechMinutesWeek: "Speech (SLP)",
-              ptMinutesWeek: "PT",
-            }[key]}
-            <input
-              type="number"
-              className="mt-1 w-full border rounded px-2 py-1"
-              value={student.iep[key]}
-              onChange={(e) =>
-                updateStudent(student.id, {
-                  iep: { ...student.iep, [key]: parseInt(e.target.value) || 0 },
-                })
-              }
-            />
-          </label>
-        )
-      )}
+      <h3 className="mt-4 font-semibold text-sm">Gen-Ed weekly target</h3>
+      <label className="block text-sm mt-1">
+        Gen-Ed minutes/week (incl. specials/recess)
+        <input
+          type="number"
+          className="mt-1 w-full border rounded px-2 py-1"
+          value={student.iep.genEdMinutesWeek}
+          onChange={(e) =>
+            updateStudent(student.id, {
+              iep: { ...student.iep, genEdMinutesWeek: parseInt(e.target.value) || 0 },
+            })
+          }
+        />
+      </label>
+
+      <h3 className="mt-4 font-semibold text-sm">Services (minutes × sessions per week)</h3>
+      {(["sped", "ot", "speech", "pt"] as const).map((key) => {
+        const label = {
+          sped: "SpEd / INT-R",
+          ot: "OT",
+          speech: "Speech (SLP)",
+          pt: "PT",
+        }[key];
+        const st = student.iep[key];
+        const weekly = st.minutes * st.frequency;
+        return (
+          <div key={key} className="mt-2">
+            <div className="text-sm font-medium flex justify-between items-baseline">
+              <span>{label}</span>
+              <span className="text-xs text-slate-500">
+                = {weekly} min/wk
+              </span>
+            </div>
+            <div className="flex gap-2 mt-1">
+              <label className="flex-1 text-xs text-slate-600">
+                Minutes per session
+                <input
+                  type="number"
+                  min={0}
+                  className="mt-0.5 w-full border rounded px-2 py-1 text-sm"
+                  value={st.minutes}
+                  onChange={(e) =>
+                    updateStudent(student.id, {
+                      iep: {
+                        ...student.iep,
+                        [key]: { ...st, minutes: parseInt(e.target.value) || 0 },
+                      },
+                    })
+                  }
+                />
+              </label>
+              <label className="flex-1 text-xs text-slate-600">
+                Times per week
+                <input
+                  type="number"
+                  min={0}
+                  className="mt-0.5 w-full border rounded px-2 py-1 text-sm"
+                  value={st.frequency}
+                  onChange={(e) =>
+                    updateStudent(student.id, {
+                      iep: {
+                        ...student.iep,
+                        [key]: { ...st, frequency: parseInt(e.target.value) || 0 },
+                      },
+                    })
+                  }
+                />
+              </label>
+            </div>
+          </div>
+        );
+      })}
 
       <h3 className="mt-4 font-semibold text-sm">Current weekly totals</h3>
       <div className="text-sm mt-1 space-y-0.5">
         {row("Gen-Ed (incl. specials/recess)", totals.genEd, student.iep.genEdMinutesWeek)}
-        {row("SpEd / INT-R", totals.sped, student.iep.spedMinutesWeek)}
-        {row("OT", totals.ot, student.iep.otMinutesWeek)}
-        {row("Speech (SLP)", totals.speech, student.iep.speechMinutesWeek)}
-        {row("PT", totals.pt, student.iep.ptMinutesWeek)}
+        {row("SpEd / INT-R", totals.sped, student.iep.sped.minutes * student.iep.sped.frequency)}
+        {row("OT", totals.ot, student.iep.ot.minutes * student.iep.ot.frequency)}
+        {row("Speech (SLP)", totals.speech, student.iep.speech.minutes * student.iep.speech.frequency)}
+        {row("PT", totals.pt, student.iep.pt.minutes * student.iep.pt.frequency)}
       </div>
 
       <div className="mt-4 flex justify-between">

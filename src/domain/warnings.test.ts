@@ -24,10 +24,10 @@ function student(id: string, overrides: Partial<Student> = {}): Student {
     grade: "3",
     iep: {
       genEdMinutesWeek: 0,
-      spedMinutesWeek: 0,
-      otMinutesWeek: 0,
-      speechMinutesWeek: 0,
-      ptMinutesWeek: 0,
+      sped: { minutes: 0, frequency: 0 },
+      ot: { minutes: 0, frequency: 0 },
+      speech: { minutes: 0, frequency: 0 },
+      pt: { minutes: 0, frequency: 0 },
     },
     supportLevel: "small-group",
     transitionThreshold: 4,
@@ -82,7 +82,13 @@ function schedule(blocks: Block[]): ScheduleData {
 describe("warning engine: student minutes", () => {
   it("flags short sped minutes against target", () => {
     const stu = student("s1", {
-      iep: { genEdMinutesWeek: 0, spedMinutesWeek: 120, otMinutesWeek: 0, speechMinutesWeek: 0, ptMinutesWeek: 0 },
+      iep: {
+        genEdMinutesWeek: 0,
+        sped: { minutes: 60, frequency: 2 },
+        ot: { minutes: 0, frequency: 0 },
+        speech: { minutes: 0, frequency: 0 },
+        pt: { minutes: 0, frequency: 0 },
+      },
     });
     const r = roster({ students: [stu] });
     const s = schedule([
@@ -106,7 +112,13 @@ describe("warning engine: student minutes", () => {
 
   it("does not flag when targets are met exactly", () => {
     const stu = student("s1", {
-      iep: { genEdMinutesWeek: 60, spedMinutesWeek: 0, otMinutesWeek: 0, speechMinutesWeek: 0, ptMinutesWeek: 0 },
+      iep: {
+        genEdMinutesWeek: 60,
+        sped: { minutes: 0, frequency: 0 },
+        ot: { minutes: 0, frequency: 0 },
+        speech: { minutes: 0, frequency: 0 },
+        pt: { minutes: 0, frequency: 0 },
+      },
     });
     const r = roster({ students: [stu] });
     const s = schedule([
@@ -181,10 +193,10 @@ describe("warning engine: gen-ed counts specials and recess", () => {
     const stu = student("s1", {
       iep: {
         genEdMinutesWeek: 90,
-        spedMinutesWeek: 0,
-        otMinutesWeek: 0,
-        speechMinutesWeek: 0,
-        ptMinutesWeek: 0,
+        sped: { minutes: 0, frequency: 0 },
+        ot: { minutes: 0, frequency: 0 },
+        speech: { minutes: 0, frequency: 0 },
+        pt: { minutes: 0, frequency: 0 },
       },
     });
     const r = roster({ students: [stu] });
@@ -204,10 +216,10 @@ describe("warning engine: countsAsSped adult reclassifies block", () => {
     const stu = student("s1", {
       iep: {
         genEdMinutesWeek: 0,
-        spedMinutesWeek: 60,
-        otMinutesWeek: 0,
-        speechMinutesWeek: 0,
-        ptMinutesWeek: 0,
+        sped: { minutes: 60, frequency: 1 },
+        ot: { minutes: 0, frequency: 0 },
+        speech: { minutes: 0, frequency: 0 },
+        pt: { minutes: 0, frequency: 0 },
       },
     });
     const teacher = para("teacher", { countsAsSped: true, isTeacher: true });

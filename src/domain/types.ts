@@ -17,13 +17,20 @@ export type SupportLevel = "1:1" | "small-group" | "independent";
 
 export type DayOfWeek = "Mon" | "Tue" | "Wed" | "Thu" | "Fri";
 
+export interface ServiceTarget {
+  minutes: number; // minutes per session
+  frequency: number; // sessions per week
+}
+
 export interface IEPTargets {
-  // Weekly IEP service minute targets.
+  // Gen-ed is a placement total, not a service, so it's just a weekly minute target.
   genEdMinutesWeek: number;
-  spedMinutesWeek: number;
-  otMinutesWeek: number;
-  speechMinutesWeek: number;
-  ptMinutesWeek: number;
+  // Services are defined as (minutes per session) x (sessions per week).
+  // Weekly target = minutes * frequency.
+  sped: ServiceTarget;
+  ot: ServiceTarget;
+  speech: ServiceTarget;
+  pt: ServiceTarget;
 }
 
 export interface Student {

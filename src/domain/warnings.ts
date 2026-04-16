@@ -98,10 +98,10 @@ function studentMinuteWarnings({ schedule, roster, appSettings }: Context): Warn
     }
     const targets: Array<[keyof typeof totals, number, "gen-ed" | "sped" | "ot" | "speech" | "pt"]> = [
       ["gen-ed", student.iep.genEdMinutesWeek, "gen-ed"],
-      ["sped", student.iep.spedMinutesWeek, "sped"],
-      ["ot", student.iep.otMinutesWeek, "ot"],
-      ["speech", student.iep.speechMinutesWeek, "speech"],
-      ["pt", student.iep.ptMinutesWeek, "pt"],
+      ["sped", student.iep.sped.minutes * student.iep.sped.frequency, "sped"],
+      ["ot", student.iep.ot.minutes * student.iep.ot.frequency, "ot"],
+      ["speech", student.iep.speech.minutes * student.iep.speech.frequency, "speech"],
+      ["pt", student.iep.pt.minutes * student.iep.pt.frequency, "pt"],
     ];
     for (const [key, target, setting] of targets) {
       if (target === 0 && totals[key] === 0) continue;

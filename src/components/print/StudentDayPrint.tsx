@@ -21,9 +21,12 @@ export default function StudentDayPrint({ studentId }: { studentId: string }) {
       </div>
       <h1 className="text-2xl font-semibold">{student.name} — weekly schedule</h1>
       <p className="text-sm text-slate-600">
-        Grade {student.grade} · {student.supportLevel} · IEP: Gen-Ed {student.iep.genEdMinutesWeek} min,
-        SpEd {student.iep.spedMinutesWeek} min, OT {student.iep.otMinutesWeek} min, Speech{" "}
-        {student.iep.speechMinutesWeek} min
+        Grade {student.grade} · {student.supportLevel} · IEP: Gen-Ed{" "}
+        {student.iep.genEdMinutesWeek} min · SpEd {student.iep.sped.minutes}×
+        {student.iep.sped.frequency} · OT {student.iep.ot.minutes}×
+        {student.iep.ot.frequency} · Speech {student.iep.speech.minutes}×
+        {student.iep.speech.frequency} · PT {student.iep.pt.minutes}×
+        {student.iep.pt.frequency}
       </p>
       {DAYS.map((day) => {
         const mine = Object.values(schedule.blocks)

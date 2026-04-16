@@ -18,8 +18,11 @@
   .setting-sped { @apply bg-indigo-100 border-indigo-400; }
   .setting-ot { @apply bg-amber-100 border-amber-400; }
   .setting-speech { @apply bg-rose-100 border-rose-400; }
+  .setting-pt { @apply bg-pink-100 border-pink-400; }
   .setting-lunch { @apply bg-slate-200 border-slate-400; }
+  .setting-student-lunch { @apply bg-slate-300 border-slate-500; }
   .setting-specials { @apply bg-sky-100 border-sky-400; }
+  .setting-recess { @apply bg-teal-100 border-teal-400; }
 }
 
 @media print {

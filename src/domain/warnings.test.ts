@@ -22,7 +22,13 @@ function student(id: string, overrides: Partial<Student> = {}): Student {
     id,
     name: id,
     grade: "3",
-    iep: { genEdMinutesWeek: 0, spedMinutesWeek: 0, otMinutesWeek: 0, speechMinutesWeek: 0 },
+    iep: {
+      genEdMinutesWeek: 0,
+      spedMinutesWeek: 0,
+      otMinutesWeek: 0,
+      speechMinutesWeek: 0,
+      ptMinutesWeek: 0,
+    },
     supportLevel: "small-group",
     transitionThreshold: 4,
     ...overrides,
@@ -40,6 +46,8 @@ function para(id: string, overrides: Partial<Para> = {}): Para {
     maxConsecutiveMin: 180,
     maxDailyMin: 390,
     transitionThreshold: 5,
+    countsAsSped: false,
+    isTeacher: false,
     ...overrides,
   };
 }
@@ -74,7 +82,7 @@ function schedule(blocks: Block[]): ScheduleData {
 describe("warning engine: student minutes", () => {
   it("flags short sped minutes against target", () => {
     const stu = student("s1", {
-      iep: { genEdMinutesWeek: 0, spedMinutesWeek: 120, otMinutesWeek: 0, speechMinutesWeek: 0 },
+      iep: { genEdMinutesWeek: 0, spedMinutesWeek: 120, otMinutesWeek: 0, speechMinutesWeek: 0, ptMinutesWeek: 0 },
     });
     const r = roster({ students: [stu] });
     const s = schedule([
@@ -98,7 +106,7 @@ describe("warning engine: student minutes", () => {
 
   it("does not flag when targets are met exactly", () => {
     const stu = student("s1", {
-      iep: { genEdMinutesWeek: 60, spedMinutesWeek: 0, otMinutesWeek: 0, speechMinutesWeek: 0 },
+      iep: { genEdMinutesWeek: 60, spedMinutesWeek: 0, otMinutesWeek: 0, speechMinutesWeek: 0, ptMinutesWeek: 0 },
     });
     const r = roster({ students: [stu] });
     const s = schedule([
@@ -165,6 +173,78 @@ describe("warning engine: student double-book and support", () => {
     ]);
     const warnings = computeWarnings(s, r, app);
     expect(warnings.find((x) => x.kind === "student-support")).toBeDefined();
+  });
+});
+
+describe("warning engine: gen-ed counts specials and recess", () => {
+  it("specials and recess count toward gen-ed minutes", () => {
+    const stu = student("s1", {
+      iep: {
+        genEdMinutesWeek: 90,
+        spedMinutesWeek: 0,
+        otMinutesWeek: 0,
+        speechMinutesWeek: 0,
+        ptMinutesWeek: 0,
+      },
+    });
+    const r = roster({ students: [stu] });
+    // 30 min gen-ed + 30 min specials + 30 min recess = 90 min gen-ed.
+    const s = schedule([
+      block("b1", { startSlot: 0, endSlot: 2, settingId: "set_gen_ed", studentIds: ["s1"] }),
+      block("b2", { startSlot: 2, endSlot: 4, settingId: "set_specials", studentIds: ["s1"] }),
+      block("b3", { startSlot: 4, endSlot: 6, settingId: "set_recess", studentIds: ["s1"] }),
+    ]);
+    const warnings = computeWarnings(s, r, app);
+    expect(warnings.filter((x) => x.kind === "student-minutes")).toHaveLength(0);
+  });
+});
+
+describe("warning engine: countsAsSped adult reclassifies block", () => {
+  it("teacher on a gen-ed block makes it sped for the student", () => {
+    const stu = student("s1", {
+      iep: {
+        genEdMinutesWeek: 0,
+        spedMinutesWeek: 60,
+        otMinutesWeek: 0,
+        speechMinutesWeek: 0,
+        ptMinutesWeek: 0,
+      },
+    });
+    const teacher = para("teacher", { countsAsSped: true, isTeacher: true });
+    const r = roster({ students: [stu], paras: [teacher] });
+    const s = schedule([
+      block("b1", {
+        startSlot: 0,
+        endSlot: 4,
+        settingId: "set_gen_ed",
+        studentIds: ["s1"],
+        paraIds: ["teacher"],
+      }),
+    ]);
+    const warnings = computeWarnings(s, r, app).filter((w) => w.kind === "student-minutes");
+    expect(warnings).toHaveLength(0); // sped target met via the teacher being present
+  });
+});
+
+describe("warning engine: lunch rule", () => {
+  it("does not warn when para.lunch.lengthMin is 0", () => {
+    const p = para("p1", { lunch: { lengthMin: 0, windowStart: 0, windowEnd: 0 } });
+    const r = roster({ paras: [p] });
+    const s = schedule([
+      block("b1", { paraIds: ["p1"], startSlot: 0, endSlot: 4, settingId: "set_gen_ed" }),
+    ]);
+    const warnings = computeWarnings(s, r, app);
+    expect(warnings.find((w) => w.kind === "para-lunch")).toBeUndefined();
+  });
+
+  it("does not warn for teacher paras", () => {
+    const p = para("p1", { isTeacher: true });
+    const r = roster({ paras: [p] });
+    const s = schedule([
+      block("b1", { paraIds: ["p1"], startSlot: 0, endSlot: 4, settingId: "set_gen_ed" }),
+    ]);
+    const warnings = computeWarnings(s, r, app);
+    expect(warnings.find((w) => w.kind === "para-lunch")).toBeUndefined();
   });
 });
 

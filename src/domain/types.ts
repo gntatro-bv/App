@@ -7,8 +7,11 @@ export type SettingKind =
   | "sped"
   | "ot"
   | "speech"
+  | "pt"
   | "lunch"
-  | "specials";
+  | "specials"
+  | "recess"
+  | "student-lunch";
 
 export type SupportLevel = "1:1" | "small-group" | "independent";
 
@@ -20,6 +23,7 @@ export interface IEPTargets {
   spedMinutesWeek: number;
   otMinutesWeek: number;
   speechMinutesWeek: number;
+  ptMinutesWeek: number;
 }
 
 export interface Student {
@@ -43,10 +47,12 @@ export interface Para {
   color: string; // hex color used on the schedule grid, e.g. "#fde68a"
   shiftStart: number; // minutes since midnight
   shiftEnd: number;
-  lunch: ParaLunchRule;
+  lunch: ParaLunchRule; // lengthMin === 0 means no lunch required for this person
   maxConsecutiveMin: number;
   maxDailyMin: number;
   transitionThreshold: number;
+  countsAsSped: boolean; // when on a block, student minutes count as sped regardless of room
+  isTeacher: boolean; // the primary teacher: exempt from para-specific warnings
 }
 
 export interface Setting {
@@ -104,7 +110,7 @@ interface BaseWarning {
 export interface StudentMinuteWarning extends BaseWarning {
   kind: "student-minutes";
   studentId: string;
-  setting: "gen-ed" | "sped" | "ot" | "speech";
+  setting: "gen-ed" | "sped" | "ot" | "speech" | "pt";
   targetMin: number;
   actualMin: number;
   deltaMin: number; // negative = short

@@ -11,10 +11,11 @@ export default function StudentDrawer() {
   const removeStudent = useScheduleStore((s) => s.removeStudent);
   const schedule = useScheduleStore((s) => s.schedule);
   const settings = useScheduleStore((s) => s.roster.settings);
+  const paras = useScheduleStore((s) => s.roster.paras);
   const slotMin = useScheduleStore((s) => s.appSettings.slotMinutes);
 
   if (!student) return null;
-  const totals = computeStudentMinuteTotals(schedule, student, settings, slotMin);
+  const totals = computeStudentMinuteTotals(schedule, student, settings, paras, slotMin);
 
   const delta = (actual: number, target: number) => actual - target;
   const row = (label: string, actual: number, target: number) => {
@@ -77,14 +78,15 @@ export default function StudentDrawer() {
       </label>
 
       <h3 className="mt-4 font-semibold text-sm">IEP weekly minute targets</h3>
-      {(["genEdMinutesWeek", "spedMinutesWeek", "otMinutesWeek", "speechMinutesWeek"] as const).map(
+      {(["genEdMinutesWeek", "spedMinutesWeek", "otMinutesWeek", "speechMinutesWeek", "ptMinutesWeek"] as const).map(
         (key) => (
           <label key={key} className="block text-sm mt-1">
             {{
-              genEdMinutesWeek: "Gen-Ed",
-              spedMinutesWeek: "SpEd",
+              genEdMinutesWeek: "Gen-Ed (incl. specials/recess)",
+              spedMinutesWeek: "SpEd / INT-R",
               otMinutesWeek: "OT",
-              speechMinutesWeek: "Speech",
+              speechMinutesWeek: "Speech (SLP)",
+              ptMinutesWeek: "PT",
             }[key]}
             <input
               type="number"
@@ -102,10 +104,11 @@ export default function StudentDrawer() {
 
       <h3 className="mt-4 font-semibold text-sm">Current weekly totals</h3>
       <div className="text-sm mt-1 space-y-0.5">
-        {row("Gen-Ed", totals.genEd, student.iep.genEdMinutesWeek)}
-        {row("SpEd", totals.sped, student.iep.spedMinutesWeek)}
+        {row("Gen-Ed (incl. specials/recess)", totals.genEd, student.iep.genEdMinutesWeek)}
+        {row("SpEd / INT-R", totals.sped, student.iep.spedMinutesWeek)}
         {row("OT", totals.ot, student.iep.otMinutesWeek)}
-        {row("Speech", totals.speech, student.iep.speechMinutesWeek)}
+        {row("Speech (SLP)", totals.speech, student.iep.speechMinutesWeek)}
+        {row("PT", totals.pt, student.iep.ptMinutesWeek)}
       </div>
 
       <div className="mt-4 flex justify-between">

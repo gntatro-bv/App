@@ -19,7 +19,7 @@ export default function RosterEditor() {
   const setEditingPara = useScheduleStore((s) => s.setEditingPara);
 
   const [newSettingName, setNewSettingName] = useState("");
-  const [newSettingKind, setNewSettingKind] = useState<"gen-ed" | "sped" | "ot" | "speech" | "lunch" | "specials">("gen-ed");
+  const [newSettingKind, setNewSettingKind] = useState<"gen-ed" | "sped" | "ot" | "speech" | "pt" | "lunch" | "specials" | "recess" | "student-lunch">("gen-ed");
   const [newProvider, setNewProvider] = useState("");
 
   return (
@@ -38,6 +38,7 @@ export default function RosterEditor() {
                   spedMinutesWeek: 0,
                   otMinutesWeek: 0,
                   speechMinutesWeek: 0,
+                  ptMinutesWeek: 0,
                 },
                 supportLevel: "small-group",
                 transitionThreshold: 4,
@@ -81,6 +82,8 @@ export default function RosterEditor() {
                 maxConsecutiveMin: 180,
                 maxDailyMin: 390,
                 transitionThreshold: 5,
+                countsAsSped: false,
+                isTeacher: false,
               });
             }}
           >
@@ -139,9 +142,12 @@ export default function RosterEditor() {
               <option value="gen-ed">gen-ed</option>
               <option value="sped">sped</option>
               <option value="ot">ot</option>
-              <option value="speech">speech</option>
-              <option value="lunch">lunch</option>
+              <option value="speech">speech (SLP)</option>
+              <option value="pt">pt</option>
+              <option value="lunch">lunch (adult)</option>
+              <option value="student-lunch">student lunch support</option>
               <option value="specials">specials</option>
+              <option value="recess">recess</option>
             </select>
           </label>
           <button

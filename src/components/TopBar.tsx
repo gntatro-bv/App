@@ -1,6 +1,6 @@
 import { useScheduleStore } from "../state/useScheduleStore";
 import { DAYS } from "../domain/constants";
-import type { Warning } from "../domain/types";
+import type { DayOfWeek, Warning } from "../domain/types";
 
 interface Props {
   route: "schedule" | "roster" | "print-student" | "print-para";
@@ -12,6 +12,7 @@ export default function TopBar({ route, warnings }: Props) {
   const setSelectedDay = useScheduleStore((s) => s.setSelectedDay);
   const loadSample = useScheduleStore((s) => s.loadSample);
   const resetAll = useScheduleStore((s) => s.resetAll);
+  const copyDay = useScheduleStore((s) => s.copyDay);
   const students = useScheduleStore((s) => s.roster.students);
   const paras = useScheduleStore((s) => s.roster.paras);
 
@@ -36,17 +37,51 @@ export default function TopBar({ route, warnings }: Props) {
         </a>
       </nav>
       {route === "schedule" && (
-        <div className="flex gap-1">
-          {DAYS.map((d) => (
-            <button
-              key={d}
-              onClick={() => setSelectedDay(d)}
-              className={`px-2 py-1 text-sm rounded ${selectedDay === d ? "bg-indigo-600 text-white" : "bg-slate-100"}`}
-            >
-              {d}
+        <>
+          <div className="flex gap-1">
+            {DAYS.map((d) => (
+              <button
+                key={d}
+                onClick={() => setSelectedDay(d)}
+                className={`px-2 py-1 text-sm rounded ${selectedDay === d ? "bg-indigo-600 text-white" : "bg-slate-100"}`}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+          <div className="relative group">
+            <button className="px-2 py-1 bg-slate-100 rounded text-sm">
+              Copy {selectedDay} to ▾
             </button>
-          ))}
-        </div>
+            <div className="absolute left-0 top-full hidden group-hover:block bg-white border rounded shadow z-20 w-40">
+              {DAYS.filter((d) => d !== selectedDay).map((d) => (
+                <button
+                  key={d}
+                  className="block w-full text-left px-3 py-1 text-sm hover:bg-slate-100"
+                  onClick={() => {
+                    if (confirm(`Replace ${d}'s schedule with ${selectedDay}'s?`))
+                      copyDay(selectedDay, [d as DayOfWeek]);
+                  }}
+                >
+                  {d}
+                </button>
+              ))}
+              <div className="border-t" />
+              <button
+                className="block w-full text-left px-3 py-1 text-sm font-medium hover:bg-indigo-50"
+                onClick={() => {
+                  if (confirm(`Copy ${selectedDay} to all other days? This replaces them.`))
+                    copyDay(
+                      selectedDay,
+                      DAYS.filter((d) => d !== selectedDay) as DayOfWeek[]
+                    );
+                }}
+              >
+                All other days
+              </button>
+            </div>
+          </div>
+        </>
       )}
       <div className="flex-1" />
       <div className="text-sm">

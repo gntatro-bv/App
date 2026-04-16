@@ -135,10 +135,16 @@ function kindBg(k: string | undefined): string {
       return "#fef3c7";
     case "speech":
       return "#ffe4e6";
+    case "pt":
+      return "#fce7f3";
     case "lunch":
       return "#e2e8f0";
+    case "student-lunch":
+      return "#cbd5e1";
     case "specials":
       return "#e0f2fe";
+    case "recess":
+      return "#ccfbf1";
     default:
       return "#f1f5f9";
   }
@@ -153,11 +159,17 @@ function kindShort(k: string | undefined): string {
     case "ot":
       return "OT";
     case "speech":
-      return "Speech";
+      return "SLP";
+    case "pt":
+      return "PT";
     case "lunch":
       return "Lunch";
+    case "student-lunch":
+      return "Lunch Support";
     case "specials":
       return "Specials";
+    case "recess":
+      return "Recess";
     default:
       return "";
   }

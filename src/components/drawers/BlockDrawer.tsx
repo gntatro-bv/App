@@ -1,5 +1,7 @@
 import { useScheduleStore } from "../../state/useScheduleStore";
 import { slotToMinutes, formatTime12 } from "../../domain/timeUtils";
+import { DAYS } from "../../domain/constants";
+import type { DayOfWeek } from "../../domain/types";
 
 export default function BlockDrawer() {
   const selectedBlockId = useScheduleStore((s) => s.ui.selectedBlockId);
@@ -14,6 +16,7 @@ export default function BlockDrawer() {
   const appSettings = useScheduleStore((s) => s.appSettings);
   const updateBlock = useScheduleStore((s) => s.updateBlock);
   const deleteBlock = useScheduleStore((s) => s.deleteBlock);
+  const duplicateBlockToDays = useScheduleStore((s) => s.duplicateBlockToDays);
   const unassignStudent = useScheduleStore((s) => s.unassignStudent);
   const unassignPara = useScheduleStore((s) => s.unassignPara);
   const assignStudent = useScheduleStore((s) => s.assignStudent);
@@ -170,6 +173,35 @@ export default function BlockDrawer() {
             +
           </button>
         </div>
+      </div>
+
+      <div className="mt-4">
+        <h3 className="text-sm font-semibold mb-1">Copy to other days</h3>
+        <div className="flex gap-1 flex-wrap">
+          {DAYS.filter((d) => d !== block.day).map((d) => (
+            <button
+              key={d}
+              className="px-2 py-1 text-xs border rounded hover:bg-indigo-50"
+              onClick={() => duplicateBlockToDays(block.id, [d as DayOfWeek])}
+            >
+              {d}
+            </button>
+          ))}
+          <button
+            className="px-2 py-1 text-xs border rounded bg-indigo-50 hover:bg-indigo-100 font-medium"
+            onClick={() =>
+              duplicateBlockToDays(
+                block.id,
+                DAYS.filter((d) => d !== block.day) as DayOfWeek[]
+              )
+            }
+          >
+            All days
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-4">
         <button
           className="text-sm text-err hover:underline"
           onClick={() => {

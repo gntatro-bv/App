@@ -31,9 +31,16 @@ export default function ParaDrawer() {
   return (
     <div className="no-print fixed inset-y-0 right-0 w-96 bg-white border-l shadow-lg p-4 overflow-y-auto z-20">
       <div className="flex justify-between items-center mb-3">
-        <h2 className="text-lg font-semibold">Edit para</h2>
+        <h2 className="text-lg font-semibold">
+          {para.isTeacher ? "Edit teacher" : "Edit para"}
+        </h2>
         <button className="text-slate-500" onClick={() => setEditing(null)}>✕</button>
       </div>
+      {para.isTeacher && (
+        <p className="text-xs text-violet-700 bg-violet-50 border border-violet-200 rounded px-2 py-1 mb-2">
+          This is you. Skipped by para-specific warnings (lunch, consecutive, daily max).
+        </p>
+      )}
       <label className="block text-sm">
         Name
         <input
@@ -66,9 +73,19 @@ export default function ParaDrawer() {
       {timeInput("Shift start", para.shiftStart, (n) => updatePara(para.id, { shiftStart: n }))}
       {timeInput("Shift end", para.shiftEnd, (n) => updatePara(para.id, { shiftEnd: n }))}
 
+      <label className="block text-sm mt-3">
+        <input
+          type="checkbox"
+          className="mr-2"
+          checked={para.countsAsSped}
+          onChange={(e) => updatePara(para.id, { countsAsSped: e.target.checked })}
+        />
+        Presence counts as SPED minutes for assigned students
+      </label>
+
       <h3 className="mt-3 text-sm font-semibold">Lunch</h3>
       <label className="block text-sm mt-1">
-        Required length (min)
+        Required length (min) — use 0 for "no lunch required"
         <input
           type="number"
           className="mt-1 w-full border rounded px-2 py-1"
@@ -115,13 +132,14 @@ export default function ParaDrawer() {
         />
       </label>
 
-      <h3 className="mt-4 font-semibold text-sm">Per-day totals</h3>
+      <h3 className="mt-4 font-semibold text-sm">Per-day totals (min)</h3>
       <table className="text-xs w-full mt-1">
         <thead>
           <tr className="text-slate-500">
             <th className="text-left">Day</th>
             <th>Worked</th>
-            <th>Lunch</th>
+            <th title="Student lunch support (included in worked)">Stu-Lunch</th>
+            <th>Own lunch</th>
             <th>Trans.</th>
           </tr>
         </thead>
@@ -132,6 +150,7 @@ export default function ParaDrawer() {
               <tr key={d}>
                 <td>{d}</td>
                 <td className="text-center">{t.workedMin}</td>
+                <td className="text-center">{t.studentLunchMin}</td>
                 <td className="text-center">{t.lunchMin}</td>
                 <td className="text-center">{t.transitions}</td>
               </tr>

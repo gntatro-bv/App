@@ -8,6 +8,7 @@ export default function RosterEditor() {
   const settings = useScheduleStore((s) => s.roster.settings);
   const providers = useScheduleStore((s) => s.roster.providers);
   const addStudent = useScheduleStore((s) => s.addStudent);
+  const updateStudent = useScheduleStore((s) => s.updateStudent);
   const addPara = useScheduleStore((s) => s.addPara);
   const addSetting = useScheduleStore((s) => s.addSetting);
   const removeSetting = useScheduleStore((s) => s.removeSetting);
@@ -51,13 +52,23 @@ export default function RosterEditor() {
         </div>
         <ul className="text-sm divide-y">
           {students.map((s) => (
-            <li key={s.id} className="py-1 flex justify-between items-center">
-              <span>
+            <li key={s.id} className="py-1 flex justify-between items-center gap-2">
+              <span className="flex-1">
                 <span className="font-medium">{s.name}</span>{" "}
                 <span className="text-xs text-slate-500">
                   (gr {s.grade}, {s.supportLevel})
                 </span>
               </span>
+              <label className="text-xs flex items-center gap-1 text-slate-600" title="Warn if this student has no student-lunch block on a scheduled day (always 30 min).">
+                <input
+                  type="checkbox"
+                  checked={s.lunchSupportRequired}
+                  onChange={(e) =>
+                    updateStudent(s.id, { lunchSupportRequired: e.target.checked })
+                  }
+                />
+                Lunch Support Needed
+              </label>
               <button
                 className="text-xs text-indigo-700 hover:underline"
                 onClick={() => setEditingStudent(s.id)}

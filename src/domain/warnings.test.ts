@@ -30,7 +30,6 @@ function student(id: string, overrides: Partial<Student> = {}): Student {
       pt: 0,
       sw: 0,
     },
-    supportLevel: "small-group",
     lunchSupportRequired: false,
     ...overrides,
   };
@@ -282,16 +281,6 @@ describe("warning engine: student double-book and support", () => {
     ]);
     const warnings = computeWarnings(s, r, app);
     expect(warnings.find((x) => x.kind === "student-double-booked")).toBeDefined();
-  });
-
-  it("flags 1:1 student with no para", () => {
-    const stu = student("s1", { supportLevel: "1:1" });
-    const r = roster({ students: [stu] });
-    const s = schedule([
-      block("b1", { startSlot: 0, endSlot: 4, studentIds: ["s1"], settingId: "set_gen_ed" }),
-    ]);
-    const warnings = computeWarnings(s, r, app);
-    expect(warnings.find((x) => x.kind === "student-support")).toBeDefined();
   });
 
   it("two different students sharing a para is para-double-booked, not student-double-booked", () => {

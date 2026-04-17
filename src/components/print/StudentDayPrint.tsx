@@ -21,7 +21,7 @@ export default function StudentDayPrint({ studentId }: { studentId: string }) {
       </div>
       <h1 className="text-2xl font-semibold">{student.name} — weekly schedule</h1>
       <p className="text-sm text-slate-600">
-        Grade {student.grade} · {student.supportLevel}
+        Grade {student.grade}
       </p>
       <p className="text-xs text-slate-600 mt-1">
         {(["genEd", "sped"] as const).map((key) => {

@@ -14,8 +14,6 @@ export type SettingKind =
   | "recess"
   | "student-lunch";
 
-export type SupportLevel = "1:1" | "small-group" | "independent";
-
 export type DayOfWeek = "Mon" | "Tue" | "Wed" | "Thu" | "Fri";
 
 export interface ServiceDayTarget {
@@ -40,7 +38,6 @@ export interface Student {
   name: string;
   grade: string;
   iep: IEPTargets;
-  supportLevel: SupportLevel;
   lunchSupportRequired: boolean; // if true, warn on days without a student-lunch block
 }
 
@@ -131,12 +128,6 @@ export interface StudentDoubleBookedWarning extends BaseWarning {
   day: DayOfWeek;
 }
 
-export interface StudentSupportWarning extends BaseWarning {
-  kind: "student-support";
-  studentId: string;
-  day: DayOfWeek;
-}
-
 export interface StudentLunchSupportWarning extends BaseWarning {
   kind: "student-lunch-support";
   studentId: string;
@@ -180,7 +171,6 @@ export interface ProviderConflictWarning extends BaseWarning {
 export type Warning =
   | StudentMinuteWarning
   | StudentDoubleBookedWarning
-  | StudentSupportWarning
   | StudentLunchSupportWarning
   | ParaLunchWarning
   | ParaConsecutiveWarning

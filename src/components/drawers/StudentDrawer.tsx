@@ -113,18 +113,6 @@ export default function StudentDrawer() {
           onChange={(e) => updateStudent(student.id, { grade: e.target.value })}
         />
       </label>
-      <label className="block text-sm mt-2">
-        Support level
-        <select
-          className="mt-1 w-full border rounded px-2 py-1"
-          value={student.supportLevel}
-          onChange={(e) => updateStudent(student.id, { supportLevel: e.target.value as any })}
-        >
-          <option value="1:1">1:1</option>
-          <option value="small-group">Small group</option>
-          <option value="independent">Independent</option>
-        </select>
-      </label>
       <label className="flex items-center gap-2 text-sm mt-3 bg-amber-50 border border-amber-200 rounded px-2 py-1">
         <input
           type="checkbox"

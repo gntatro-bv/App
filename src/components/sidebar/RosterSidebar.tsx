@@ -16,7 +16,7 @@ function StudentChip({ student }: { student: Student }) {
     >
       <span>
         <span className="font-medium">{student.name}</span>{" "}
-        <span className="text-xs text-slate-500">({student.grade}, {student.supportLevel})</span>
+        <span className="text-xs text-slate-500">({student.grade})</span>
       </span>
       <button
         onPointerDown={(e) => e.stopPropagation()}

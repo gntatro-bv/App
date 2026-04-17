@@ -42,7 +42,6 @@ export default function RosterEditor() {
                   pt: 0,
                   sw: 0,
                 },
-                supportLevel: "small-group",
                 lunchSupportRequired: false,
               });
             }}
@@ -56,7 +55,7 @@ export default function RosterEditor() {
               <span className="flex-1">
                 <span className="font-medium">{s.name}</span>{" "}
                 <span className="text-xs text-slate-500">
-                  (gr {s.grade}, {s.supportLevel})
+                  (gr {s.grade})
                 </span>
               </span>
               <label className="text-xs flex items-center gap-1 text-slate-600" title="Warn if this student has no student-lunch block on a scheduled day (always 30 min).">

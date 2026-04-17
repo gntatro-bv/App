@@ -52,7 +52,6 @@ export function computeWarnings(
   return [
     ...studentMinuteWarnings(ctx),
     ...studentDoubleBookedWarnings(ctx),
-    ...studentSupportWarnings(ctx),
     ...studentLunchSupportWarnings(ctx),
     ...paraLunchWarnings(ctx),
     ...paraDoubleBookedWarnings(ctx),
@@ -221,41 +220,6 @@ function studentDoubleBookedWarnings({ schedule, roster, appSettings }: Context)
         }
       }
     }
-  }
-  return out;
-}
-
-// ---------- 1:1 support must have a para on gen-ed/sped blocks ----------
-function studentSupportWarnings({ schedule, roster, appSettings }: Context): Warning[] {
-  const byId = settingsById(roster.settings);
-  const out: Warning[] = [];
-  for (const b of Object.values(schedule.blocks)) {
-    const s = byId.get(b.settingId);
-    if (!s) continue;
-    if (
-      s.kind === "ot" ||
-      s.kind === "speech" ||
-      s.kind === "pt" ||
-      s.kind === "lunch" ||
-      s.kind === "student-lunch"
-    )
-      continue;
-    for (const sid of b.studentIds) {
-      const student = roster.students.find((x) => x.id === sid);
-      if (!student) continue;
-      if (student.supportLevel === "1:1" && b.paraIds.length === 0) {
-        out.push({
-          kind: "student-support",
-          id: `ssupp_${b.id}_${sid}`,
-          severity: "error",
-          studentId: sid,
-          day: b.day,
-          blockIds: [b.id],
-          message: `${student.name} needs 1:1 but no para assigned on ${b.day}`,
-        });
-      }
-    }
-    if (!appSettings.activeDays.includes(b.day)) continue;
   }
   return out;
 }

@@ -376,7 +376,7 @@ export const useScheduleStore = create<StoreState>()(
     }),
     {
       name: "sped-scheduler-v1",
-      version: 7,
+      version: 8,
       migrate: (persisted: unknown, version: number) => {
         const p = persisted as any;
         if (!p || typeof p !== "object") return p as StoreState;
@@ -567,6 +567,15 @@ export const useScheduleStore = create<StoreState>()(
               ];
           p.roster = { ...(p.roster ?? {}), students, settings };
         }
+
+        // v7 -> v8: drop `supportLevel` from students (feature removed).
+        if (version < 8) {
+          const students = (p.roster?.students ?? []).map((s: any) => {
+            const { supportLevel: _sl, ...rest } = s;
+            return rest;
+          });
+          p.roster = { ...(p.roster ?? {}), students };
+        }
         return p as StoreState;
       },
     }
@@ -602,7 +611,7 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
         pt: 0,
         sw: 0,
       },
-      supportLevel: "small-group",
+
       lunchSupportRequired: false,
     },
     {
@@ -629,7 +638,7 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
         pt: 30,
         sw: 30,
       },
-      supportLevel: "1:1",
+
       lunchSupportRequired: true,
     },
     {
@@ -656,7 +665,7 @@ function buildSample(): Pick<StoreState, "roster" | "appSettings" | "schedule"> 
         pt: 0,
         sw: 0,
       },
-      supportLevel: "independent",
+
       lunchSupportRequired: false,
     },
   ];

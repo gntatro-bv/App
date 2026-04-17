@@ -11,8 +11,9 @@ export default function ParaDrawer() {
   const removePara = useScheduleStore((s) => s.removePara);
   const schedule = useScheduleStore((s) => s.schedule);
   const settings = useScheduleStore((s) => s.roster.settings);
-  const slotMin = useScheduleStore((s) => s.appSettings.slotMinutes);
-  const activeDays = useScheduleStore((s) => s.appSettings.activeDays);
+  const appSettings = useScheduleStore((s) => s.appSettings);
+  const slotMin = appSettings.slotMinutes;
+  const activeDays = appSettings.activeDays;
 
   if (!para) return null;
 
@@ -135,7 +136,7 @@ export default function ParaDrawer() {
         </thead>
         <tbody>
           {activeDays.map((d) => {
-            const t = computeParaDayTotals(schedule, para, d, settings, slotMin);
+            const t = computeParaDayTotals(schedule, para, d, settings, slotMin, appSettings.dayStart, appSettings.dayEnd);
             return (
               <tr key={d}>
                 <td>{d}</td>

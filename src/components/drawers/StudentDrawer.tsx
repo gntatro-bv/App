@@ -43,7 +43,8 @@ export default function StudentDrawer() {
   const slotMin = useScheduleStore((s) => s.appSettings.slotMinutes);
 
   if (!student) return null;
-  const totals = computeStudentMinuteTotals(schedule, student, settings, paras, slotMin);
+  const appSettings = useScheduleStore((s) => s.appSettings);
+  const totals = computeStudentMinuteTotals(schedule, student, settings, paras, slotMin, appSettings.dayStart, appSettings.dayEnd);
 
   function patchIep(patch: Partial<IEPTargets>) {
     if (!student) return;

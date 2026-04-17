@@ -24,9 +24,11 @@ export function formatTime12(min: number): string {
 export function slotToMinutes(
   slotIndex: number,
   dayStart: number,
-  slotMinutes: number
+  slotMinutes: number,
+  dayEnd?: number
 ): number {
-  return dayStart + slotIndex * slotMinutes;
+  const raw = dayStart + slotIndex * slotMinutes;
+  return dayEnd != null ? Math.min(raw, dayEnd) : raw;
 }
 
 export function minutesToSlot(
@@ -48,8 +50,15 @@ export function slotCount(
 export function blockDurationMin(
   startSlot: number,
   endSlot: number,
-  slotMinutes: number
+  slotMinutes: number,
+  dayStart?: number,
+  dayEnd?: number
 ): number {
+  if (dayStart != null && dayEnd != null) {
+    const startMin = dayStart + startSlot * slotMinutes;
+    const endMin = Math.min(dayStart + endSlot * slotMinutes, dayEnd);
+    return Math.max(0, endMin - startMin);
+  }
   return (endSlot - startSlot) * slotMinutes;
 }
 

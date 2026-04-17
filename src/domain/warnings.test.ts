@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { computeWarnings } from "./warnings";
+import { blockDurationMin, slotToMinutes, slotCount } from "./timeUtils";
 import type {
   AppSettings,
   Block,
@@ -451,5 +452,46 @@ describe("warning engine: student lunch support", () => {
     ]);
     const warnings = computeWarnings(s, r, app);
     expect(warnings.find((w) => w.kind === "student-lunch-support")).toBeUndefined();
+  });
+});
+
+describe("partial last slot (day not evenly divisible by slotMinutes)", () => {
+  it("slotCount includes the partial slot", () => {
+    // 425 min / 15 = 28.33 → 29 slots
+    expect(slotCount(480, 905, 15)).toBe(29);
+  });
+
+  it("slotToMinutes caps at dayEnd for the last slot", () => {
+    // Slot 29 would be 480 + 29*15 = 915, but day ends at 905.
+    expect(slotToMinutes(29, 480, 15, 905)).toBe(905);
+    // Normal slot not capped.
+    expect(slotToMinutes(28, 480, 15, 905)).toBe(900);
+  });
+
+  it("blockDurationMin gives partial duration for the last slot", () => {
+    // Last slot: 28→29, normal would be 15 but day ends at 905 (= 900 + 5).
+    expect(blockDurationMin(28, 29, 15, 480, 905)).toBe(5);
+    // A full slot earlier in the day stays 15.
+    expect(blockDurationMin(0, 1, 15, 480, 905)).toBe(15);
+  });
+
+  it("counts partial-slot minutes correctly in warnings", () => {
+    // Target: 5 min sped on Mon. Schedule a 1-slot block on the last partial slot.
+    // Day: 480–905, slot 15. Slot 28 → 900-905 = 5 min.
+    const partialApp: AppSettings = {
+      dayStart: 480,
+      dayEnd: 905,
+      slotMinutes: 15,
+      activeDays: ["Mon"],
+    };
+    const stu = student("s1", {
+      iep: { genEd: [], sped: [{ day: "Mon", minutes: 5 }], ot: 0, speech: 0, pt: 0, sw: 0 },
+    });
+    const r = roster({ students: [stu] });
+    const s = schedule([
+      block("b1", { settingId: "set_sped", startSlot: 28, endSlot: 29, studentIds: ["s1"] }),
+    ]);
+    const warnings = computeWarnings(s, r, partialApp);
+    expect(warnings.filter((w) => w.kind === "student-minutes")).toHaveLength(0);
   });
 });

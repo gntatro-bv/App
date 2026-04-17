@@ -68,8 +68,8 @@ export default function StudentDayPrint({ studentId }: { studentId: string }) {
                 {mine.map((b) => {
                   const setting = settings.find((s) => s.id === b.settingId);
                   const startMin = slotToMinutes(b.startSlot, appSettings.dayStart, appSettings.slotMinutes);
-                  const endMin = slotToMinutes(b.endSlot, appSettings.dayStart, appSettings.slotMinutes);
-                  const dur = blockDurationMin(b.startSlot, b.endSlot, appSettings.slotMinutes);
+                  const endMin = slotToMinutes(b.endSlot, appSettings.dayStart, appSettings.slotMinutes, appSettings.dayEnd);
+                  const dur = blockDurationMin(b.startSlot, b.endSlot, appSettings.slotMinutes, appSettings.dayStart, appSettings.dayEnd);
                   const paraNames = b.paraIds
                     .map((id) => paras.find((p) => p.id === id)?.name)
                     .filter(Boolean)

@@ -26,7 +26,7 @@ export default function BlockDrawer() {
   const setting = settings.find((s) => s.id === block.settingId);
 
   const startMin = slotToMinutes(block.startSlot, appSettings.dayStart, appSettings.slotMinutes);
-  const endMin = slotToMinutes(block.endSlot, appSettings.dayStart, appSettings.slotMinutes);
+  const endMin = slotToMinutes(block.endSlot, appSettings.dayStart, appSettings.slotMinutes, appSettings.dayEnd);
   const unassignedStudents = students.filter((s) => !block.studentIds.includes(s.id));
   const unassignedParas = paras.filter((p) => !block.paraIds.includes(p.id));
 

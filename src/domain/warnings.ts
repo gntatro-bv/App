@@ -118,7 +118,7 @@ function studentMinuteWarnings({ schedule, roster, appSettings }: Context): Warn
       if (!s) continue;
       const cat = classifyBlock(b, s, paraById);
       if (!cat) continue;
-      const dur = blockDurationMin(b.startSlot, b.endSlot, slotMin);
+      const dur = blockDurationMin(b.startSlot, b.endSlot, slotMin, appSettings.dayStart, appSettings.dayEnd);
       const pd = (perDay[b.day] ||= {
         "gen-ed": 0, sped: 0, ot: 0, speech: 0, pt: 0, sw: 0,
       });
@@ -265,13 +265,13 @@ function paraLunchWarnings({ schedule, roster, appSettings }: Context): Warning[
       const mine = byDay[day].filter((b) => b.paraIds.includes(para.id));
       const lunchBlocks = mine.filter((b) => byId.get(b.settingId)?.kind === "lunch");
       const totalLunchMin = lunchBlocks.reduce(
-        (sum, b) => sum + blockDurationMin(b.startSlot, b.endSlot, slotMin),
+        (sum, b) => sum + blockDurationMin(b.startSlot, b.endSlot, slotMin, appSettings.dayStart, appSettings.dayEnd),
         0
       );
       // Must have lunch of at least required length, ending within window.
       const meets = lunchBlocks.some((b) => {
         const startMin = slotToMinutes(b.startSlot, appSettings.dayStart, slotMin);
-        const endMin = slotToMinutes(b.endSlot, appSettings.dayStart, slotMin);
+        const endMin = slotToMinutes(b.endSlot, appSettings.dayStart, slotMin, appSettings.dayEnd);
         const dur = endMin - startMin;
         return (
           dur >= para.lunch.lengthMin &&
@@ -393,7 +393,7 @@ function paraDailyMaxWarnings({ schedule, roster, appSettings }: Context): Warni
       const worked = byDay[day]
         .filter((b) => b.paraIds.includes(para.id))
         .filter((b) => byId.get(b.settingId)?.kind !== "lunch")
-        .reduce((sum, b) => sum + blockDurationMin(b.startSlot, b.endSlot, slotMin), 0);
+        .reduce((sum, b) => sum + blockDurationMin(b.startSlot, b.endSlot, slotMin, appSettings.dayStart, appSettings.dayEnd), 0);
       if (worked > para.maxDailyMin) {
         out.push({
           kind: "para-daily-max",
@@ -458,7 +458,9 @@ export function computeStudentMinuteTotals(
   student: Student,
   settings: Setting[],
   paras: Para[],
-  slotMin: number
+  slotMin: number,
+  dayStart?: number,
+  dayEnd?: number
 ): {
   weekly: StudentTotalsByCat;
   perDay: Partial<Record<DayOfWeek, StudentTotalsByCat>>;
@@ -474,7 +476,7 @@ export function computeStudentMinuteTotals(
     if (!b.studentIds.includes(student.id)) continue;
     const s = byId.get(b.settingId);
     if (!s) continue;
-    const d = blockDurationMin(b.startSlot, b.endSlot, slotMin);
+    const d = blockDurationMin(b.startSlot, b.endSlot, slotMin, dayStart, dayEnd);
     const hasSpedAdult = b.paraIds.some((pid) => paraById.get(pid)?.countsAsSped);
     const day = b.day;
     const pd = (perDay[day] ||= empty());
@@ -497,7 +499,9 @@ export function computeParaDayTotals(
   para: Para,
   day: DayOfWeek,
   settings: Setting[],
-  slotMin: number
+  slotMin: number,
+  dayStart?: number,
+  dayEnd?: number
 ): {
   workedMin: number;
   lunchMin: number;
@@ -512,7 +516,7 @@ export function computeParaDayTotals(
   let studentLunch = 0;
   for (const b of mine) {
     const kind = byId.get(b.settingId)?.kind;
-    const d = blockDurationMin(b.startSlot, b.endSlot, slotMin);
+    const d = blockDurationMin(b.startSlot, b.endSlot, slotMin, dayStart, dayEnd);
     if (kind === "lunch") lunch += d;
     else if (kind === "student-lunch") {
       studentLunch += d;

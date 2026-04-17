@@ -429,7 +429,7 @@ export default function StudentGrid({ warnings }: Props) {
           </div>
           {Array.from({ length: nSlots }, (_, i) => {
             const start = slotToMinutes(i, appSettings.dayStart, appSettings.slotMinutes);
-            const end = start + appSettings.slotMinutes;
+            const end = slotToMinutes(i + 1, appSettings.dayStart, appSettings.slotMinutes, appSettings.dayEnd);
             return (
               <div
                 key={i}

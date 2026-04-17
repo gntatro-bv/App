@@ -125,7 +125,7 @@ export default function StudentDrawer() {
         <span>
           Lunch support required
           <span className="block text-xs text-slate-500">
-            Warn if this student has no "student-lunch" block on a scheduled day.
+            Warn if this student has no lunch block on a scheduled day.
           </span>
         </span>
       </label>

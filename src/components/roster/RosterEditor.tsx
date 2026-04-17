@@ -58,7 +58,7 @@ export default function RosterEditor() {
                   (gr {s.grade})
                 </span>
               </span>
-              <label className="text-xs flex items-center gap-1 text-slate-600" title="Warn if this student has no student-lunch block on a scheduled day (always 30 min).">
+              <label className="text-xs flex items-center gap-1 text-slate-600" title="Warn if this student has no lunch block on a scheduled day.">
                 <input
                   type="checkbox"
                   checked={s.lunchSupportRequired}
@@ -155,8 +155,8 @@ export default function RosterEditor() {
               <option value="speech">speech (SLP)</option>
               <option value="pt">pt</option>
               <option value="sw">social work</option>
-              <option value="lunch">lunch (adult)</option>
-              <option value="student-lunch">student lunch support</option>
+              <option value="lunch">staff lunch</option>
+              <option value="student-lunch">lunch</option>
               <option value="specials">specials</option>
               <option value="recess">recess</option>
             </select>

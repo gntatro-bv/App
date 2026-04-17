@@ -130,8 +130,8 @@ export default function ParaDrawer() {
           <tr className="text-slate-500">
             <th className="text-left">Day</th>
             <th>Worked</th>
-            <th title="Student lunch support (included in worked)">Stu-Lunch</th>
-            <th>Own lunch</th>
+            <th title="Lunch duty (included in worked)">Lunch</th>
+            <th>Staff Lunch</th>
           </tr>
         </thead>
         <tbody>

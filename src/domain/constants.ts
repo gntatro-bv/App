@@ -11,8 +11,8 @@ export const DEFAULT_SETTINGS: Setting[] = [
   { id: "set_sw", name: "Social Work Room", kind: "sw" },
   { id: "set_specials", name: "Specials", kind: "specials" },
   { id: "set_recess", name: "Recess", kind: "recess" },
-  { id: "set_student_lunch", name: "Student Lunch Support", kind: "student-lunch" },
-  { id: "set_lunch", name: "Lunch", kind: "lunch" },
+  { id: "set_student_lunch", name: "Lunch", kind: "student-lunch" },
+  { id: "set_lunch", name: "Staff Lunch", kind: "lunch" },
 ];
 
 // Default daily school window: 8:00 - 15:30, 15-min slots.

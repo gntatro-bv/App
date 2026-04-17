@@ -243,7 +243,7 @@ function studentLunchSupportWarnings({ schedule, roster, appSettings }: Context)
           severity: "error",
           studentId: student.id,
           day,
-          message: `${student.name} needs lunch support on ${day} (no student-lunch block assigned)`,
+          message: `${student.name} needs lunch support on ${day} (no lunch block assigned)`,
         });
       }
     }

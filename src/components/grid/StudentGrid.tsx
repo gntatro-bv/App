@@ -77,8 +77,10 @@ function StudentCell({
     .filter((p): p is NonNullable<typeof p> => !!p);
 
   // Pick the primary para color (first assigned), fall back to setting-kind tint.
+  // Provider blocks (OT/SLP/PT/SW) override with orange.
   const primary = blockParas[0];
-  const bg = primary?.color ?? kindBg(setting?.kind);
+  const isProviderBlock = !!block.providerId && ["ot", "speech", "pt", "sw"].includes(setting?.kind ?? "");
+  const bg = isProviderBlock ? "#ff9900" : (primary?.color ?? kindBg(setting?.kind));
   const kindLabel = kindShort(setting?.kind);
   const selected = selectedBlockId === block.id;
   const hasError = blockWarnings.some((w) => w.severity === "error");
@@ -86,13 +88,15 @@ function StudentCell({
 
   // If a block has >1 para, show a little gradient stripe so both colors show.
   const bgStyle: React.CSSProperties =
-    blockParas.length > 1
-      ? {
-          backgroundImage: `linear-gradient(90deg, ${blockParas
-            .map((p, i, arr) => `${p.color} ${(i * 100) / arr.length}%, ${p.color} ${((i + 1) * 100) / arr.length}%`)
-            .join(", ")})`,
-        }
-      : { backgroundColor: bg };
+    isProviderBlock
+      ? { backgroundColor: bg }
+      : blockParas.length > 1
+        ? {
+            backgroundImage: `linear-gradient(90deg, ${blockParas
+              .map((p, i, arr) => `${p.color} ${(i * 100) / arr.length}%, ${p.color} ${((i + 1) * 100) / arr.length}%`)
+              .join(", ")})`,
+          }
+        : { backgroundColor: bg };
 
   // Label: explicit block label if set, else setting name + kind tag.
   const label = block.label || setting?.name || "—";
@@ -163,9 +167,9 @@ function kindShort(k: string | undefined): string {
     case "pt":
       return "PT";
     case "lunch":
-      return "Lunch";
+      return "Staff Lunch";
     case "student-lunch":
-      return "Lunch Support";
+      return "Lunch";
     case "specials":
       return "Specials";
     case "recess":

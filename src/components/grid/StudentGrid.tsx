@@ -196,17 +196,32 @@ function StudentColumn({
     .filter((b) => b.day === selectedDay && b.studentIds.includes(student.id))
     .sort((a, b) => a.startSlot - b.startSlot);
 
-  // Build a map slot -> "block" | "covered" | null
-  const rows: Array<
-    { kind: "empty" } | { kind: "block"; block: Block; span: number } | { kind: "covered" }
-  > = Array(nSlots).fill(null as any);
-  for (let i = 0; i < nSlots; i++) rows[i] = { kind: "empty" };
+  // Build a map slot -> "block" | "covered" | null.
+  // Each block always gets its start slot regardless of overlap.
+  type RowEntry =
+    | { kind: "empty" }
+    | { kind: "block"; blocks: Array<{ block: Block; span: number }> }
+    | { kind: "covered" };
+  const rows: RowEntry[] = Array.from({ length: nSlots }, () => ({ kind: "empty" } as RowEntry));
+  const coveredBy = new Set<number>();
+
   for (const b of mine) {
     const start = Math.max(0, b.startSlot);
     const end = Math.min(nSlots, b.endSlot);
     if (end <= start) continue;
-    rows[start] = { kind: "block", block: b, span: end - start };
-    for (let i = start + 1; i < end; i++) rows[i] = { kind: "covered" };
+    const span = end - start;
+    const existing = rows[start];
+    if (existing.kind === "block") {
+      existing.blocks.push({ block: b, span });
+    } else {
+      rows[start] = { kind: "block", blocks: [{ block: b, span }] };
+    }
+    for (let i = start + 1; i < end; i++) {
+      if (rows[i].kind !== "block") {
+        rows[i] = { kind: "covered" };
+        coveredBy.add(i);
+      }
+    }
   }
 
   return (
@@ -215,14 +230,14 @@ function StudentColumn({
         if (row.kind === "empty")
           return <EmptyCell key={i} day={selectedDay} slot={i} studentId={student.id} />;
         if (row.kind === "covered") return null;
-        return (
+        return row.blocks.map((entry) => (
           <StudentCell
-            key={i}
-            block={row.block}
-            spanSlots={row.span}
-            blockWarnings={warningsByBlock[row.block.id] ?? []}
+            key={entry.block.id}
+            block={entry.block}
+            spanSlots={entry.span}
+            blockWarnings={warningsByBlock[entry.block.id] ?? []}
           />
-        );
+        ));
       })}
     </>
   );

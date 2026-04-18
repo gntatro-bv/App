@@ -119,6 +119,23 @@ const initialUI: UIState = {
   editingParaId: null,
 };
 
+function studentHasOverlap(
+  schedule: ScheduleData,
+  studentId: string,
+  day: string,
+  startSlot: number,
+  endSlot: number,
+  excludeBlockId?: string
+): boolean {
+  for (const b of Object.values(schedule.blocks)) {
+    if (b.id === excludeBlockId) continue;
+    if (b.day !== day) continue;
+    if (!b.studentIds.includes(studentId)) continue;
+    if (startSlot < b.endSlot && endSlot > b.startSlot) return true;
+  }
+  return false;
+}
+
 export const useScheduleStore = create<StoreState>()(
   persist(
     (set, get) => ({
@@ -204,7 +221,11 @@ export const useScheduleStore = create<StoreState>()(
 
       createBlock: ({ day, startSlot, endSlot, settingId, studentId, paraId }) => {
         const id = uid("blk");
-        set((st) => ({
+        const st = get();
+        if (studentId && studentHasOverlap(st.schedule, studentId, day, startSlot, endSlot)) {
+          return "";
+        }
+        set(() => ({
           schedule: {
             blocks: {
               ...st.schedule.blocks,
@@ -241,6 +262,7 @@ export const useScheduleStore = create<StoreState>()(
         set((st) => {
           const b = st.schedule.blocks[blockId];
           if (!b || b.studentIds.includes(studentId)) return st;
+          if (studentHasOverlap(st.schedule, studentId, b.day, b.startSlot, b.endSlot, blockId)) return st;
           return {
             schedule: {
               blocks: {
@@ -424,7 +446,7 @@ export const useScheduleStore = create<StoreState>()(
           if (!kindsPresent.has("student-lunch"))
             toAdd.push({
               id: "set_student_lunch",
-              name: "Student Lunch Support",
+              name: "Lunch",
               kind: "student-lunch",
             });
 

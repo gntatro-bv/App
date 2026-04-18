@@ -129,22 +129,22 @@ export default function App() {
   }
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-      <div className="h-full flex flex-col">
-        <TopBar route={route.name} warnings={warnings} />
-        {route.name === "roster" ? (
-          <RosterEditor />
-        ) : (
+    <div className="h-full flex flex-col">
+      <TopBar route={route.name} warnings={warnings} />
+      {route.name === "roster" ? (
+        <RosterEditor />
+      ) : (
+        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
           <div className="flex-1 flex min-h-0">
             <RosterSidebar />
             <StudentGrid warnings={warnings} />
             <WarningsPanel warnings={warnings} />
           </div>
-        )}
-      </div>
+        </DndContext>
+      )}
       <StudentDrawer />
       <ParaDrawer />
       <BlockDrawer />
-    </DndContext>
+    </div>
   );
 }

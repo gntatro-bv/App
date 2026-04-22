@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "name": "Sample Scope & Sequence (replace with your own)",
+  "patterns": [
+    {
+      "id": "p_short_a",
+      "category": "short-vowel",
+      "name": "short a",
+      "examples": ["cat", "map", "dad", "sat"],
+      "graphemes": ["a"]
+    },
+    {
+      "id": "p_short_i",
+      "category": "short-vowel",
+      "name": "short i",
+      "examples": ["pig", "sit", "big", "hit"],
+      "graphemes": ["i"]
+    },
+    {
+      "id": "p_short_o",
+      "category": "short-vowel",
+      "name": "short o",
+      "examples": ["dog", "hot", "mom", "top"],
+      "graphemes": ["o"]
+    },
+    {
+      "id": "p_consonants_core",
+      "category": "other",
+      "name": "single consonants (b c d f g h j k l m n p r s t v w y z)",
+      "examples": ["bat", "fun", "leg", "red"],
+      "graphemes": [
+        "b", "c", "d", "f", "g", "h", "j", "k", "l",
+        "m", "n", "p", "r", "s", "t", "v", "w", "y", "z"
+      ]
+    },
+    {
+      "id": "p_digraph_sh",
+      "category": "digraph",
+      "name": "sh",
+      "examples": ["ship", "shop", "fish", "dish"],
+      "graphemes": ["sh"]
+    }
+  ],
+  "sightWords": [
+    "the",
+    "a",
+    "and",
+    "is",
+    "was",
+    "to",
+    "of",
+    "I",
+    "you",
+    "he"
+  ]
+}

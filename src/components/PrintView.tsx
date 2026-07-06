@@ -104,12 +104,16 @@ export function PrintView({ planId }: Props) {
                       key={d.key}
                       className={`border border-slate-300 p-1 text-center ${cellStyleClass[cell.style]}`}
                     >
+                      {cell.completed ? "✓ " : ""}
                       {cell.text}
                     </td>
                   );
                 })}
                 <td className="border border-slate-300 p-1">
-                  {row.materials}
+                  {row.materials
+                    .filter((m) => m.text.trim() !== "")
+                    .map((m) => m.text)
+                    .join(", ")}
                 </td>
                 <td className="border border-slate-300 p-1">{row.notes}</td>
               </tr>

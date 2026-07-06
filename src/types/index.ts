@@ -14,6 +14,14 @@ export type DayKey = "mon" | "tue" | "wed" | "thu" | "fri";
 export interface DayCell {
   text: string;
   style: CellStyle;
+  /** Checked off (by teacher or para) once the session happened that day. */
+  completed?: boolean;
+}
+
+export interface MaterialItem {
+  id: string;
+  text: string;
+  checked: boolean;
 }
 
 export interface SessionRow {
@@ -22,7 +30,11 @@ export interface SessionRow {
   type: SessionType;
   status: string;
   days: Record<DayKey, DayCell>;
-  materials: string;
+  /** IEP goal / objective targeted by this session. Hidden from the para view. */
+  objective: string;
+  materials: MaterialItem[];
+  /** Step-by-step activity notes per day; one step per line. */
+  steps: Record<DayKey, string>;
   notes: string;
 }
 

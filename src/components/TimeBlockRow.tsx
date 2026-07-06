@@ -1,6 +1,7 @@
 import { DAYS, SESSION_TYPES, type SessionRow, type TimeBlock } from "../types";
 import { usePlanStore } from "../state/usePlanStore";
 import { sessionColor } from "../lib/colors";
+import { materialsToText, textToMaterials } from "../lib/materials";
 import { DayCellEditor } from "./DayCellEditor";
 
 interface Props {
@@ -92,14 +93,15 @@ export function TimeBlockRow({ planId, block }: Props) {
 
           <td className="border-r border-slate-300 p-0">
             <textarea
-              value={row.materials}
+              value={materialsToText(row.materials)}
               onChange={(e) =>
                 updateRow(planId, block.id, row.id, {
-                  materials: e.target.value,
+                  materials: textToMaterials(e.target.value, row.materials),
                 })
               }
               rows={2}
-              className="h-full w-full resize-none bg-transparent p-1 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-400"
+              placeholder="One item per line"
+              className="h-full w-full resize-none bg-transparent p-1 text-xs placeholder:text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-400"
             />
           </td>
 

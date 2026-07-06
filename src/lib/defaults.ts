@@ -6,6 +6,7 @@ import type {
   TimeBlock,
   WeeklyPlan,
 } from "../types";
+import { materialItems } from "./materials";
 
 export const TIME_SLOTS = [
   "8:30–9:00",
@@ -38,14 +39,20 @@ function emptyDays(): Record<DayKey, DayCell> {
   };
 }
 
-function makeRow(name: string, type: SessionType): SessionRow {
+export function emptySteps(): Record<DayKey, string> {
+  return { mon: "", tue: "", wed: "", thu: "", fri: "" };
+}
+
+export function makeRow(name: string, type: SessionType): SessionRow {
   return {
     id: uid(),
     name,
     type,
     status: "",
     days: emptyDays(),
-    materials: "",
+    objective: "",
+    materials: [],
+    steps: emptySteps(),
     notes: "",
   };
 }
@@ -62,7 +69,7 @@ export function buildDefaultPlan(weekOf: string): WeeklyPlan {
   const now = new Date().toISOString();
 
   const rounds = makeRow("Rounds / Check-Ins", "independent");
-  rounds.materials = "iPad";
+  rounds.materials = materialItems("iPad");
   rounds.days = {
     mon: cell("Rounds"),
     tue: cell("PLC"),

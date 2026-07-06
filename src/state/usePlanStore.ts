@@ -32,6 +32,8 @@ export interface PersistedState {
 }
 
 interface PlanStore extends PersistedState {
+  /** Snapshots for schedule undo (transient — not persisted). */
+  scheduleHistory: MasterSchedule[];
   createPlan: (weekOf: string, useSample: boolean) => string;
   deletePlan: (id: string) => void;
   duplicatePlan: (id: string) => string | null;
@@ -62,6 +64,17 @@ interface PlanStore extends PersistedState {
     studentId: string,
     slot: number,
     cell: ScheduleCell | null,
+  ) => void;
+  /** Snapshot the schedule before an edit stroke (click or drag). */
+  beginScheduleStroke: () => void;
+  undoSchedule: () => void;
+  /** Copy one day's plan text/style + steps to other days of the week. */
+  copyDayContent: (
+    planId: string,
+    blockId: string,
+    rowId: string,
+    fromDay: DayKey,
+    toDays: DayKey[],
   ) => void;
   updateStudent: (id: string, patch: Partial<Omit<Student, "id">>) => void;
   addStudent: (name: string) => void;
@@ -130,6 +143,7 @@ export const usePlanStore = create<PlanStore>()(
       students: seedStudents(),
       masterSchedule: seedMasterSchedule(),
       classInfo: MORSE_SEED.classInfo,
+      scheduleHistory: [],
 
       createPlan: (weekOf, useSample) => {
         const plan = useSample
@@ -255,6 +269,42 @@ export const usePlanStore = create<PlanStore>()(
           };
         }),
 
+      beginScheduleStroke: () =>
+        set((state) => ({
+          scheduleHistory: [
+            ...state.scheduleHistory.slice(-49),
+            state.masterSchedule,
+          ],
+        })),
+
+      undoSchedule: () =>
+        set((state) => {
+          const prev = state.scheduleHistory[state.scheduleHistory.length - 1];
+          if (!prev) return state;
+          return {
+            masterSchedule: prev,
+            scheduleHistory: state.scheduleHistory.slice(0, -1),
+          };
+        }),
+
+      copyDayContent: (planId, blockId, rowId, fromDay, toDays) =>
+        set((state) => ({
+          plans: mapPlan(state, planId, (p) =>
+            mapBlock(p, blockId, (b) =>
+              mapRow(b, rowId, (r) => {
+                const days = { ...r.days };
+                const steps = { ...r.steps };
+                for (const d of toDays) {
+                  if (d === fromDay) continue;
+                  days[d] = { ...r.days[fromDay], completed: false };
+                  steps[d] = r.steps[fromDay];
+                }
+                return { ...r, days, steps };
+              }),
+            ),
+          ),
+        })),
+
       updateStudent: (id, patch) =>
         set((state) => ({
           students: state.students.map((s) =>
@@ -312,11 +362,18 @@ export const usePlanStore = create<PlanStore>()(
           students: data.students,
           masterSchedule: data.masterSchedule,
           classInfo: data.classInfo,
+          scheduleHistory: [],
         }),
     }),
     {
       name: "lesson-plan-app",
       version: 3,
+      partialize: (state) => ({
+        plans: state.plans,
+        students: state.students,
+        masterSchedule: state.masterSchedule,
+        classInfo: state.classInfo,
+      }),
       migrate: (persisted: unknown) => {
         const state = persisted as Partial<PersistedState>;
         return {

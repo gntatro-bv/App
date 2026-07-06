@@ -3,14 +3,18 @@ import { persist } from "zustand/middleware";
 import type {
   DayCell,
   DayKey,
+  MasterSchedule,
   MaterialItem,
+  ScheduleCell,
   SessionRow,
+  Student,
   TimeBlock,
   WeeklyPlan,
 } from "../types";
-import { DAYS } from "../types";
+import { DAYS, emptyAbsences } from "../types";
 import { buildBlankPlan, buildDefaultPlan, emptySteps, makeRow, uid } from "../lib/defaults";
 import { textToMaterials } from "../lib/materials";
+import { MORSE_SEED, seedMasterSchedule, seedStudents } from "../lib/morseSeed";
 
 type RowPatch = Partial<
   Pick<
@@ -19,8 +23,15 @@ type RowPatch = Partial<
   >
 >;
 
-interface PlanStore {
+/** The shape persisted to localStorage (state minus actions). */
+export interface PersistedState {
   plans: WeeklyPlan[];
+  students: Student[];
+  masterSchedule: MasterSchedule;
+  classInfo: string;
+}
+
+interface PlanStore extends PersistedState {
   createPlan: (weekOf: string, useSample: boolean) => string;
   deletePlan: (id: string) => void;
   duplicatePlan: (id: string) => string | null;
@@ -45,6 +56,19 @@ interface PlanStore {
     day: DayKey,
     patch: Partial<DayCell>,
   ) => void;
+
+  updateScheduleCell: (
+    day: DayKey,
+    studentId: string,
+    slot: number,
+    cell: ScheduleCell | null,
+  ) => void;
+  updateStudent: (id: string, patch: Partial<Omit<Student, "id">>) => void;
+  addStudent: (name: string) => void;
+  removeStudent: (id: string) => void;
+  toggleAbsent: (planId: string, day: DayKey, studentId: string) => void;
+  setClassInfo: (text: string) => void;
+  restoreBackup: (data: PersistedState) => void;
 }
 
 function mapPlan(
@@ -103,6 +127,9 @@ export const usePlanStore = create<PlanStore>()(
   persist(
     (set) => ({
       plans: [],
+      students: seedStudents(),
+      masterSchedule: seedMasterSchedule(),
+      classInfo: MORSE_SEED.classInfo,
 
       createPlan: (weekOf, useSample) => {
         const plan = useSample
@@ -125,6 +152,7 @@ export const usePlanStore = create<PlanStore>()(
             ...original,
             id: newId,
             weekOf: original.weekOf,
+            absences: emptyAbsences(),
             timeBlocks: original.timeBlocks.map((b) => ({
               ...b,
               id: uid(),
@@ -215,16 +243,87 @@ export const usePlanStore = create<PlanStore>()(
             ),
           ),
         })),
+
+      updateScheduleCell: (day, studentId, slot, cell) =>
+        set((state) => {
+          const daySched = { ...state.masterSchedule[day] };
+          const slots = [...(daySched[studentId] ?? Array(30).fill(null))];
+          slots[slot] = cell;
+          daySched[studentId] = slots;
+          return {
+            masterSchedule: { ...state.masterSchedule, [day]: daySched },
+          };
+        }),
+
+      updateStudent: (id, patch) =>
+        set((state) => ({
+          students: state.students.map((s) =>
+            s.id === id ? { ...s, ...patch } : s,
+          ),
+        })),
+
+      addStudent: (name) =>
+        set((state) => ({
+          students: [
+            ...state.students,
+            {
+              id: uid(),
+              name,
+              fullName: name,
+              targets: { sped: 0, genEd: 0, speech: 0, ot: 0, pt: 0 },
+              goals: [],
+            },
+          ],
+        })),
+
+      removeStudent: (id) =>
+        set((state) => {
+          const masterSchedule = { ...state.masterSchedule };
+          for (const d of DAYS) {
+            const { [id]: _removed, ...rest } = masterSchedule[d.key];
+            masterSchedule[d.key] = rest;
+          }
+          return {
+            students: state.students.filter((s) => s.id !== id),
+            masterSchedule,
+          };
+        }),
+
+      toggleAbsent: (planId, day, studentId) =>
+        set((state) => ({
+          plans: mapPlan(state, planId, (p) => {
+            const current = p.absences?.[day] ?? [];
+            const absences = {
+              ...emptyAbsences(),
+              ...p.absences,
+              [day]: current.includes(studentId)
+                ? current.filter((s) => s !== studentId)
+                : [...current, studentId],
+            };
+            return { ...p, absences };
+          }),
+        })),
+
+      setClassInfo: (text) => set({ classInfo: text }),
+
+      restoreBackup: (data) =>
+        set({
+          plans: data.plans,
+          students: data.students,
+          masterSchedule: data.masterSchedule,
+          classInfo: data.classInfo,
+        }),
     }),
     {
       name: "lesson-plan-app",
-      version: 2,
+      version: 3,
       migrate: (persisted: unknown) => {
-        const state = persisted as { plans?: WeeklyPlan[] };
+        const state = persisted as Partial<PersistedState>;
         return {
           ...state,
           plans: (state.plans ?? []).map((p) => ({
             ...p,
+            absences: { ...emptyAbsences(), ...p.absences },
             timeBlocks: p.timeBlocks.map((b) => ({
               ...b,
               rows: b.rows.map((r) =>
@@ -232,6 +331,11 @@ export const usePlanStore = create<PlanStore>()(
               ),
             })),
           })),
+          // v3: students + master schedule + class info, seeded from the
+          // Morse INT-R spreadsheet on first upgrade.
+          students: state.students?.length ? state.students : seedStudents(),
+          masterSchedule: state.masterSchedule ?? seedMasterSchedule(),
+          classInfo: state.classInfo ?? MORSE_SEED.classInfo,
         } as PlanStore;
       },
     },

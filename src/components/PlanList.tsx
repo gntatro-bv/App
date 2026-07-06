@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
+import { BackupControls } from "./BackupControls";
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
@@ -29,13 +30,25 @@ export function PlanList() {
 
   return (
     <div className="mx-auto max-w-4xl p-6">
-      <header className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">
-          Weekly Lesson Plans
-        </h1>
+      <header className="mb-6">
+        <h1 className="text-3xl font-bold text-slate-900">SPED Planner</h1>
         <p className="mt-1 text-slate-600">
-          For SPED teachers — plan your week by session, day, and student.
+          Lesson plans, student schedules, and service minutes in one place.
         </p>
+        <nav className="mt-3 flex flex-wrap gap-2">
+          <a
+            href="#/schedule"
+            className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
+          >
+            Master schedule
+          </a>
+          <a
+            href="#/students"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+          >
+            Students & minutes
+          </a>
+        </nav>
       </header>
 
       <section className="mb-8 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -63,6 +76,15 @@ export function PlanList() {
             New (blank)
           </button>
         </div>
+      </section>
+
+      <section className="mb-8 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="mb-1 text-lg font-semibold">Backup</h2>
+        <p className="mb-3 text-sm text-slate-500">
+          Everything lives in this browser only. Download a backup regularly —
+          restoring it brings back all plans, students, and schedules.
+        </p>
+        <BackupControls />
       </section>
 
       <section>
@@ -106,6 +128,18 @@ export function PlanList() {
                     className="rounded border border-emerald-300 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50"
                   >
                     Para
+                  </a>
+                  <a
+                    href={`#/prep/${p.id}`}
+                    className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+                  >
+                    Prep
+                  </a>
+                  <a
+                    href={`#/sub/${p.id}`}
+                    className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+                  >
+                    Sub
                   </a>
                   <a
                     href={`#/print/${p.id}`}

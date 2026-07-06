@@ -4,6 +4,8 @@ import { DAYS, type DayKey, type SessionRow, type TimeBlock } from "../types";
 import { sessionColor } from "../lib/colors";
 import { todayDayKey } from "../lib/days";
 import { uid } from "../lib/defaults";
+import { AbsenceChips } from "./AbsenceChips";
+import { StudentDaySchedule } from "./StudentDaySchedule";
 
 interface Props {
   planId: string;
@@ -48,6 +50,23 @@ export function DailyView({ planId }: Props) {
       </header>
 
       <DayTabs day={day} onSelect={setDay} />
+
+      <div className="mt-3 no-print">
+        <AbsenceChips planId={plan.id} day={day} />
+      </div>
+
+      <details className="mt-3 rounded border border-slate-200 bg-white p-2 no-print">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-700">
+          Student schedules today
+        </summary>
+        <div className="mt-2">
+          <StudentDaySchedule
+            day={day}
+            absentIds={plan.absences?.[day] ?? []}
+            compact
+          />
+        </div>
+      </details>
 
       <div className="mt-4 flex flex-col gap-3">
         {plan.timeBlocks.map((block) =>

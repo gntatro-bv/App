@@ -6,6 +6,7 @@ import type {
   TimeBlock,
   WeeklyPlan,
 } from "../types";
+import { emptyAbsences } from "../types";
 import { materialItems } from "./materials";
 
 export const TIME_SLOTS = [
@@ -189,6 +190,7 @@ export function buildDefaultPlan(weekOf: string): WeeklyPlan {
     id: uid(),
     weekOf,
     timeBlocks,
+    absences: emptyAbsences(),
     createdAt: now,
     updatedAt: now,
   };
@@ -202,6 +204,7 @@ export function buildBlankPlan(weekOf: string): WeeklyPlan {
     timeBlocks: TIME_SLOTS.map((t) =>
       makeBlock(t, [makeRow("", "independent")]),
     ),
+    absences: emptyAbsences(),
     createdAt: now,
     updatedAt: now,
   };

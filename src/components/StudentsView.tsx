@@ -1,0 +1,211 @@
+import { useState } from "react";
+import { usePlanStore } from "../state/usePlanStore";
+import type { GoalDef, Student } from "../types";
+import { SERVICES } from "../types";
+import { uid } from "../lib/defaults";
+import { MinutesDashboard } from "./ScheduleView";
+
+export function StudentsView() {
+  const students = usePlanStore((s) => s.students);
+  const addStudent = usePlanStore((s) => s.addStudent);
+  const classInfo = usePlanStore((s) => s.classInfo);
+  const setClassInfo = usePlanStore((s) => s.setClassInfo);
+  const [newName, setNewName] = useState("");
+
+  return (
+    <div className="mx-auto max-w-5xl p-4">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <a
+            href="#/"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+          >
+            ← Home
+          </a>
+          <h1 className="text-xl font-bold">Students</h1>
+        </div>
+        <a
+          href="#/schedule"
+          className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
+        >
+          Master schedule
+        </a>
+      </header>
+
+      <MinutesDashboard />
+
+      <section className="mt-6">
+        <h2 className="mb-2 text-lg font-semibold">Roster</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          {students.map((st) => (
+            <StudentCard key={st.id} student={st} />
+          ))}
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newName.trim()) return;
+            addStudent(newName.trim());
+            setNewName("");
+          }}
+          className="mt-3 flex gap-2"
+        >
+          <input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="New student name"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
+          />
+          <button className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
+            + Add student
+          </button>
+        </form>
+      </section>
+
+      <section className="mt-6">
+        <h2 className="mb-2 text-lg font-semibold">Class info</h2>
+        <p className="mb-1 text-xs text-slate-500">
+          Staff, buses, feeding schedules, specials — printed on the sub
+          sheet.
+        </p>
+        <textarea
+          value={classInfo}
+          onChange={(e) => setClassInfo(e.target.value)}
+          rows={10}
+          className="w-full rounded border border-slate-300 p-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
+        />
+      </section>
+    </div>
+  );
+}
+
+function StudentCard({ student }: { student: Student }) {
+  const updateStudent = usePlanStore((s) => s.updateStudent);
+  const removeStudent = usePlanStore((s) => s.removeStudent);
+  const [showGoals, setShowGoals] = useState(false);
+
+  const setGoal = (goalId: string, patch: Partial<GoalDef>) =>
+    updateStudent(student.id, {
+      goals: student.goals.map((g) =>
+        g.id === goalId ? { ...g, ...patch } : g,
+      ),
+    });
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <input
+            value={student.name}
+            onChange={(e) =>
+              updateStudent(student.id, { name: e.target.value })
+            }
+            className="w-32 rounded border border-transparent px-1 text-base font-bold hover:border-slate-300 focus:border-slate-300 focus:outline-none"
+          />
+          <input
+            value={student.fullName}
+            onChange={(e) =>
+              updateStudent(student.id, { fullName: e.target.value })
+            }
+            className="w-48 rounded border border-transparent px-1 text-xs text-slate-500 hover:border-slate-300 focus:border-slate-300 focus:outline-none"
+          />
+        </div>
+        <button
+          onClick={() => {
+            if (
+              confirm(
+                `Remove ${student.name}? Their schedule column is deleted too.`,
+              )
+            )
+              removeStudent(student.id);
+          }}
+          className="rounded px-1.5 text-sm text-rose-600 hover:bg-rose-50"
+        >
+          ×
+        </button>
+      </div>
+
+      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+        Required minutes / week
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {SERVICES.map((s) => (
+          <label key={s.key} className="flex flex-col text-[10px] text-slate-500">
+            {s.label}
+            <input
+              type="number"
+              min={0}
+              step={5}
+              value={student.targets[s.key] ?? 0}
+              onChange={(e) =>
+                updateStudent(student.id, {
+                  targets: {
+                    ...student.targets,
+                    [s.key]: Number(e.target.value) || 0,
+                  },
+                })
+              }
+              className="w-16 rounded border border-slate-300 px-1 py-0.5 text-xs text-slate-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-indigo-400"
+            />
+          </label>
+        ))}
+      </div>
+
+      <button
+        onClick={() => setShowGoals(!showGoals)}
+        className="mt-2 text-xs font-medium text-indigo-600 hover:underline"
+      >
+        {showGoals ? "Hide" : "Show"} IEP goals ({student.goals.length})
+      </button>
+      {showGoals && (
+        <div className="mt-1 flex flex-col gap-1">
+          {student.goals.map((g) => (
+            <div key={g.id} className="flex items-center gap-1 text-xs">
+              <input
+                value={g.label}
+                onChange={(e) => setGoal(g.id, { label: e.target.value })}
+                className="w-full rounded border border-slate-200 px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+              />
+              <select
+                value={g.type}
+                onChange={(e) =>
+                  setGoal(g.id, {
+                    type: e.target.value as GoalDef["type"],
+                  })
+                }
+                className="rounded border border-slate-200 px-1 py-1"
+              >
+                <option value="percent">%</option>
+                <option value="numeric">#</option>
+              </select>
+              <button
+                onClick={() =>
+                  updateStudent(student.id, {
+                    goals: student.goals.filter((x) => x.id !== g.id),
+                  })
+                }
+                className="px-1 text-rose-600"
+                title="Remove goal"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            onClick={() =>
+              updateStudent(student.id, {
+                goals: [
+                  ...student.goals,
+                  { id: uid(), label: "New goal", type: "percent", max: 100 },
+                ],
+              })
+            }
+            className="self-start rounded bg-slate-100 px-2 py-1 text-xs hover:bg-slate-200"
+          >
+            + Add goal
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

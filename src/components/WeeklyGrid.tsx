@@ -59,6 +59,18 @@ export function WeeklyGrid({ planId }: Props) {
             Para view
           </a>
           <a
+            href={`#/prep/${plan.id}`}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+          >
+            Prep list
+          </a>
+          <a
+            href={`#/sub/${plan.id}`}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+          >
+            Sub sheet
+          </a>
+          <a
             href={`#/print/${plan.id}`}
             className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
           >

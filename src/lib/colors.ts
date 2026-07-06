@@ -1,4 +1,23 @@
-import type { CellStyle, SessionType } from "../types";
+import type { CellStyle, Service, SessionType } from "../types";
+
+/** Background colors for schedule cells by IEP service. */
+export const serviceColor: Record<Service | "", string> = {
+  sped: "bg-indigo-200",
+  genEd: "bg-slate-100",
+  speech: "bg-amber-200",
+  ot: "bg-teal-200",
+  pt: "bg-fuchsia-200",
+  "": "bg-white",
+};
+
+export const serviceLabel: Record<Service | "", string> = {
+  sped: "INT-R",
+  genEd: "Gen Ed",
+  speech: "Speech",
+  ot: "OT",
+  pt: "PT",
+  "": "—",
+};
 
 export const sessionColor: Record<SessionType, string> = {
   reading: "bg-blue-200 text-slate-900",

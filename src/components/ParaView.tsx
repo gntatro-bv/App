@@ -3,6 +3,7 @@ import { usePlanStore } from "../state/usePlanStore";
 import type { DayKey, SessionRow, TimeBlock } from "../types";
 import { sessionColor } from "../lib/colors";
 import { dayLabel, todayDayKey } from "../lib/days";
+import { AbsenceChips } from "./AbsenceChips";
 import { DayTabs } from "./DailyView";
 
 interface Props {
@@ -66,6 +67,10 @@ export function ParaView({ planId }: Props) {
       </header>
 
       <DayTabs day={day} onSelect={setDay} />
+
+      <div className="mt-3 no-print">
+        <AbsenceChips planId={plan.id} day={day} />
+      </div>
 
       <div className="mt-4 flex flex-col gap-3">
         {visible.length === 0 && (

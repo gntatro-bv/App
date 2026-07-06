@@ -40,6 +40,14 @@ export function DayCellEditor({ value, onChange }: Props) {
       >
         {value.style === "normal" ? "○" : value.style === "pullout" ? "●" : "×"}
       </button>
+      {value.completed && (
+        <span
+          title="Marked done"
+          className="absolute bottom-0.5 right-0.5 rounded bg-green-600 px-1 text-[10px] font-bold leading-tight text-white"
+        >
+          ✓
+        </span>
+      )}
     </div>
   );
 }

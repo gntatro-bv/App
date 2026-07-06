@@ -96,6 +96,18 @@ export function PlanList() {
                     Open
                   </a>
                   <a
+                    href={`#/day/${p.id}`}
+                    className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+                  >
+                    Daily
+                  </a>
+                  <a
+                    href={`#/para/${p.id}`}
+                    className="rounded border border-emerald-300 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-50"
+                  >
+                    Para
+                  </a>
+                  <a
                     href={`#/print/${p.id}`}
                     className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
                   >

@@ -3,12 +3,21 @@ import { persist } from "zustand/middleware";
 import type {
   DayCell,
   DayKey,
+  MaterialItem,
   SessionRow,
-  SessionType,
   TimeBlock,
   WeeklyPlan,
 } from "../types";
-import { buildDefaultPlan, uid } from "../lib/defaults";
+import { DAYS } from "../types";
+import { buildBlankPlan, buildDefaultPlan, emptySteps, makeRow, uid } from "../lib/defaults";
+import { textToMaterials } from "../lib/materials";
+
+type RowPatch = Partial<
+  Pick<
+    SessionRow,
+    "name" | "type" | "status" | "objective" | "materials" | "steps" | "notes"
+  >
+>;
 
 interface PlanStore {
   plans: WeeklyPlan[];
@@ -27,7 +36,7 @@ interface PlanStore {
     planId: string,
     blockId: string,
     rowId: string,
-    patch: Partial<Pick<SessionRow, "name" | "type" | "status" | "materials" | "notes">>,
+    patch: RowPatch,
   ) => void;
   updateDayCell: (
     planId: string,
@@ -70,6 +79,26 @@ function mapRow(
   };
 }
 
+/** Upgrade rows persisted before objective/materials-checklist/steps existed. */
+function migrateRow(r: Record<string, unknown>): SessionRow {
+  const days = { ...(r.days as SessionRow["days"]) };
+  for (const d of DAYS) {
+    days[d.key] = { completed: false, ...days[d.key] };
+  }
+  const materials: MaterialItem[] = Array.isArray(r.materials)
+    ? (r.materials as MaterialItem[])
+    : textToMaterials(String(r.materials ?? ""), []).filter(
+        (m) => m.text.trim() !== "",
+      );
+  return {
+    ...(r as unknown as SessionRow),
+    days,
+    objective: typeof r.objective === "string" ? r.objective : "",
+    materials,
+    steps: { ...emptySteps(), ...(r.steps as Record<DayKey, string> | undefined) },
+  };
+}
+
 export const usePlanStore = create<PlanStore>()(
   persist(
     (set) => ({
@@ -78,7 +107,7 @@ export const usePlanStore = create<PlanStore>()(
       createPlan: (weekOf, useSample) => {
         const plan = useSample
           ? buildDefaultPlan(weekOf)
-          : buildDefaultPlan(weekOf);
+          : buildBlankPlan(weekOf);
         set((state) => ({ plans: [plan, ...state.plans] }));
         return plan.id;
       },
@@ -103,6 +132,8 @@ export const usePlanStore = create<PlanStore>()(
                 ...r,
                 id: uid(),
                 days: { ...r.days },
+                materials: r.materials.map((m) => ({ ...m, id: uid() })),
+                steps: { ...r.steps },
               })),
             })),
             createdAt: new Date().toISOString(),
@@ -124,27 +155,7 @@ export const usePlanStore = create<PlanStore>()(
             ...p,
             timeBlocks: [
               ...p.timeBlocks,
-              {
-                id: uid(),
-                time,
-                rows: [
-                  {
-                    id: uid(),
-                    name: "",
-                    type: "independent" as SessionType,
-                    status: "",
-                    days: {
-                      mon: { text: "", style: "normal" },
-                      tue: { text: "", style: "normal" },
-                      wed: { text: "", style: "normal" },
-                      thu: { text: "", style: "normal" },
-                      fri: { text: "", style: "normal" },
-                    },
-                    materials: "",
-                    notes: "",
-                  },
-                ],
-              },
+              { id: uid(), time, rows: [makeRow("", "independent")] },
             ],
           })),
         })),
@@ -169,24 +180,7 @@ export const usePlanStore = create<PlanStore>()(
           plans: mapPlan(state, planId, (p) =>
             mapBlock(p, blockId, (b) => ({
               ...b,
-              rows: [
-                ...b.rows,
-                {
-                  id: uid(),
-                  name: "",
-                  type: "independent" as SessionType,
-                  status: "",
-                  days: {
-                    mon: { text: "", style: "normal" },
-                    tue: { text: "", style: "normal" },
-                    wed: { text: "", style: "normal" },
-                    thu: { text: "", style: "normal" },
-                    fri: { text: "", style: "normal" },
-                  },
-                  materials: "",
-                  notes: "",
-                },
-              ],
+              rows: [...b.rows, makeRow("", "independent")],
             })),
           ),
         })),
@@ -222,6 +216,24 @@ export const usePlanStore = create<PlanStore>()(
           ),
         })),
     }),
-    { name: "lesson-plan-app" },
+    {
+      name: "lesson-plan-app",
+      version: 2,
+      migrate: (persisted: unknown) => {
+        const state = persisted as { plans?: WeeklyPlan[] };
+        return {
+          ...state,
+          plans: (state.plans ?? []).map((p) => ({
+            ...p,
+            timeBlocks: p.timeBlocks.map((b) => ({
+              ...b,
+              rows: b.rows.map((r) =>
+                migrateRow(r as unknown as Record<string, unknown>),
+              ),
+            })),
+          })),
+        } as PlanStore;
+      },
+    },
   ),
 );

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import type { DayKey, ScheduleCell, Service } from "../types";
+import type { DayKey, Service } from "../types";
 import { SERVICES } from "../types";
 import { serviceColor, serviceLabel } from "../lib/colors";
 import { todayDayKey } from "../lib/days";
@@ -8,38 +8,96 @@ import { minutesDashboard } from "../lib/minutes";
 import { MORSE_SEED } from "../lib/morseSeed";
 import { DayTabs } from "./DailyView";
 
-type Tool = "paint" | "pick" | "erase";
+type Tool = "select" | "paint" | "erase";
+
+interface Editing {
+  studentId: string;
+  slot: number;
+}
 
 /**
- * Master schedule editor — the app version of the Excel scheduling tool.
+ * Program schedule editor — the app version of the Excel scheduling tool.
  * Students as columns, 15-minute slots as rows, cells tagged by service.
+ * Select (default) edits one cell at a time; Paint/Erase fill by drag.
  */
 export function ScheduleView() {
   const students = usePlanStore((s) => s.students);
   const schedule = usePlanStore((s) => s.masterSchedule);
   const updateScheduleCell = usePlanStore((s) => s.updateScheduleCell);
+  const beginScheduleStroke = usePlanStore((s) => s.beginScheduleStroke);
+  const undoSchedule = usePlanStore((s) => s.undoSchedule);
+  const canUndo = usePlanStore((s) => s.scheduleHistory.length > 0);
 
   const [day, setDay] = useState<DayKey>(todayDayKey());
-  const [tool, setTool] = useState<Tool>("paint");
+  const [tool, setTool] = useState<Tool>("select");
   const [activity, setActivity] = useState("IEP Work");
   const [service, setService] = useState<Service | "">("sped");
   const [painting, setPainting] = useState(false);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [editActivity, setEditActivity] = useState("");
+  const [editService, setEditService] = useState<Service | "">("");
 
-  const applyTo = (studentId: string, slot: number) => {
-    if (tool === "erase") {
-      updateScheduleCell(day, studentId, slot, null);
-    } else if (tool === "pick") {
-      const cell = schedule[day]?.[studentId]?.[slot];
-      if (cell) {
-        setActivity(cell.activity);
-        setService(cell.service);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        undoSchedule();
       }
-      setTool("paint");
-    } else {
-      const cell: ScheduleCell = { activity: activity.trim(), service };
-      updateScheduleCell(day, studentId, slot, cell);
-    }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undoSchedule]);
+
+  const openEditor = (studentId: string, slot: number) => {
+    const cell = schedule[day]?.[studentId]?.[slot];
+    setEditing({ studentId, slot });
+    setEditActivity(cell?.activity ?? "");
+    setEditService(cell?.service ?? "");
   };
+
+  const applyEditor = () => {
+    if (!editing) return;
+    beginScheduleStroke();
+    updateScheduleCell(
+      day,
+      editing.studentId,
+      editing.slot,
+      editActivity.trim() || editService
+        ? { activity: editActivity.trim(), service: editService }
+        : null,
+    );
+    setEditing(null);
+  };
+
+  const clearEditor = () => {
+    if (!editing) return;
+    beginScheduleStroke();
+    updateScheduleCell(day, editing.studentId, editing.slot, null);
+    setEditing(null);
+  };
+
+  const paintCell = (studentId: string, slot: number) => {
+    updateScheduleCell(
+      day,
+      studentId,
+      slot,
+      tool === "erase" ? null : { activity: activity.trim(), service },
+    );
+  };
+
+  const onCellDown = (studentId: string, slot: number) => {
+    if (tool === "select") {
+      openEditor(studentId, slot);
+      return;
+    }
+    setPainting(true);
+    beginScheduleStroke();
+    paintCell(studentId, slot);
+  };
+
+  const editingStudent = editing
+    ? students.find((s) => s.id === editing.studentId)
+    : null;
 
   return (
     <div
@@ -55,28 +113,45 @@ export function ScheduleView() {
           >
             ← Home
           </a>
-          <h1 className="text-xl font-bold">Master Schedule</h1>
+          <h1 className="text-xl font-bold">Program Schedule</h1>
         </div>
-        <a
-          href="#/students"
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
-        >
-          Students & minutes
-        </a>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={undoSchedule}
+            disabled={!canUndo}
+            title="Undo last schedule change (Ctrl+Z)"
+            className={`rounded border px-3 py-1.5 text-sm font-medium ${
+              canUndo
+                ? "border-slate-300 hover:bg-slate-100"
+                : "cursor-not-allowed border-slate-200 text-slate-300"
+            }`}
+          >
+            ↩ Undo
+          </button>
+          <a
+            href="#/students"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+          >
+            Students & minutes
+          </a>
+        </div>
       </header>
 
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded border border-slate-300 bg-white p-2 no-print">
         <div className="flex overflow-hidden rounded border border-slate-300">
           {(
             [
+              ["select", "☝ Select"],
               ["paint", "🖌 Paint"],
-              ["pick", "💧 Pick"],
               ["erase", "⌫ Erase"],
             ] as [Tool, string][]
           ).map(([t, label]) => (
             <button
               key={t}
-              onClick={() => setTool(t)}
+              onClick={() => {
+                setTool(t);
+                setEditing(null);
+              }}
               className={`px-3 py-1.5 text-sm font-medium ${
                 tool === t
                   ? "bg-slate-800 text-white"
@@ -87,39 +162,72 @@ export function ScheduleView() {
             </button>
           ))}
         </div>
-        <input
-          value={activity}
-          onChange={(e) => setActivity(e.target.value)}
-          placeholder="Activity (e.g. Reading)"
-          className="w-44 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
-        />
-        <div className="flex flex-wrap gap-1">
-          {([...SERVICES.map((s) => s.key), ""] as (Service | "")[]).map(
-            (sv) => (
-              <button
-                key={sv || "none"}
-                onClick={() => setService(sv)}
-                className={`rounded border px-2 py-1 text-xs font-medium ${serviceColor[sv]} ${
-                  service === sv
-                    ? "border-slate-900 ring-2 ring-slate-900"
-                    : "border-slate-300"
-                }`}
-              >
-                {sv === "" ? "No tag" : serviceLabel[sv]}
-              </button>
-            ),
-          )}
-        </div>
+        {tool === "paint" && (
+          <>
+            <input
+              value={activity}
+              onChange={(e) => setActivity(e.target.value)}
+              placeholder="Activity (e.g. Reading)"
+              className="w-44 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
+            />
+            <ServiceChips value={service} onChange={setService} />
+          </>
+        )}
         <span className="ml-auto text-xs text-slate-500">
-          Click or drag over cells to {tool === "erase" ? "clear" : "fill"}.
-          Pick copies a cell's value.
+          {tool === "select" &&
+            "Click a cell to edit it. Use Paint to fill many cells at once."}
+          {tool === "paint" && "Click or drag over cells to fill them."}
+          {tool === "erase" && "Click or drag over cells to clear them."}
         </span>
       </div>
+
+      {editing && editingStudent && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-400 bg-indigo-50 p-2 no-print">
+          <span className="text-sm font-semibold">
+            {editingStudent.name} · {MORSE_SEED.slotTimes[editing.slot]}
+          </span>
+          <input
+            autoFocus
+            value={editActivity}
+            onChange={(e) => setEditActivity(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") applyEditor();
+              if (e.key === "Escape") setEditing(null);
+            }}
+            placeholder="Activity"
+            className="w-44 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
+          />
+          <ServiceChips value={editService} onChange={setEditService} />
+          <div className="ml-auto flex gap-1.5">
+            <button
+              onClick={applyEditor}
+              className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+            >
+              Apply
+            </button>
+            <button
+              onClick={clearEditor}
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+            >
+              Clear cell
+            </button>
+            <button
+              onClick={() => setEditing(null)}
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       <DayTabs day={day} onSelect={setDay} />
 
       <div className="mt-2 overflow-auto rounded border border-slate-300 bg-white">
-        <table className="w-full border-collapse text-[11px]" style={{ userSelect: "none" }}>
+        <table
+          className="w-full border-collapse text-[11px]"
+          style={{ userSelect: "none" }}
+        >
           <thead>
             <tr className="bg-slate-800 text-white">
               <th className="sticky left-0 z-10 w-20 border border-slate-700 bg-slate-800 p-1">
@@ -140,19 +248,21 @@ export function ScheduleView() {
                 </td>
                 {students.map((st) => {
                   const cell = schedule[day]?.[st.id]?.[slot] ?? null;
+                  const isEditing =
+                    editing?.studentId === st.id && editing?.slot === slot;
                   return (
                     <td
                       key={st.id}
-                      onMouseDown={() => {
-                        setPainting(true);
-                        applyTo(st.id, slot);
-                      }}
+                      onMouseDown={() => onCellDown(st.id, slot)}
                       onMouseEnter={() => {
-                        if (painting && tool !== "pick") applyTo(st.id, slot);
+                        if (painting && tool !== "select")
+                          paintCell(st.id, slot);
                       }}
-                      className={`cursor-pointer border border-slate-300 p-1 text-center align-middle leading-tight hover:outline hover:outline-2 hover:outline-indigo-400 ${
-                        serviceColor[cell?.service ?? ""]
-                      }`}
+                      className={`cursor-pointer border p-1 text-center align-middle leading-tight hover:outline hover:outline-2 hover:outline-indigo-400 ${
+                        isEditing
+                          ? "border-indigo-500 outline outline-2 outline-indigo-500"
+                          : "border-slate-300"
+                      } ${serviceColor[cell?.service ?? ""]}`}
                     >
                       {cell?.activity}
                       {cell?.service && (
@@ -170,6 +280,32 @@ export function ScheduleView() {
       </div>
 
       <MinutesDashboard />
+    </div>
+  );
+}
+
+function ServiceChips({
+  value,
+  onChange,
+}: {
+  value: Service | "";
+  onChange: (s: Service | "") => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {([...SERVICES.map((s) => s.key), ""] as (Service | "")[]).map((sv) => (
+        <button
+          key={sv || "none"}
+          onClick={() => onChange(sv)}
+          className={`rounded border px-2 py-1 text-xs font-medium ${serviceColor[sv]} ${
+            value === sv
+              ? "border-slate-900 ring-2 ring-slate-900"
+              : "border-slate-300"
+          }`}
+        >
+          {sv === "" ? "No tag" : serviceLabel[sv]}
+        </button>
+      ))}
     </div>
   );
 }

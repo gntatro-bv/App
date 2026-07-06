@@ -28,7 +28,7 @@ export function StudentsView() {
           href="#/schedule"
           className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
         >
-          Master schedule
+          Program schedule
         </a>
       </header>
 

@@ -245,7 +245,73 @@ function SessionCard({
               className="rounded border border-slate-200 p-2 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
             />
           </label>
+
+          <CopyDayControls
+            planId={planId}
+            blockId={block.id}
+            rowId={row.id}
+            day={day}
+          />
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Carry this day's plan text + steps to other days. The IEP objective,
+ * materials, and notes already apply to the whole week.
+ */
+function CopyDayControls({
+  planId,
+  blockId,
+  rowId,
+  day,
+}: {
+  planId: string;
+  blockId: string;
+  rowId: string;
+  day: DayKey;
+}) {
+  const copyDayContent = usePlanStore((s) => s.copyDayContent);
+  const [copied, setCopied] = useState("");
+  const others = DAYS.filter((d) => d.key !== day);
+
+  const copy = (toDays: DayKey[], label: string) => {
+    copyDayContent(planId, blockId, rowId, day, toDays);
+    setCopied(label);
+    setTimeout(() => setCopied(""), 2000);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs sm:col-span-2">
+      <span className="font-semibold uppercase tracking-wide text-slate-500">
+        Copy today's plan & steps to:
+      </span>
+      {others.map((d) => (
+        <button
+          key={d.key}
+          onClick={() => copy([d.key], d.label)}
+          className="rounded border border-slate-300 px-2 py-1 font-medium text-slate-600 hover:bg-slate-100"
+        >
+          {d.label.slice(0, 3)}
+        </button>
+      ))}
+      <button
+        onClick={() =>
+          copy(
+            others.map((d) => d.key),
+            "rest of the week",
+          )
+        }
+        className="rounded border border-indigo-300 bg-indigo-50 px-2 py-1 font-medium text-indigo-700 hover:bg-indigo-100"
+      >
+        Rest of week
+      </button>
+      {copied && (
+        <span className="font-medium text-green-700">
+          ✓ Copied to {copied}
+        </span>
       )}
     </div>
   );

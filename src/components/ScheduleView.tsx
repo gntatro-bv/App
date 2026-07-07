@@ -203,16 +203,13 @@ export function ScheduleView() {
           >
             🚌 Buses & specials
           </button>
-          <button
-            onClick={() => {
-              setEditDate(todayISO());
-              setTimeout(() => window.print(), 150);
-            }}
-            title="Print today's schedule (with any one-day changes) on one page"
+          <a
+            href={`#/schedule/print/${todayISO()}`}
+            title="Open today's schedule (with any one-day changes) as a one-page print sheet"
             className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
           >
             🖨 Print today
-          </button>
+          </a>
           <a
             href="#/students"
             className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"

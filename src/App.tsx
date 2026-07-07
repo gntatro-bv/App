@@ -20,6 +20,8 @@ import { DataDashboard } from "./components/DataDashboard";
 import { ParaEntry } from "./components/ParaEntry";
 import { BreakLog } from "./components/BreakLog";
 import { ParentReport } from "./components/ParentReport";
+import { SchedulePrint } from "./components/SchedulePrint";
+import { DayPrint } from "./components/DayPrint";
 
 function getRoute(): string {
   return window.location.hash.replace(/^#/, "") || "/";
@@ -65,5 +67,10 @@ export default function App() {
   if (route === "/breaks") return <BreakLog />;
   const reportMatch = route.match(/^\/report\/([^/]+)$/);
   if (reportMatch) return <ParentReport studentId={reportMatch[1]} />;
+  const schedPrintMatch = route.match(/^\/schedule\/print(?:\/(\d{4}-\d{2}-\d{2}))?$/);
+  if (schedPrintMatch) return <SchedulePrint date={schedPrintMatch[1]} />;
+  const dayPrintMatch = route.match(/^\/day-print\/([^/]+)\/(mon|tue|wed|thu|fri)$/);
+  if (dayPrintMatch)
+    return <DayPrint planId={dayPrintMatch[1]} day={dayPrintMatch[2] as never} />;
   return <PlanList />;
 }

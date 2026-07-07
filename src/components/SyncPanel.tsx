@@ -1,0 +1,208 @@
+import { useState } from "react";
+import { usePlanStore } from "../state/usePlanStore";
+import {
+  SETUP_SQL,
+  encodeParaLink,
+  fetchEntriesSince,
+  newRoomId,
+  pushRoomState,
+  type RoomState,
+} from "../lib/sync";
+
+/**
+ * Teacher-side controls for para sync: Supabase config, room + PIN,
+ * the para link, and push/pull. Pushed state = active para names +
+ * students' first names/goals only.
+ */
+export function SyncPanel() {
+  const syncConfig = usePlanStore((s) => s.syncConfig);
+  const setSyncConfig = usePlanStore((s) => s.setSyncConfig);
+  const students = usePlanStore((s) => s.students);
+  const staff = usePlanStore((s) => s.staff);
+  const lastPulledAt = usePlanStore((s) => s.lastPulledAt);
+  const applyParaEntries = usePlanStore((s) => s.applyParaEntries);
+
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState(syncConfig?.url ?? "");
+  const [anonKey, setAnonKey] = useState(syncConfig?.anonKey ?? "");
+  const [pin, setPin] = useState(syncConfig?.pin ?? "");
+  const [status, setStatus] = useState("");
+
+  const buildRoomState = (): RoomState => ({
+    pin: syncConfig?.pin ?? pin,
+    paras: staff.filter((s) => s.active && !s.isTeacher).map((s) => s.name),
+    students: students.map((st) => ({
+      id: st.id,
+      name: st.name,
+      goals: st.goals,
+    })),
+    pushedAt: new Date().toISOString(),
+  });
+
+  const save = () => {
+    if (!url.trim() || !anonKey.trim() || !pin.trim()) {
+      setStatus("Fill in the Supabase URL, anon key, and a PIN first.");
+      return;
+    }
+    setSyncConfig({
+      url: url.trim(),
+      anonKey: anonKey.trim(),
+      pin: pin.trim(),
+      roomId: syncConfig?.roomId ?? newRoomId(),
+    });
+    setStatus("Saved. Now push to make the room live.");
+  };
+
+  const push = async () => {
+    if (!syncConfig) return;
+    setStatus("Pushing…");
+    try {
+      await pushRoomState(syncConfig, buildRoomState());
+      setStatus("Pushed — paras now see the current names and goals.");
+    } catch (err) {
+      setStatus(`Push failed: ${err instanceof Error ? err.message : "error"}`);
+    }
+  };
+
+  const pull = async () => {
+    if (!syncConfig) return;
+    setStatus("Checking for new scores…");
+    try {
+      const entries = await fetchEntriesSince(syncConfig, lastPulledAt);
+      applyParaEntries(entries);
+      setStatus(
+        entries.length === 0
+          ? "No new scores."
+          : `Merged ${entries.length} new score${entries.length === 1 ? "" : "s"} from paras.`,
+      );
+    } catch (err) {
+      setStatus(`Pull failed: ${err instanceof Error ? err.message : "error"}`);
+    }
+  };
+
+  const copy = async (text: string, label: string) => {
+    await navigator.clipboard.writeText(text);
+    setStatus(`${label} copied.`);
+  };
+
+  const paraLink = syncConfig
+    ? encodeParaLink(
+        syncConfig,
+        window.location.href.split("#")[0],
+      )
+    : "";
+
+  return (
+    <section className="mb-4 rounded-lg border border-slate-200 bg-white shadow-sm">
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center justify-between px-4 py-2.5 text-left"
+      >
+        <span className="text-sm font-semibold">
+          🔗 Para sync{" "}
+          {syncConfig ? (
+            <span className="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-700">
+              configured
+            </span>
+          ) : (
+            <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-500">
+              not set up
+            </span>
+          )}
+        </span>
+        <span className="text-slate-400">{open ? "▲" : "▼"}</span>
+      </button>
+
+      {open && (
+        <div className="border-t border-slate-100 px-4 py-3">
+          {status && (
+            <p className="mb-2 rounded bg-indigo-50 px-2 py-1 text-sm text-indigo-800">
+              {status}
+            </p>
+          )}
+
+          <ol className="mb-3 list-inside list-decimal text-sm text-slate-600">
+            <li>
+              Create a free project at supabase.com, open the SQL editor, and{" "}
+              <button
+                onClick={() => copy(SETUP_SQL, "Setup SQL")}
+                className="text-indigo-600 underline"
+              >
+                copy this setup snippet
+              </button>{" "}
+              into it (run once).
+            </li>
+            <li>
+              Paste the project's URL and anon (public) key below, pick a
+              short PIN, and Save.
+            </li>
+            <li>Push, then send paras the link + tell them the PIN.</li>
+          </ol>
+
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col text-xs text-slate-600">
+              Supabase URL
+              <input
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://xxxx.supabase.co"
+                className="w-64 rounded border border-slate-300 px-2 py-1.5 text-sm"
+              />
+            </label>
+            <label className="flex flex-col text-xs text-slate-600">
+              Anon key
+              <input
+                value={anonKey}
+                onChange={(e) => setAnonKey(e.target.value)}
+                placeholder="eyJ…"
+                className="w-64 rounded border border-slate-300 px-2 py-1.5 text-sm"
+              />
+            </label>
+            <label className="flex flex-col text-xs text-slate-600">
+              Room PIN
+              <input
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                placeholder="e.g. 4217"
+                className="w-24 rounded border border-slate-300 px-2 py-1.5 text-sm"
+              />
+            </label>
+            <button
+              onClick={save}
+              className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
+            >
+              Save
+            </button>
+          </div>
+
+          {syncConfig && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+              <button
+                onClick={push}
+                className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+              >
+                ⬆ Push names & goals
+              </button>
+              <button
+                onClick={pull}
+                className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+              >
+                ⬇ Pull new scores
+              </button>
+              <button
+                onClick={() => copy(paraLink, "Para link")}
+                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+              >
+                🔗 Copy para link
+              </button>
+              <span className="text-xs text-slate-500">
+                Push again whenever you check/uncheck paras or change goals.
+                The link never contains the PIN — share that separately.
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

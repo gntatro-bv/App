@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
-  base: "/Lesson-Plan-App/",
+  // Matches the GitHub Pages path for the tatrogar/App repository.
+  base: "/App/",
   plugins: [react()],
 });

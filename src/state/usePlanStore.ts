@@ -30,6 +30,7 @@ import {
 import { textToMaterials } from "../lib/materials";
 import { MORSE_SEED, seedMasterSchedule, seedStudents } from "../lib/morseSeed";
 import { seedCalendar } from "../lib/calendarSeed";
+import type { ParaEntry, SyncConfig } from "../lib/sync";
 
 type RowPatch = Partial<
   Pick<
@@ -49,6 +50,9 @@ export interface PersistedState {
   templates: LessonTemplate[];
   staff: StaffMember[];
   scheduleOverrides: ScheduleOverrides;
+  syncConfig: SyncConfig | null;
+  /** Cursor: created_at of the newest para entry already merged. */
+  lastPulledAt: string;
 }
 
 interface ScheduleSnapshot {
@@ -186,6 +190,9 @@ interface PlanStore extends PersistedState {
     date: string,
     value: number | null,
   ) => void;
+  setSyncConfig: (cfg: SyncConfig | null) => void;
+  /** Merge pulled para entries into student data with attribution. */
+  applyParaEntries: (entries: ParaEntry[]) => void;
 
   /** Add a para (capped at MAX_PARAS besides the teacher). */
   addStaff: (name: string) => void;
@@ -278,6 +285,8 @@ export const usePlanStore = create<PlanStore>()(
       templates: defaultTemplates(),
       staff: seedStaff(),
       scheduleOverrides: {},
+      syncConfig: null,
+      lastPulledAt: "",
       scheduleHistory: [],
       courseHistory: [],
 
@@ -492,11 +501,50 @@ export const usePlanStore = create<PlanStore>()(
           students: state.students.map((st) => {
             if (st.id !== studentId) return st;
             const goalData = { ...(st.data?.[goalId] ?? {}) };
+            const by = { ...(st.dataBy?.[goalId] ?? {}) };
             if (value === null) delete goalData[date];
             else goalData[date] = value;
-            return { ...st, data: { ...st.data, [goalId]: goalData } };
+            delete by[date]; // teacher edit clears para attribution
+            return {
+              ...st,
+              data: { ...st.data, [goalId]: goalData },
+              dataBy: { ...st.dataBy, [goalId]: by },
+            };
           }),
         })),
+
+      setSyncConfig: (cfg) => set({ syncConfig: cfg }),
+
+      applyParaEntries: (entries) =>
+        set((state) => {
+          if (entries.length === 0) return state;
+          let students = state.students;
+          let newest = state.lastPulledAt;
+          for (const e of entries) {
+            if (e.created_at && e.created_at > newest) newest = e.created_at;
+            students = students.map((st) => {
+              if (st.id !== e.student_id) return st;
+              const goal = st.goals.find((g) => g.id === e.goal_id);
+              if (!goal) return st;
+              const value = Math.max(0, Math.min(goal.max, e.value));
+              return {
+                ...st,
+                data: {
+                  ...st.data,
+                  [e.goal_id]: { ...(st.data?.[e.goal_id] ?? {}), [e.date]: value },
+                },
+                dataBy: {
+                  ...st.dataBy,
+                  [e.goal_id]: {
+                    ...(st.dataBy?.[e.goal_id] ?? {}),
+                    [e.date]: e.para_name,
+                  },
+                },
+              };
+            });
+          }
+          return { students, lastPulledAt: newest };
+        }),
 
       removeStudent: (id) =>
         set((state) => {
@@ -539,6 +587,8 @@ export const usePlanStore = create<PlanStore>()(
           templates: data.templates ?? defaultTemplates(),
           staff: data.staff?.length ? data.staff : seedStaff(),
           scheduleOverrides: data.scheduleOverrides ?? {},
+          syncConfig: data.syncConfig ?? null,
+          lastPulledAt: data.lastPulledAt ?? "",
           scheduleHistory: [],
           courseHistory: [],
         }),
@@ -779,7 +829,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: "lesson-plan-app",
-      version: 7,
+      version: 8,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -790,6 +840,8 @@ export const usePlanStore = create<PlanStore>()(
         templates: state.templates,
         staff: state.staff,
         scheduleOverrides: state.scheduleOverrides,
+        syncConfig: state.syncConfig,
+        lastPulledAt: state.lastPulledAt,
       }),
       migrate: (persisted: unknown) => {
         const state = persisted as Partial<PersistedState>;
@@ -825,6 +877,9 @@ export const usePlanStore = create<PlanStore>()(
           staff: state.staff?.length ? state.staff : seedStaff(),
           // v6: per-date schedule overrides on top of the default week.
           scheduleOverrides: state.scheduleOverrides ?? {},
+          // v8: para sync config + pull cursor.
+          syncConfig: state.syncConfig ?? null,
+          lastPulledAt: state.lastPulledAt ?? "",
         } as PlanStore;
       },
     },

@@ -30,6 +30,35 @@ export function uid(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
+export function defaultTemplates() {
+  const t = (name: string, sections: string[]) => ({
+    id: uid(),
+    name,
+    sections: sections.map((s) => ({
+      name: s,
+      defaultContent: "",
+      visible: true,
+    })),
+    standards: "",
+  });
+  return [
+    t("Direct Instruction", [
+      "Do Now",
+      "Objective",
+      "Guided Practice",
+      "Independent Practice",
+      "Closure",
+    ]),
+    t("Small Group Rotation", [
+      "Warm-up",
+      "Teacher Table",
+      "Independent Station",
+      "Wrap-up",
+    ]),
+    t("Simple", ["Activity", "Notes"]),
+  ];
+}
+
 function emptyDays(): Record<DayKey, DayCell> {
   return {
     mon: { text: "", style: "normal" },

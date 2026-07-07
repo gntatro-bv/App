@@ -1,20 +1,33 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
+  Course,
+  CourseItem,
   DayCell,
   DayKey,
+  Lesson,
+  LessonTemplate,
   MasterSchedule,
   MaterialItem,
   ScheduleCell,
+  SchoolCalendar,
   SessionRow,
   Student,
   TimeBlock,
   WeeklyPlan,
 } from "../types";
 import { DAYS, emptyAbsences } from "../types";
-import { buildBlankPlan, buildDefaultPlan, emptySteps, makeRow, uid } from "../lib/defaults";
+import {
+  buildBlankPlan,
+  buildDefaultPlan,
+  defaultTemplates,
+  emptySteps,
+  makeRow,
+  uid,
+} from "../lib/defaults";
 import { textToMaterials } from "../lib/materials";
 import { MORSE_SEED, seedMasterSchedule, seedStudents } from "../lib/morseSeed";
+import { seedCalendar } from "../lib/calendarSeed";
 
 type RowPatch = Partial<
   Pick<
@@ -29,11 +42,23 @@ export interface PersistedState {
   students: Student[];
   masterSchedule: MasterSchedule;
   classInfo: string;
+  calendar: SchoolCalendar;
+  courses: Course[];
+  templates: LessonTemplate[];
 }
+
+export type LessonPatch = Partial<
+  Pick<
+    Lesson,
+    "title" | "sections" | "standards" | "notes" | "tags" | "attachments"
+  >
+>;
 
 interface PlanStore extends PersistedState {
   /** Snapshots for schedule undo (transient — not persisted). */
   scheduleHistory: MasterSchedule[];
+  /** Snapshots for Year Planner undo (transient — not persisted). */
+  courseHistory: Course[][];
   createPlan: (weekOf: string, useSample: boolean) => string;
   deletePlan: (id: string) => void;
   duplicatePlan: (id: string) => string | null;
@@ -82,6 +107,58 @@ interface PlanStore extends PersistedState {
   toggleAbsent: (planId: string, day: DayKey, studentId: string) => void;
   setClassInfo: (text: string) => void;
   restoreBackup: (data: PersistedState) => void;
+
+  // --- Year Planner ---
+  updateCalendar: (patch: Partial<SchoolCalendar>) => void;
+  setNoSchoolDay: (date: string, reason: string | null) => void;
+  importNoSchoolDays: (entries: Record<string, string>) => void;
+
+  addCourse: (name: string) => string;
+  updateCourse: (
+    id: string,
+    patch: Partial<Omit<Course, "id" | "items">>,
+  ) => void;
+  removeCourse: (id: string) => void;
+
+  addLesson: (courseId: string, templateId: string | null, title: string) => string;
+  updateLesson: (courseId: string, lessonId: string, patch: LessonPatch) => void;
+  removeItem: (courseId: string, itemId: string) => void;
+  /** +n inserts n open days before the item; -n consumes gaps before it. */
+  bumpItem: (courseId: string, itemId: string, n: number) => void;
+  /** Insert n editable copies right after the lesson. */
+  extendLesson: (courseId: string, lessonId: string, n: number) => void;
+  setPinned: (courseId: string, lessonId: string, date: string | null) => void;
+  setCourseSkipDate: (courseId: string, date: string, reason: string | null) => void;
+  /** Append a copy of a lesson to another course (search → reuse). */
+  duplicateLessonInto: (targetCourseId: string, lesson: Lesson) => void;
+
+  beginCourseStroke: () => void;
+  undoCourses: () => void;
+
+  addTemplate: (name: string) => void;
+  updateTemplate: (id: string, patch: Partial<Omit<LessonTemplate, "id">>) => void;
+  removeTemplate: (id: string) => void;
+}
+
+/** Deep-copy a lesson with fresh ids (for extend/duplicate). */
+function cloneLesson(lesson: Lesson, titleSuffix = ""): Lesson {
+  return {
+    ...lesson,
+    id: uid(),
+    title: lesson.title + titleSuffix,
+    sections: lesson.sections.map((s) => ({ ...s, id: uid() })),
+    attachments: lesson.attachments.map((a) => ({ ...a, id: uid() })),
+    tags: [...lesson.tags],
+    pinnedDate: undefined,
+  };
+}
+
+function mapCourse(
+  courses: Course[],
+  courseId: string,
+  mutate: (c: Course) => Course,
+): Course[] {
+  return courses.map((c) => (c.id === courseId ? mutate(c) : c));
 }
 
 function mapPlan(
@@ -143,7 +220,11 @@ export const usePlanStore = create<PlanStore>()(
       students: seedStudents(),
       masterSchedule: seedMasterSchedule(),
       classInfo: MORSE_SEED.classInfo,
+      calendar: seedCalendar(),
+      courses: [],
+      templates: defaultTemplates(),
       scheduleHistory: [],
+      courseHistory: [],
 
       createPlan: (weekOf, useSample) => {
         const plan = useSample
@@ -362,17 +443,230 @@ export const usePlanStore = create<PlanStore>()(
           students: data.students,
           masterSchedule: data.masterSchedule,
           classInfo: data.classInfo,
+          calendar: data.calendar ?? seedCalendar(),
+          courses: data.courses ?? [],
+          templates: data.templates ?? defaultTemplates(),
           scheduleHistory: [],
+          courseHistory: [],
         }),
+
+      // --- Year Planner ---
+
+      updateCalendar: (patch) =>
+        set((state) => ({ calendar: { ...state.calendar, ...patch } })),
+
+      setNoSchoolDay: (date, reason) =>
+        set((state) => {
+          const noSchoolDays = { ...state.calendar.noSchoolDays };
+          if (reason === null) delete noSchoolDays[date];
+          else noSchoolDays[date] = reason;
+          return { calendar: { ...state.calendar, noSchoolDays } };
+        }),
+
+      importNoSchoolDays: (entries) =>
+        set((state) => ({
+          calendar: {
+            ...state.calendar,
+            noSchoolDays: { ...state.calendar.noSchoolDays, ...entries },
+          },
+        })),
+
+      addCourse: (name) => {
+        const id = uid();
+        set((state) => ({
+          courses: [
+            ...state.courses,
+            {
+              id,
+              name,
+              studentIds: [],
+              type: "reading" as const,
+              meetingDays: ["mon", "tue", "wed", "thu", "fri"] as DayKey[],
+              meetingRotation: [],
+              skipDates: {},
+              items: [],
+            },
+          ],
+        }));
+        return id;
+      },
+
+      updateCourse: (id, patch) =>
+        set((state) => ({
+          courses: mapCourse(state.courses, id, (c) => ({ ...c, ...patch })),
+        })),
+
+      removeCourse: (id) =>
+        set((state) => ({
+          courses: state.courses.filter((c) => c.id !== id),
+        })),
+
+      addLesson: (courseId, templateId, title) => {
+        const id = uid();
+        set((state) => {
+          const tpl = state.templates.find((t) => t.id === templateId);
+          const lesson: Lesson = {
+            id,
+            kind: "lesson",
+            title,
+            sections: (tpl?.sections ?? []).map((s) => ({
+              id: uid(),
+              name: s.name,
+              content: s.defaultContent,
+              visible: s.visible,
+            })),
+            standards: tpl?.standards ?? "",
+            notes: "",
+            tags: [],
+            attachments: [],
+          };
+          return {
+            courses: mapCourse(state.courses, courseId, (c) => ({
+              ...c,
+              items: [...c.items, lesson],
+            })),
+          };
+        });
+        return id;
+      },
+
+      updateLesson: (courseId, lessonId, patch) =>
+        set((state) => ({
+          courses: mapCourse(state.courses, courseId, (c) => ({
+            ...c,
+            items: c.items.map((it) =>
+              it.id === lessonId && it.kind === "lesson"
+                ? { ...it, ...patch }
+                : it,
+            ),
+          })),
+        })),
+
+      removeItem: (courseId, itemId) =>
+        set((state) => ({
+          courses: mapCourse(state.courses, courseId, (c) => ({
+            ...c,
+            items: c.items.filter((it) => it.id !== itemId),
+          })),
+        })),
+
+      bumpItem: (courseId, itemId, n) =>
+        set((state) => ({
+          courses: mapCourse(state.courses, courseId, (c) => {
+            const i = c.items.findIndex((it) => it.id === itemId);
+            if (i < 0 || n === 0) return c;
+            const items = [...c.items];
+            if (n > 0) {
+              const gaps: CourseItem[] = Array.from({ length: n }, () => ({
+                id: uid(),
+                kind: "gap" as const,
+                label: "Open day",
+              }));
+              items.splice(i, 0, ...gaps);
+            } else {
+              let remove = -n;
+              let j = i - 1;
+              while (remove > 0 && j >= 0 && items[j].kind === "gap") {
+                items.splice(j, 1);
+                remove--;
+                j--;
+              }
+            }
+            return { ...c, items };
+          }),
+        })),
+
+      extendLesson: (courseId, lessonId, n) =>
+        set((state) => ({
+          courses: mapCourse(state.courses, courseId, (c) => {
+            const i = c.items.findIndex((it) => it.id === lessonId);
+            const src = c.items[i];
+            if (i < 0 || src.kind !== "lesson") return c;
+            const copies = Array.from({ length: n }, () =>
+              cloneLesson(src, " (cont.)"),
+            );
+            const items = [...c.items];
+            items.splice(i + 1, 0, ...copies);
+            return { ...c, items };
+          }),
+        })),
+
+      setPinned: (courseId, lessonId, date) =>
+        set((state) => ({
+          courses: mapCourse(state.courses, courseId, (c) => ({
+            ...c,
+            items: c.items.map((it) =>
+              it.id === lessonId && it.kind === "lesson"
+                ? { ...it, pinnedDate: date ?? undefined }
+                : it,
+            ),
+          })),
+        })),
+
+      setCourseSkipDate: (courseId, date, reason) =>
+        set((state) => ({
+          courses: mapCourse(state.courses, courseId, (c) => {
+            const skipDates = { ...c.skipDates };
+            if (reason === null) delete skipDates[date];
+            else skipDates[date] = reason;
+            return { ...c, skipDates };
+          }),
+        })),
+
+      duplicateLessonInto: (targetCourseId, lesson) =>
+        set((state) => ({
+          courses: mapCourse(state.courses, targetCourseId, (c) => ({
+            ...c,
+            items: [...c.items, cloneLesson(lesson, " (copy)")],
+          })),
+        })),
+
+      beginCourseStroke: () =>
+        set((state) => ({
+          courseHistory: [...state.courseHistory.slice(-49), state.courses],
+        })),
+
+      undoCourses: () =>
+        set((state) => {
+          const prev = state.courseHistory[state.courseHistory.length - 1];
+          if (!prev) return state;
+          return {
+            courses: prev,
+            courseHistory: state.courseHistory.slice(0, -1),
+          };
+        }),
+
+      addTemplate: (name) =>
+        set((state) => ({
+          templates: [
+            ...state.templates,
+            { id: uid(), name, sections: [], standards: "" },
+          ],
+        })),
+
+      updateTemplate: (id, patch) =>
+        set((state) => ({
+          templates: state.templates.map((t) =>
+            t.id === id ? { ...t, ...patch } : t,
+          ),
+        })),
+
+      removeTemplate: (id) =>
+        set((state) => ({
+          templates: state.templates.filter((t) => t.id !== id),
+        })),
     }),
     {
       name: "lesson-plan-app",
-      version: 3,
+      version: 4,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
         masterSchedule: state.masterSchedule,
         classInfo: state.classInfo,
+        calendar: state.calendar,
+        courses: state.courses,
+        templates: state.templates,
       }),
       migrate: (persisted: unknown) => {
         const state = persisted as Partial<PersistedState>;
@@ -393,6 +687,13 @@ export const usePlanStore = create<PlanStore>()(
           students: state.students?.length ? state.students : seedStudents(),
           masterSchedule: state.masterSchedule ?? seedMasterSchedule(),
           classInfo: state.classInfo ?? MORSE_SEED.classInfo,
+          // v4: Year Planner — school calendar (seeded from the IEP
+          // tracker's Dates sheet), courses, lesson templates.
+          calendar: state.calendar ?? seedCalendar(),
+          courses: state.courses ?? [],
+          templates: state.templates?.length
+            ? state.templates
+            : defaultTemplates(),
         } as PlanStore;
       },
     },

@@ -48,6 +48,12 @@ export function PlanList() {
           >
             Students & minutes
           </a>
+          <a
+            href="#/year"
+            className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            Year planner
+          </a>
         </nav>
       </header>
 

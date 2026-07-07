@@ -120,3 +120,84 @@ export function emptyAbsences(): Record<DayKey, string[]> {
   return { mon: [], tue: [], wed: [], thu: [], fri: [] };
 }
 
+// ---------------------------------------------------------------------------
+// Year Planner: a continuous school calendar with ordered lesson sequences.
+// Lesson dates are always COMPUTED from the calendar (see lib/scheduling.ts),
+// never stored — bumps, extensions, and no-class days are just array or
+// calendar edits followed by a recompute.
+// ---------------------------------------------------------------------------
+
+export interface SchoolCalendar {
+  termStart: string;
+  termEnd: string;
+  /** Which weekdays are school days (default mon–fri). */
+  schoolDays: DayKey[];
+  /** dateISO → reason (holiday, in-service, snow day…). */
+  noSchoolDays: Record<string, string>;
+  /** Rotation cycle labels, e.g. ["A","B"]. Empty = no rotation. */
+  rotationLabels: string[];
+}
+
+export interface LessonSection {
+  id: string;
+  name: string;
+  content: string;
+  visible: boolean;
+}
+
+export interface Attachment {
+  id: string;
+  title: string;
+  /** External URL for links; empty for embedded files. */
+  url: string;
+  kind: "link" | "file";
+  /** Small files embedded as a data URL (size-capped). */
+  dataUrl?: string;
+}
+
+export interface Lesson {
+  id: string;
+  kind: "lesson";
+  title: string;
+  sections: LessonSection[];
+  standards: string;
+  notes: string;
+  /** Unit / keyword tags; drive export scope and search. */
+  tags: string[];
+  attachments: Attachment[];
+  /** Set = locked to this date; bumps and shifts flow around it. */
+  pinnedDate?: string;
+}
+
+/** An intentionally open slot in a sequence (created by bumping forward). */
+export interface GapDay {
+  id: string;
+  kind: "gap";
+  label: string;
+}
+
+export type CourseItem = Lesson | GapDay;
+
+/** An ordered lesson sequence for one student or a group of students. */
+export interface Course {
+  id: string;
+  name: string;
+  studentIds: string[];
+  /** Reuses the session color coding. */
+  type: SessionType;
+  /** Which weekdays this group meets. */
+  meetingDays: DayKey[];
+  /** Meets only on these rotation labels. Empty = every class day. */
+  meetingRotation: string[];
+  /** Per-course skipped dates (assembly for this group only, etc.). */
+  skipDates: Record<string, string>;
+  items: CourseItem[];
+}
+
+export interface LessonTemplate {
+  id: string;
+  name: string;
+  sections: { name: string; defaultContent: string; visible: boolean }[];
+  standards: string;
+}
+

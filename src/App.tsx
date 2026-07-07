@@ -8,6 +8,13 @@ import { PrepList } from "./components/PrepList";
 import { ScheduleView } from "./components/ScheduleView";
 import { StudentsView } from "./components/StudentsView";
 import { SubPrint } from "./components/SubPrint";
+import { YearHub } from "./components/YearHub";
+import { CalendarSetup } from "./components/CalendarSetup";
+import { CourseView } from "./components/CourseView";
+import { LessonEditor } from "./components/LessonEditor";
+import { TemplatesView } from "./components/TemplatesView";
+import { SearchView } from "./components/SearchView";
+import { YearExport } from "./components/YearExport";
 
 function getRoute(): string {
   return window.location.hash.replace(/^#/, "") || "/";
@@ -28,6 +35,8 @@ export default function App() {
   const printMatch = route.match(/^\/print\/([^/]+)$/);
   const prepMatch = route.match(/^\/prep\/([^/]+)$/);
   const subMatch = route.match(/^\/sub\/([^/]+)$/);
+  const courseMatch = route.match(/^\/course\/([^/]+)$/);
+  const lessonMatch = route.match(/^\/lesson\/([^/]+)\/([^/]+)$/);
 
   if (planMatch) return <WeeklyGrid planId={planMatch[1]} />;
   if (dayMatch) return <DailyView planId={dayMatch[1]} />;
@@ -35,7 +44,15 @@ export default function App() {
   if (printMatch) return <PrintView planId={printMatch[1]} />;
   if (prepMatch) return <PrepList planId={prepMatch[1]} />;
   if (subMatch) return <SubPrint planId={subMatch[1]} />;
+  if (courseMatch) return <CourseView courseId={courseMatch[1]} />;
+  if (lessonMatch)
+    return <LessonEditor courseId={lessonMatch[1]} lessonId={lessonMatch[2]} />;
   if (route === "/schedule") return <ScheduleView />;
   if (route === "/students") return <StudentsView />;
+  if (route === "/year") return <YearHub />;
+  if (route === "/year/calendar") return <CalendarSetup />;
+  if (route === "/year/export") return <YearExport />;
+  if (route === "/templates") return <TemplatesView />;
+  if (route === "/search") return <SearchView />;
   return <PlanList />;
 }

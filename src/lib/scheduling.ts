@@ -1,0 +1,142 @@
+import type {
+  Course,
+  CourseItem,
+  DayKey,
+  SchoolCalendar,
+} from "../types";
+import { DAYS } from "../types";
+
+const DAY_BY_WEEKDAY: (DayKey | null)[] = [
+  null, // Sunday
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  null, // Saturday
+];
+
+/** Parse an ISO date as local (avoids UTC off-by-one from new Date(iso)). */
+export function parseISO(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function toISO(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function dayKeyOf(iso: string): DayKey | null {
+  return DAY_BY_WEEKDAY[parseISO(iso).getDay()];
+}
+
+/** Every class day in the term: school weekdays minus no-school days. */
+export function classDays(calendar: SchoolCalendar): string[] {
+  if (!calendar.termStart || !calendar.termEnd) return [];
+  const out: string[] = [];
+  const end = parseISO(calendar.termEnd);
+  const d = parseISO(calendar.termStart);
+  while (d <= end) {
+    const iso = toISO(d);
+    const dk = DAY_BY_WEEKDAY[d.getDay()];
+    if (dk && calendar.schoolDays.includes(dk) && !(iso in calendar.noSchoolDays)) {
+      out.push(iso);
+    }
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+/** Rotation label for a class day (A/B/…), or "" when no rotation. */
+export function rotationOf(calendar: SchoolCalendar, date: string): string {
+  if (calendar.rotationLabels.length === 0) return "";
+  const days = classDays(calendar);
+  const i = days.indexOf(date);
+  if (i < 0) return "";
+  return calendar.rotationLabels[i % calendar.rotationLabels.length];
+}
+
+/** The dates a specific course actually meets. */
+export function courseMeetingDates(
+  calendar: SchoolCalendar,
+  course: Course,
+): string[] {
+  const all = classDays(calendar);
+  const rot = calendar.rotationLabels;
+  return all.filter((iso, i) => {
+    const dk = dayKeyOf(iso);
+    if (!dk || !course.meetingDays.includes(dk)) return false;
+    if (iso in course.skipDates) return false;
+    if (course.meetingRotation.length > 0 && rot.length > 0) {
+      if (!course.meetingRotation.includes(rot[i % rot.length])) return false;
+    }
+    return true;
+  });
+}
+
+export interface ScheduledItem {
+  item: CourseItem;
+  /** Position in course.items (stable handle for edits). */
+  index: number;
+  /** null = overflow: past the last meeting date, i.e. unscheduled. */
+  date: string | null;
+  pinned: boolean;
+}
+
+/**
+ * Assign dates to a course's ordered items. Pinned lessons claim their
+ * pinnedDate; everything else flows through the remaining meeting dates
+ * in array order, skipping pinned dates. Items that run out of dates get
+ * date: null (shown as "unscheduled" — nothing is ever deleted).
+ */
+export function assignDates(
+  calendar: SchoolCalendar,
+  course: Course,
+): ScheduledItem[] {
+  const meetings = courseMeetingDates(calendar, course);
+  const pinnedDates = new Set(
+    course.items
+      .filter((it) => it.kind === "lesson" && it.pinnedDate)
+      .map((it) => (it.kind === "lesson" ? it.pinnedDate! : "")),
+  );
+  const flowDates = meetings.filter((d) => !pinnedDates.has(d));
+
+  let cursor = 0;
+  const result: ScheduledItem[] = course.items.map((item, index) => {
+    if (item.kind === "lesson" && item.pinnedDate) {
+      return { item, index, date: item.pinnedDate, pinned: true };
+    }
+    const date = cursor < flowDates.length ? flowDates[cursor] : null;
+    cursor++;
+    return { item, index, date, pinned: false };
+  });
+  // Present in chronological order (pins may sit anywhere in the array).
+  return [...result].sort((a, b) => {
+    if (a.date === null && b.date === null) return a.index - b.index;
+    if (a.date === null) return 1;
+    if (b.date === null) return -1;
+    return a.date === b.date ? a.index - b.index : a.date < b.date ? -1 : 1;
+  });
+}
+
+/** How many items would end up unscheduled after a hypothetical items list. */
+export function overflowCount(
+  calendar: SchoolCalendar,
+  course: Course,
+  items: CourseItem[],
+): number {
+  return assignDates(calendar, { ...course, items }).filter(
+    (s) => s.date === null,
+  ).length;
+}
+
+export function formatDate(iso: string): string {
+  return parseISO(iso).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export const ALL_DAYS: DayKey[] = DAYS.map((d) => d.key);

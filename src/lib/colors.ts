@@ -1,14 +1,27 @@
-import type { CellStyle, Service, SessionType } from "../types";
+import type { CellStyle, ScheduleCell, Service, SessionType, StaffMember } from "../types";
 
-/** Background colors for schedule cells by IEP service. */
-export const serviceColor: Record<Service | "", string> = {
-  sped: "bg-indigo-200",
-  genEd: "bg-slate-100",
-  speech: "bg-amber-200",
-  ot: "bg-teal-200",
-  pt: "bg-fuchsia-200",
-  "": "bg-white",
-};
+/** Speech (SLP), OT, and PT blocks are always this color. */
+export const RELATED_SERVICE_COLOR = "#ff9900";
+
+const RELATED: ReadonlySet<string> = new Set(["speech", "ot", "pt"]);
+
+/**
+ * Schedule cell background: related services (SLP/OT/PT) are orange;
+ * everything else is colored by the person covering the block.
+ * No person assigned = white.
+ */
+export function scheduleCellColor(
+  cell: ScheduleCell | null | undefined,
+  staff: StaffMember[],
+): string {
+  if (!cell) return "#ffffff";
+  if (RELATED.has(cell.service)) return RELATED_SERVICE_COLOR;
+  const person = cell.staffId
+    ? staff.find((s) => s.id === cell.staffId)
+    : undefined;
+  return person?.color ?? "#ffffff";
+}
+
 
 export const serviceLabel: Record<Service | "", string> = {
   sped: "INT-R",

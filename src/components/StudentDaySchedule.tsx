@@ -1,6 +1,6 @@
 import { usePlanStore } from "../state/usePlanStore";
 import type { DayKey, ScheduleCell } from "../types";
-import { serviceColor, serviceLabel } from "../lib/colors";
+import { scheduleCellColor, serviceLabel } from "../lib/colors";
 import { MORSE_SEED } from "../lib/morseSeed";
 
 interface Run {
@@ -22,6 +22,7 @@ export function scheduleRuns(slots: (ScheduleCell | null)[]): Run[] {
       prev &&
       prev.cell.activity === cell.activity &&
       prev.cell.service === cell.service &&
+      prev.cell.staffId === cell.staffId &&
       prev.to === start
     ) {
       prev.to = end;
@@ -43,6 +44,7 @@ interface Props {
 export function StudentDaySchedule({ day, absentIds = [], compact }: Props) {
   const students = usePlanStore((s) => s.students);
   const schedule = usePlanStore((s) => s.masterSchedule);
+  const staff = usePlanStore((s) => s.staff);
 
   return (
     <div className={compact ? "grid gap-2 sm:grid-cols-2 lg:grid-cols-3" : "flex flex-col gap-3"}>
@@ -72,24 +74,33 @@ export function StudentDaySchedule({ day, absentIds = [], compact }: Props) {
               </div>
             ) : (
               <div className="flex flex-col gap-0.5">
-                {runs.map((r, i) => (
-                  <div
-                    key={i}
-                    className={`flex items-baseline gap-2 rounded px-1.5 py-0.5 text-xs ${
-                      serviceColor[r.cell.service]
-                    }`}
-                  >
-                    <span className="w-[4.5rem] shrink-0 font-medium tabular-nums">
-                      {r.from}–{r.to}
-                    </span>
-                    <span className="min-w-0">{r.cell.activity}</span>
-                    {r.cell.service && (
-                      <span className="ml-auto shrink-0 text-[9px] font-semibold uppercase tracking-wide text-slate-500">
-                        {serviceLabel[r.cell.service]}
+                {runs.map((r, i) => {
+                  const person = r.cell.staffId
+                    ? staff.find((x) => x.id === r.cell.staffId)
+                    : undefined;
+                  return (
+                    <div
+                      key={i}
+                      style={{
+                        backgroundColor: scheduleCellColor(r.cell, staff),
+                      }}
+                      className="flex items-baseline gap-2 rounded px-1.5 py-0.5 text-xs"
+                    >
+                      <span className="w-[4.5rem] shrink-0 font-medium tabular-nums">
+                        {r.from}–{r.to}
                       </span>
-                    )}
-                  </div>
-                ))}
+                      <span className="min-w-0">{r.cell.activity}</span>
+                      <span className="ml-auto shrink-0 text-[9px] font-semibold uppercase tracking-wide text-slate-600">
+                        {[
+                          r.cell.service ? serviceLabel[r.cell.service] : "",
+                          person?.name ?? "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

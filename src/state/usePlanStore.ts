@@ -12,11 +12,12 @@ import type {
   ScheduleCell,
   SchoolCalendar,
   SessionRow,
+  StaffMember,
   Student,
   TimeBlock,
   WeeklyPlan,
 } from "../types";
-import { DAYS, emptyAbsences } from "../types";
+import { DAYS, MAX_PARAS, emptyAbsences } from "../types";
 import {
   buildBlankPlan,
   buildDefaultPlan,
@@ -45,6 +46,25 @@ export interface PersistedState {
   calendar: SchoolCalendar;
   courses: Course[];
   templates: LessonTemplate[];
+  staff: StaffMember[];
+}
+
+/** Tatro first, then the paras from the Morse schedule (unchecked). */
+export function seedStaff(): StaffMember[] {
+  const para = (name: string, color: string): StaffMember => ({
+    id: uid(),
+    name,
+    color,
+    active: false,
+  });
+  return [
+    { id: "tatro", name: "Tatro", color: "#faca9c", isTeacher: true, active: true },
+    para("Carol", "#bfdbfe"),
+    para("Airi", "#bbf7d0"),
+    para("Dany", "#e9d5ff"),
+    para("Ellie", "#fecdd3"),
+    para("Stephanie", "#fef08a"),
+  ];
 }
 
 export type LessonPatch = Partial<
@@ -138,6 +158,11 @@ interface PlanStore extends PersistedState {
   addTemplate: (name: string) => void;
   updateTemplate: (id: string, patch: Partial<Omit<LessonTemplate, "id">>) => void;
   removeTemplate: (id: string) => void;
+
+  /** Add a para (capped at MAX_PARAS besides the teacher). */
+  addStaff: (name: string) => void;
+  updateStaff: (id: string, patch: Partial<Omit<StaffMember, "id">>) => void;
+  removeStaff: (id: string) => void;
 }
 
 /** Deep-copy a lesson with fresh ids (for extend/duplicate). */
@@ -223,6 +248,7 @@ export const usePlanStore = create<PlanStore>()(
       calendar: seedCalendar(),
       courses: [],
       templates: defaultTemplates(),
+      staff: seedStaff(),
       scheduleHistory: [],
       courseHistory: [],
 
@@ -446,6 +472,7 @@ export const usePlanStore = create<PlanStore>()(
           calendar: data.calendar ?? seedCalendar(),
           courses: data.courses ?? [],
           templates: data.templates ?? defaultTemplates(),
+          staff: data.staff?.length ? data.staff : seedStaff(),
           scheduleHistory: [],
           courseHistory: [],
         }),
@@ -655,10 +682,38 @@ export const usePlanStore = create<PlanStore>()(
         set((state) => ({
           templates: state.templates.filter((t) => t.id !== id),
         })),
+
+      addStaff: (name) =>
+        set((state) => {
+          const paras = state.staff.filter((s) => !s.isTeacher);
+          if (paras.length >= MAX_PARAS) return state;
+          const palette = ["#bfdbfe", "#bbf7d0", "#e9d5ff", "#fecdd3", "#fef08a", "#a5f3fc"];
+          return {
+            staff: [
+              ...state.staff,
+              {
+                id: uid(),
+                name,
+                color: palette[paras.length % palette.length],
+                active: true,
+              },
+            ],
+          };
+        }),
+
+      updateStaff: (id, patch) =>
+        set((state) => ({
+          staff: state.staff.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+        })),
+
+      removeStaff: (id) =>
+        set((state) => ({
+          staff: state.staff.filter((s) => s.id !== id || s.isTeacher),
+        })),
     }),
     {
       name: "lesson-plan-app",
-      version: 4,
+      version: 5,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -667,6 +722,7 @@ export const usePlanStore = create<PlanStore>()(
         calendar: state.calendar,
         courses: state.courses,
         templates: state.templates,
+        staff: state.staff,
       }),
       migrate: (persisted: unknown) => {
         const state = persisted as Partial<PersistedState>;
@@ -694,6 +750,9 @@ export const usePlanStore = create<PlanStore>()(
           templates: state.templates?.length
             ? state.templates
             : defaultTemplates(),
+          // v5: staff roster — cell colors follow the person, not the
+          // service. Tatro first, paras from the Morse schedule.
+          staff: state.staff?.length ? state.staff : seedStaff(),
         } as PlanStore;
       },
     },

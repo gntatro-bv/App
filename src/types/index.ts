@@ -43,10 +43,26 @@ export interface Student {
   goals: GoalDef[];
 }
 
+/** A staff member who can cover schedule blocks (teacher or para). */
+export interface StaffMember {
+  id: string;
+  name: string;
+  /** Hex color, e.g. "#faca9c" — colors every block they cover. */
+  color: string;
+  isTeacher?: boolean;
+  /** Paras only appear as choices while checked (active). */
+  active: boolean;
+}
+
+/** Max paras alongside the teacher. */
+export const MAX_PARAS = 6;
+
 /** One 15-minute block in a student's schedule. null = empty. */
 export interface ScheduleCell {
   activity: string;
   service: Service | "";
+  /** Who covers this block — drives the cell color. */
+  staffId?: string;
 }
 
 /** day → studentId → 30 slots (8:30–4:00). */

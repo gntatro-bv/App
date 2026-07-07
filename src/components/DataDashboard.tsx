@@ -1,0 +1,298 @@
+import { useMemo, useState } from "react";
+import { usePlanStore } from "../state/usePlanStore";
+import type { GoalDef, Student } from "../types";
+import { todayISO } from "../lib/days";
+import { classDays, formatDate } from "../lib/scheduling";
+
+const LINE = "#2563eb";
+
+/**
+ * IEP goal data tracker — the app version of the spreadsheet: one tab
+ * per student, goals as columns, one row per school day, with a trend
+ * summary per goal.
+ */
+export function DataDashboard() {
+  const students = usePlanStore((s) => s.students);
+  const [studentId, setStudentId] = useState(students[0]?.id ?? "");
+  const student = students.find((s) => s.id === studentId);
+
+  return (
+    <div className="mx-auto max-w-6xl p-4">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <a
+            href="#/"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+          >
+            ← Home
+          </a>
+          <h1 className="text-xl font-bold">Data Tracker</h1>
+        </div>
+        <a
+          href="#/students"
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+        >
+          Edit goals
+        </a>
+      </header>
+
+      <div className="mb-4 flex flex-wrap gap-1.5">
+        {students.map((st) => (
+          <button
+            key={st.id}
+            onClick={() => setStudentId(st.id)}
+            className={`rounded-full border px-3 py-1.5 text-sm font-medium ${
+              st.id === studentId
+                ? "border-indigo-600 bg-indigo-600 text-white"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            {st.name}
+          </button>
+        ))}
+      </div>
+
+      {student && <StudentData student={student} />}
+    </div>
+  );
+}
+
+function StudentData({ student }: { student: Student }) {
+  const calendar = usePlanStore((s) => s.calendar);
+  const setGoalValue = usePlanStore((s) => s.setGoalValue);
+  const today = todayISO();
+
+  // School days up to today, newest first — same universe as the
+  // spreadsheet's Dates sheet.
+  const dates = useMemo(
+    () => classDays(calendar).filter((d) => d <= today).reverse(),
+    [calendar, today],
+  );
+
+  if (student.goals.length === 0) {
+    return (
+      <p className="rounded border border-slate-200 bg-white p-6 text-center text-slate-500">
+        {student.name} has no IEP goals yet — add them on the{" "}
+        <a href="#/students" className="text-indigo-600 underline">
+          Students
+        </a>{" "}
+        page and they'll appear here as columns.
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {student.goals.map((g) => (
+          <GoalSummary key={g.id} goal={g} data={student.data?.[g.id] ?? {}} />
+        ))}
+      </div>
+
+      <div className="max-h-[520px] overflow-auto rounded border border-slate-300 bg-white">
+        <table className="w-full border-collapse text-sm">
+          <thead className="sticky top-0 z-10">
+            <tr className="bg-slate-800 text-white">
+              <th className="border border-slate-700 p-2 text-left">Date</th>
+              {student.goals.map((g) => (
+                <th key={g.id} className="border border-slate-700 p-2">
+                  {g.label}
+                  <div className="text-[10px] font-normal text-slate-300">
+                    {g.type === "percent" ? "%" : `0–${g.max}`}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {dates.map((date) => (
+              <tr key={date} className={date === today ? "bg-indigo-50" : ""}>
+                <td className="whitespace-nowrap border border-slate-200 p-1.5 font-medium tabular-nums">
+                  {formatDate(date)}
+                  {date === today && (
+                    <span className="ml-1.5 rounded bg-indigo-600 px-1 text-[10px] font-bold text-white">
+                      Today
+                    </span>
+                  )}
+                </td>
+                {student.goals.map((g) => (
+                  <ValueCell
+                    key={g.id}
+                    goal={g}
+                    value={student.data?.[g.id]?.[date]}
+                    onCommit={(v) => setGoalValue(student.id, g.id, date, v)}
+                  />
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        One row per school day (from your calendar), newest first. Type a
+        value and tab away to save; clear the box to remove the point.
+      </p>
+    </>
+  );
+}
+
+function ValueCell({
+  goal,
+  value,
+  onCommit,
+}: {
+  goal: GoalDef;
+  value: number | undefined;
+  onCommit: (v: number | null) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const commit = () => {
+    if (draft === null) return;
+    const trimmed = draft.trim();
+    if (trimmed === "") onCommit(null);
+    else {
+      const n = Number(trimmed);
+      if (!Number.isNaN(n)) onCommit(Math.max(0, Math.min(goal.max, n)));
+    }
+    setDraft(null);
+  };
+
+  return (
+    <td className="border border-slate-200 p-0 text-center">
+      <input
+        type="number"
+        min={0}
+        max={goal.max}
+        value={draft ?? (value !== undefined ? String(value) : "")}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        }}
+        className="w-full bg-transparent p-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-400"
+      />
+    </td>
+  );
+}
+
+function GoalSummary({
+  goal,
+  data,
+}: {
+  goal: GoalDef;
+  data: Record<string, number>;
+}) {
+  const points = Object.entries(data).sort(([a], [b]) => (a < b ? -1 : 1));
+  const values = points.map(([, v]) => v);
+  const latest = values.length ? values[values.length - 1] : null;
+  const last5 = values.slice(-5);
+  const avg5 = last5.length
+    ? Math.round((last5.reduce((a, b) => a + b, 0) / last5.length) * 10) / 10
+    : null;
+  const unit = goal.type === "percent" ? "%" : "";
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="mb-1 text-sm font-semibold" title={goal.label}>
+        {goal.label}
+      </div>
+      <div className="flex items-end justify-between gap-2">
+        <div className="flex gap-4 text-xs text-slate-500">
+          <div>
+            <div className="text-lg font-bold text-slate-900 tabular-nums">
+              {latest !== null ? `${latest}${unit}` : "—"}
+            </div>
+            Latest
+          </div>
+          <div>
+            <div className="text-lg font-bold text-slate-900 tabular-nums">
+              {avg5 !== null ? `${avg5}${unit}` : "—"}
+            </div>
+            Avg last 5
+          </div>
+          <div>
+            <div className="text-lg font-bold text-slate-900 tabular-nums">
+              {values.length}
+            </div>
+            Points
+          </div>
+        </div>
+        <Sparkline points={points} max={goal.max} unit={unit} />
+      </div>
+    </div>
+  );
+}
+
+/** Single-series trend, 0..max domain, emphasized endpoint. */
+function Sparkline({
+  points,
+  max,
+  unit,
+}: {
+  points: [string, number][];
+  max: number;
+  unit: string;
+}) {
+  const W = 130;
+  const H = 40;
+  const PAD = 4;
+  if (points.length === 0) {
+    return (
+      <svg width={W} height={H} aria-hidden="true">
+        <line
+          x1={PAD}
+          y1={H - PAD}
+          x2={W - PAD}
+          y2={H - PAD}
+          stroke="#e2e8f0"
+          strokeWidth="1"
+        />
+      </svg>
+    );
+  }
+  const x = (i: number) =>
+    points.length === 1
+      ? W / 2
+      : PAD + (i * (W - PAD * 2)) / (points.length - 1);
+  const y = (v: number) => H - PAD - (Math.min(v, max) / max) * (H - PAD * 2);
+  const path = points.map(([, v], i) => `${x(i)},${y(v)}`).join(" ");
+  const [lastDate, lastVal] = points[points.length - 1];
+
+  return (
+    <svg
+      width={W}
+      height={H}
+      role="img"
+      aria-label={`Trend, latest ${lastVal}${unit} on ${lastDate}`}
+    >
+      <line
+        x1={PAD}
+        y1={H - PAD}
+        x2={W - PAD}
+        y2={H - PAD}
+        stroke="#e2e8f0"
+        strokeWidth="1"
+      />
+      {points.length > 1 && (
+        <polyline
+          points={path}
+          fill="none"
+          stroke={LINE}
+          strokeWidth="2"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      )}
+      {points.map(([d, v], i) => (
+        <circle key={d} cx={x(i)} cy={y(v)} r={i === points.length - 1 ? 3.5 : 2}
+          fill={i === points.length - 1 ? LINE : "#ffffff"}
+          stroke={LINE}
+          strokeWidth="1.5"
+        >
+          <title>{`${formatDate(d)}: ${v}${unit}`}</title>
+        </circle>
+      ))}
+    </svg>
+  );
+}

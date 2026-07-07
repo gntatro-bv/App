@@ -16,6 +16,7 @@ import { TemplatesView } from "./components/TemplatesView";
 import { SearchView } from "./components/SearchView";
 import { YearExport } from "./components/YearExport";
 import { MonthView } from "./components/MonthView";
+import { DataDashboard } from "./components/DataDashboard";
 
 function getRoute(): string {
   return window.location.hash.replace(/^#/, "") || "/";
@@ -56,5 +57,6 @@ export default function App() {
   if (route === "/year/export") return <YearExport />;
   if (route === "/templates") return <TemplatesView />;
   if (route === "/search") return <SearchView />;
+  if (route === "/data") return <DataDashboard />;
   return <PlanList />;
 }

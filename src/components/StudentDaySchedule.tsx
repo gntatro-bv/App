@@ -100,7 +100,9 @@ export function StudentDaySchedule({ day, date, absentIds = [], compact }: Props
                       style={{
                         backgroundColor: scheduleCellColor(r.cell, staff),
                       }}
-                      className="flex items-baseline gap-2 rounded px-1.5 py-0.5 text-xs"
+                      className={`flex items-baseline gap-2 rounded px-1.5 py-0.5 text-xs ${
+                        r.cell.absent ? "text-white" : ""
+                      }`}
                     >
                       <span className="w-[4.5rem] shrink-0 font-medium tabular-nums">
                         {r.from}–{r.to}

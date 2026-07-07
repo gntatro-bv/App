@@ -41,6 +41,8 @@ export interface Student {
   targets: Record<Service, number>;
   /** IEP goal definitions — used by data logging. */
   goals: GoalDef[];
+  /** Collected data points: goalId → dateISO → value. */
+  data: Record<string, Record<string, number>>;
 }
 
 /** A staff member who can cover schedule blocks (teacher or para). */
@@ -63,6 +65,8 @@ export interface ScheduleCell {
   service: Service | "";
   /** Who covers this block — drives the cell color. */
   staffId?: string;
+  /** Student absent for this block — dark grey, counts no minutes. */
+  absent?: boolean;
 }
 
 /** studentId → 30 slots (8:30–4:00) for one day. */

@@ -179,6 +179,14 @@ interface PlanStore extends PersistedState {
   updateTemplate: (id: string, patch: Partial<Omit<LessonTemplate, "id">>) => void;
   removeTemplate: (id: string) => void;
 
+  /** Record (or clear, with null) a goal data point for a date. */
+  setGoalValue: (
+    studentId: string,
+    goalId: string,
+    date: string,
+    value: number | null,
+  ) => void;
+
   /** Add a para (capped at MAX_PARAS besides the teacher). */
   addStaff: (name: string) => void;
   updateStaff: (id: string, patch: Partial<Omit<StaffMember, "id">>) => void;
@@ -474,8 +482,20 @@ export const usePlanStore = create<PlanStore>()(
               fullName: name,
               targets: { sped: 0, genEd: 0, speech: 0, ot: 0, pt: 0 },
               goals: [],
+              data: {},
             },
           ],
+        })),
+
+      setGoalValue: (studentId, goalId, date, value) =>
+        set((state) => ({
+          students: state.students.map((st) => {
+            if (st.id !== studentId) return st;
+            const goalData = { ...(st.data?.[goalId] ?? {}) };
+            if (value === null) delete goalData[date];
+            else goalData[date] = value;
+            return { ...st, data: { ...st.data, [goalId]: goalData } };
+          }),
         })),
 
       removeStudent: (id) =>
@@ -759,7 +779,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: "lesson-plan-app",
-      version: 6,
+      version: 7,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -787,7 +807,10 @@ export const usePlanStore = create<PlanStore>()(
           })),
           // v3: students + master schedule + class info, seeded from the
           // Morse INT-R spreadsheet on first upgrade.
-          students: state.students?.length ? state.students : seedStudents(),
+          students: (state.students?.length
+            ? state.students
+            : seedStudents()
+          ).map((st) => ({ ...st, data: st.data ?? {} })),
           masterSchedule: state.masterSchedule ?? seedMasterSchedule(),
           classInfo: state.classInfo ?? MORSE_SEED.classInfo,
           // v4: Year Planner — school calendar (seeded from the IEP

@@ -16,7 +16,7 @@ export function scheduledMinutes(
   for (const d of DAYS) {
     const slots = schedule[d.key]?.[studentId] ?? [];
     for (const cell of slots) {
-      if (cell?.service) total[cell.service] += MINUTES_PER_SLOT;
+      if (cell?.service && !cell.absent) total[cell.service] += MINUTES_PER_SLOT;
     }
   }
   return total;
@@ -30,7 +30,7 @@ export function scheduledMinutesForDay(
 ): MinutesByService {
   const total = zeroMinutes();
   for (const cell of schedule[day]?.[studentId] ?? []) {
-    if (cell?.service) total[cell.service] += MINUTES_PER_SLOT;
+    if (cell?.service && !cell.absent) total[cell.service] += MINUTES_PER_SLOT;
   }
   return total;
 }

@@ -4,7 +4,7 @@ import type { DayKey, MasterSchedule, ScheduleCell, Student } from "../types";
 
 interface MorseSeed {
   slotTimes: string[];
-  students: Student[];
+  students: Omit<Student, "data">[];
   schedule: Record<DayKey, Record<string, (ScheduleCell | null)[]>>;
   scheduleNotes: Record<DayKey, Record<string, string>>;
   classInfo: string;
@@ -5905,5 +5905,9 @@ export function seedMasterSchedule(): MasterSchedule {
 }
 
 export function seedStudents(): Student[] {
-  return JSON.parse(JSON.stringify(MORSE_SEED.students));
+  const students = JSON.parse(JSON.stringify(MORSE_SEED.students)) as Omit<
+    Student,
+    "data"
+  >[];
+  return students.map((s) => ({ ...s, data: {} }));
 }

@@ -19,6 +19,8 @@ export function SubPrint({ planId }: Props) {
   const plan = usePlanStore((s) => s.plans.find((p) => p.id === planId));
   const students = usePlanStore((s) => s.students);
   const classInfo = usePlanStore((s) => s.classInfo);
+  const buses = usePlanStore((s) => s.buses);
+  const specials = usePlanStore((s) => s.specials);
   const [day, setDay] = useState<DayKey>(todayDayKey());
 
   if (!plan) {
@@ -89,6 +91,36 @@ export function SubPrint({ planId }: Props) {
           <h2 className="mb-1 border-b-2 border-slate-800 text-base font-bold uppercase tracking-wide">
             Need-to-know
           </h2>
+          <div className="mb-2 grid gap-3 sm:grid-cols-2">
+            <table className="border-collapse text-sm">
+              <tbody>
+                {buses.map((b) => (
+                  <tr key={b.id}>
+                    <td className="border border-slate-300 px-2 py-0.5 font-semibold">
+                      {b.label}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-0.5">
+                      {b.riders}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <table className="border-collapse text-sm">
+              <tbody>
+                {specials.map((s) => (
+                  <tr key={s.id}>
+                    <td className="border border-slate-300 px-2 py-0.5 font-semibold">
+                      {s.label}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-0.5">
+                      {s.times}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">
             {classInfo}
           </pre>

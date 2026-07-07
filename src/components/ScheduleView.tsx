@@ -17,6 +17,8 @@ import {
   formatDate,
 } from "../lib/scheduling";
 import { DayTabs } from "./DailyView";
+import { RoomInfoPanel } from "./RoomInfoPanel";
+import { StaffTimeStrip } from "./StaffTimeStrip";
 
 type Tool = "select" | "paint" | "absent" | "erase";
 
@@ -63,6 +65,7 @@ export function ScheduleView() {
   const [editStaffId, setEditStaffId] = useState<string>("");
   const [editAbsent, setEditAbsent] = useState(false);
   const [showStaff, setShowStaff] = useState(false);
+  const [showRoomInfo, setShowRoomInfo] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -194,6 +197,22 @@ export function ScheduleView() {
           >
             👥 Staff & colors
           </button>
+          <button
+            onClick={() => setShowRoomInfo(!showRoomInfo)}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+          >
+            🚌 Buses & specials
+          </button>
+          <button
+            onClick={() => {
+              setEditDate(todayISO());
+              setTimeout(() => window.print(), 150);
+            }}
+            title="Print today's schedule (with any one-day changes) on one page"
+            className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            🖨 Print today
+          </button>
           <a
             href="#/students"
             className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
@@ -204,6 +223,18 @@ export function ScheduleView() {
       </header>
 
       {showStaff && <StaffPanel />}
+      {showRoomInfo && <RoomInfoPanel />}
+
+      {/* Print-only header for the one-page day sheet */}
+      <div className="mb-2 hidden print:block">
+        <h2 className="text-lg font-bold">
+          Program Schedule —{" "}
+          {editDate
+            ? `${dayLabel(editWeekday ?? "mon")}, ${formatDate(editDate)}`
+            : dayLabel(day)}
+          {hasOverride && " (modified from default)"}
+        </h2>
+      </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded border border-slate-300 bg-white p-2 no-print">
         <div className="flex overflow-hidden rounded border border-slate-300">
@@ -415,12 +446,12 @@ export function ScheduleView() {
 
       <div className="mt-2 overflow-auto rounded border border-slate-300 bg-white">
         <table
-          className="w-full border-collapse text-[11px]"
+          className="w-full border-collapse text-[11px] print:text-[7px]"
           style={{ userSelect: "none" }}
         >
           <thead>
             <tr className="bg-slate-800 text-white">
-              <th className="sticky left-0 z-10 w-20 border border-slate-700 bg-slate-800 p-1">
+              <th className="sticky left-0 z-10 w-20 border border-slate-700 bg-slate-800 p-1 print:p-0.5">
                 Time
               </th>
               {students.map((st) => (
@@ -455,7 +486,7 @@ export function ScheduleView() {
                       style={{
                         backgroundColor: scheduleCellColor(cell, staff),
                       }}
-                      className={`cursor-pointer border p-1 text-center align-middle leading-tight hover:outline hover:outline-2 hover:outline-indigo-400 ${
+                      className={`cursor-pointer border p-1 text-center align-middle leading-tight hover:outline hover:outline-2 hover:outline-indigo-400 print:p-px ${
                         cell?.absent ? "text-white" : ""
                       } ${
                         isEditing
@@ -517,7 +548,10 @@ export function ScheduleView() {
         </span>
       </div>
 
-      <MinutesDashboard />
+      <div className="no-print">
+        {editDate === null && <StaffTimeStrip day={day} />}
+        <MinutesDashboard />
+      </div>
     </div>
   );
 }

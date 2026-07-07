@@ -114,6 +114,35 @@ export function CalendarSetup() {
         <p className="mt-3 text-sm text-slate-600">
           {days.length} class days in the term.
         </p>
+
+        <div className="mt-4 border-t border-slate-100 pt-3">
+          <span className="mb-1 block text-sm font-semibold text-slate-700">
+            Quarter end dates
+          </span>
+          <p className="mb-2 text-xs text-slate-500">
+            Used by the parent data report to slice the year. Leave blank
+            for quarters you don't use.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {[0, 1, 2, 3].map((i) => (
+              <label key={i} className="flex flex-col text-xs text-slate-600">
+                End of Q{i + 1}
+                <input
+                  type="date"
+                  value={calendar.quarterEnds[i] ?? ""}
+                  onChange={(e) => {
+                    const quarterEnds = [...calendar.quarterEnds];
+                    quarterEnds[i] = e.target.value;
+                    updateCalendar({
+                      quarterEnds: quarterEnds.filter(Boolean),
+                    });
+                  }}
+                  className="rounded border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </label>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">

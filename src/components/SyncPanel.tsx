@@ -21,12 +21,16 @@ export function SyncPanel() {
   const staff = usePlanStore((s) => s.staff);
   const lastPulledAt = usePlanStore((s) => s.lastPulledAt);
   const applyParaEntries = usePlanStore((s) => s.applyParaEntries);
+  const paraHideScored = usePlanStore((s) => s.paraHideScored);
+  const setParaHideScored = usePlanStore((s) => s.setParaHideScored);
 
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState(syncConfig?.url ?? "");
   const [anonKey, setAnonKey] = useState(syncConfig?.anonKey ?? "");
   const [pin, setPin] = useState(syncConfig?.pin ?? "");
   const [status, setStatus] = useState("");
+
+  const teacherName = staff.find((s) => s.isTeacher)?.name ?? "Teacher";
 
   const buildRoomState = (): RoomState => ({
     pin: syncConfig?.pin ?? pin,
@@ -37,6 +41,7 @@ export function SyncPanel() {
       goals: st.goals,
     })),
     pushedAt: new Date().toISOString(),
+    hideScored: paraHideScored,
   });
 
   const save = () => {
@@ -69,11 +74,12 @@ export function SyncPanel() {
     setStatus("Checking for new scores…");
     try {
       const entries = await fetchEntriesSince(syncConfig, lastPulledAt);
-      applyParaEntries(entries);
+      const fromParas = entries.filter((e) => e.para_name !== teacherName);
+      applyParaEntries(entries, teacherName);
       setStatus(
-        entries.length === 0
+        fromParas.length === 0
           ? "No new scores."
-          : `Merged ${entries.length} new score${entries.length === 1 ? "" : "s"} from paras.`,
+          : `Merged ${fromParas.length} new score${fromParas.length === 1 ? "" : "s"} from paras.`,
       );
     } catch (err) {
       setStatus(`Pull failed: ${err instanceof Error ? err.message : "error"}`);
@@ -199,6 +205,19 @@ export function SyncPanel() {
                 Push again whenever you check/uncheck paras or change goals.
                 The link never contains the PIN — share that separately.
               </span>
+              <label className="flex w-full items-center gap-2 pt-1 text-sm">
+                <input
+                  type="checkbox"
+                  checked={paraHideScored}
+                  onChange={(e) => {
+                    setParaHideScored(e.target.checked);
+                    setStatus("Changed — Push to update the para screens.");
+                  }}
+                  className="h-4 w-4 accent-indigo-600"
+                />
+                Paras see goals someone already scored today in a separate
+                "done" section (prevents double entries)
+              </label>
             </div>
           )}
         </div>

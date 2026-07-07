@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
+  BreakKind,
+  BreakLogEntry,
+  BusRoute,
   Course,
   CourseItem,
   DayCell,
@@ -13,12 +16,14 @@ import type {
   ScheduleOverrides,
   SchoolCalendar,
   SessionRow,
+  SpecialSlot,
   StaffMember,
+  StaffTime,
   Student,
   TimeBlock,
   WeeklyPlan,
 } from "../types";
-import { DAYS, MAX_PARAS, emptyAbsences } from "../types";
+import { DAYS, MAX_PARAS, emptyAbsences, emptyStaffTime } from "../types";
 import {
   buildBlankPlan,
   buildDefaultPlan,
@@ -53,6 +58,36 @@ export interface PersistedState {
   syncConfig: SyncConfig | null;
   /** Cursor: created_at of the newest para entry already merged. */
   lastPulledAt: string;
+  /** Staff lunch/plan blocks per weekday. */
+  staffTime: StaffTime;
+  /** dateISO → teacher's got/missed record for lunch and plan. */
+  breakLog: Record<string, BreakLogEntry>;
+  buses: BusRoute[];
+  specials: SpecialSlot[];
+  /** When true, paras see already-scored goals in a separate section. */
+  paraHideScored: boolean;
+}
+
+/** Bus riders + specials from the Morse schedule footer. */
+export function seedRoomInfo(): { buses: BusRoute[]; specials: SpecialSlot[] } {
+  const b = (label: string, riders: string): BusRoute => ({ id: uid(), label, riders });
+  const s = (label: string, times: string): SpecialSlot => ({ id: uid(), label, times });
+  return {
+    buses: [
+      b("Bus 312", "Dylan"),
+      b("Bus 318", "JJ"),
+      b("Bus 222", "Aarush (AM)"),
+      b("Bus 341", "Will, Wyatt"),
+      b("Bus 342", "Maggie, Aiden, Aarush (PM)"),
+      b("Blue Stem Walker", "Muhammad"),
+    ],
+    specials: [
+      s("A Day", "Open gym 8:55–9:55; 12:30–1:00; 3:00–3:30"),
+      s("B Day", "Open gym 10:55–11:55; PE 1:30–2:00"),
+      s("C Day", "Open gym 1:00–1:30; 2:30–3:00"),
+      s("D Day", "Open gym 9:55–10:55; 2:00–2:30"),
+    ],
+  };
 }
 
 interface ScheduleSnapshot {
@@ -191,13 +226,27 @@ interface PlanStore extends PersistedState {
     value: number | null,
   ) => void;
   setSyncConfig: (cfg: SyncConfig | null) => void;
-  /** Merge pulled para entries into student data with attribution. */
-  applyParaEntries: (entries: ParaEntry[]) => void;
+  /** Merge pulled para entries into student data with attribution.
+   * Entries by skipName (the teacher's own mirrored entries) advance
+   * the cursor but are not re-merged. */
+  applyParaEntries: (entries: ParaEntry[], skipName?: string) => void;
 
   /** Add a para (capped at MAX_PARAS besides the teacher). */
   addStaff: (name: string) => void;
   updateStaff: (id: string, patch: Partial<Omit<StaffMember, "id">>) => void;
   removeStaff: (id: string) => void;
+
+  /** Paint a lunch/plan block on a staff member's strip. */
+  setStaffTimeSlot: (
+    day: DayKey,
+    staffId: string,
+    slot: number,
+    kind: BreakKind | null,
+  ) => void;
+  setBreakLog: (date: string, patch: Partial<BreakLogEntry>) => void;
+  setBuses: (buses: BusRoute[]) => void;
+  setSpecials: (specials: SpecialSlot[]) => void;
+  setParaHideScored: (on: boolean) => void;
 }
 
 /** Deep-copy a lesson with fresh ids (for extend/duplicate). */
@@ -287,6 +336,10 @@ export const usePlanStore = create<PlanStore>()(
       scheduleOverrides: {},
       syncConfig: null,
       lastPulledAt: "",
+      staffTime: emptyStaffTime(),
+      breakLog: {},
+      ...seedRoomInfo(),
+      paraHideScored: true,
       scheduleHistory: [],
       courseHistory: [],
 
@@ -515,13 +568,14 @@ export const usePlanStore = create<PlanStore>()(
 
       setSyncConfig: (cfg) => set({ syncConfig: cfg }),
 
-      applyParaEntries: (entries) =>
+      applyParaEntries: (entries, skipName) =>
         set((state) => {
           if (entries.length === 0) return state;
           let students = state.students;
           let newest = state.lastPulledAt;
           for (const e of entries) {
             if (e.created_at && e.created_at > newest) newest = e.created_at;
+            if (skipName && e.para_name === skipName) continue;
             students = students.map((st) => {
               if (st.id !== e.student_id) return st;
               const goal = st.goals.find((g) => g.id === e.goal_id);
@@ -589,6 +643,11 @@ export const usePlanStore = create<PlanStore>()(
           scheduleOverrides: data.scheduleOverrides ?? {},
           syncConfig: data.syncConfig ?? null,
           lastPulledAt: data.lastPulledAt ?? "",
+          staffTime: data.staffTime ?? emptyStaffTime(),
+          breakLog: data.breakLog ?? {},
+          buses: data.buses ?? seedRoomInfo().buses,
+          specials: data.specials ?? seedRoomInfo().specials,
+          paraHideScored: data.paraHideScored ?? true,
           scheduleHistory: [],
           courseHistory: [],
         }),
@@ -826,10 +885,31 @@ export const usePlanStore = create<PlanStore>()(
         set((state) => ({
           staff: state.staff.filter((s) => s.id !== id || s.isTeacher),
         })),
+
+      setStaffTimeSlot: (day, staffId, slot, kind) =>
+        set((state) => {
+          const dayGrid = { ...state.staffTime[day] };
+          const slots = [...(dayGrid[staffId] ?? Array(30).fill(null))];
+          slots[slot] = kind;
+          dayGrid[staffId] = slots;
+          return { staffTime: { ...state.staffTime, [day]: dayGrid } };
+        }),
+
+      setBreakLog: (date, patch) =>
+        set((state) => {
+          const base = state.breakLog[date] ?? { note: "" };
+          return {
+            breakLog: { ...state.breakLog, [date]: { ...base, ...patch } },
+          };
+        }),
+
+      setBuses: (buses) => set({ buses }),
+      setSpecials: (specials) => set({ specials }),
+      setParaHideScored: (on) => set({ paraHideScored: on }),
     }),
     {
       name: "lesson-plan-app",
-      version: 8,
+      version: 9,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -842,6 +922,11 @@ export const usePlanStore = create<PlanStore>()(
         scheduleOverrides: state.scheduleOverrides,
         syncConfig: state.syncConfig,
         lastPulledAt: state.lastPulledAt,
+        staffTime: state.staffTime,
+        breakLog: state.breakLog,
+        buses: state.buses,
+        specials: state.specials,
+        paraHideScored: state.paraHideScored,
       }),
       migrate: (persisted: unknown) => {
         const state = persisted as Partial<PersistedState>;
@@ -865,9 +950,8 @@ export const usePlanStore = create<PlanStore>()(
           ).map((st) => ({ ...st, data: st.data ?? {} })),
           masterSchedule: state.masterSchedule ?? seedMasterSchedule(),
           classInfo: state.classInfo ?? MORSE_SEED.classInfo,
-          // v4: Year Planner — school calendar (seeded from the IEP
-          // tracker's Dates sheet), courses, lesson templates.
-          calendar: state.calendar ?? seedCalendar(),
+          // v4: Year Planner — courses, lesson templates (calendar is
+          // normalized in the v9 block below).
           courses: state.courses ?? [],
           templates: state.templates?.length
             ? state.templates
@@ -880,6 +964,16 @@ export const usePlanStore = create<PlanStore>()(
           // v8: para sync config + pull cursor.
           syncConfig: state.syncConfig ?? null,
           lastPulledAt: state.lastPulledAt ?? "",
+          // v9: staff lunch/plan tracking, break log, room info, quarters.
+          staffTime: state.staffTime ?? emptyStaffTime(),
+          breakLog: state.breakLog ?? {},
+          buses: state.buses ?? seedRoomInfo().buses,
+          specials: state.specials ?? seedRoomInfo().specials,
+          paraHideScored: state.paraHideScored ?? true,
+          calendar: {
+            ...(state.calendar ?? seedCalendar()),
+            quarterEnds: state.calendar?.quarterEnds ?? [],
+          },
         } as PlanStore;
       },
     },

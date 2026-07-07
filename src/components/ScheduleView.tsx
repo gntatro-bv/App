@@ -20,13 +20,6 @@ import { DayTabs } from "./DailyView";
 
 type Tool = "select" | "paint" | "absent" | "erase";
 
-type RelatedService = "speech" | "ot" | "pt" | "";
-
-/** INT-R vs Gen Ed is derived: your staff covering a block = INT-R. */
-function deriveService(related: RelatedService, staffId: string): Service {
-  return related !== "" ? related : staffId ? "sped" : "genEd";
-}
-
 interface Editing {
   studentId: string;
   slot: number;
@@ -61,12 +54,12 @@ export function ScheduleView() {
   const [editDate, setEditDate] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("select");
   const [activity, setActivity] = useState("IEP Work");
-  const [related, setRelated] = useState<RelatedService>("");
+  const [service, setService] = useState<Service | "">("sped");
   const [staffId, setStaffId] = useState<string>("tatro");
   const [painting, setPainting] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editActivity, setEditActivity] = useState("");
-  const [editRelated, setEditRelated] = useState<RelatedService>("");
+  const [editService, setEditService] = useState<Service | "">("");
   const [editStaffId, setEditStaffId] = useState<string>("");
   const [editAbsent, setEditAbsent] = useState(false);
   const [showStaff, setShowStaff] = useState(false);
@@ -105,11 +98,7 @@ export function ScheduleView() {
     const cell = grid?.[sid]?.[slot];
     setEditing({ studentId: sid, slot });
     setEditActivity(cell?.activity ?? "");
-    setEditRelated(
-      cell?.service === "speech" || cell?.service === "ot" || cell?.service === "pt"
-        ? cell.service
-        : "",
-    );
+    setEditService(cell?.service ?? "");
     setEditStaffId(cell?.staffId ?? "");
     setEditAbsent(!!cell?.absent);
   };
@@ -122,10 +111,10 @@ export function ScheduleView() {
       editing.slot,
       editAbsent
         ? { activity: editActivity.trim() || "Absent", service: "", absent: true }
-        : editActivity.trim() || editRelated || editStaffId
+        : editActivity.trim() || editService || editStaffId
           ? {
               activity: editActivity.trim(),
-              service: deriveService(editRelated, editStaffId),
+              service: editService,
               staffId: editStaffId || undefined,
             }
           : null,
@@ -150,7 +139,7 @@ export function ScheduleView() {
           ? { activity: "Absent", service: "", absent: true }
           : {
               activity: activity.trim(),
-              service: deriveService(related, staffId),
+              service,
               staffId: staffId || undefined,
             },
     );
@@ -251,7 +240,7 @@ export function ScheduleView() {
               className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
             />
             <PersonChips staff={activeStaff} value={staffId} onChange={setStaffId} />
-            <RelatedChips value={related} onChange={setRelated} />
+            <LocationChips value={service} onChange={setService} />
           </>
         )}
         <span className="ml-auto text-xs text-slate-500">
@@ -284,7 +273,7 @@ export function ScheduleView() {
             value={editStaffId}
             onChange={setEditStaffId}
           />
-          <RelatedChips value={editRelated} onChange={setEditRelated} />
+          <LocationChips value={editService} onChange={setEditService} />
           <label className="flex items-center gap-1.5 text-xs font-medium">
             <input
               type="checkbox"
@@ -573,31 +562,34 @@ function PersonChips({
 }
 
 /**
- * Only the related services are picked by hand — INT-R vs Gen Ed is
- * derived from who covers the block (your staff = INT-R). Click a
- * selected chip again to unselect.
+ * The location line under the activity — this alone decides where the
+ * student's minutes count. Plain chips: color never comes from here
+ * (cell color = covering person; SLP/OT/PT cells go orange on the
+ * grid; absent cells dark grey).
  */
-function RelatedChips({
+function LocationChips({
   value,
   onChange,
 }: {
-  value: RelatedService;
-  onChange: (s: RelatedService) => void;
+  value: Service | "";
+  onChange: (s: Service | "") => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-1">
-      {(["speech", "ot", "pt"] as const).map((sv) => (
+    <div className="flex flex-wrap items-center gap-1">
+      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        Location:
+      </span>
+      {([...SERVICES.map((s) => s.key), ""] as (Service | "")[]).map((sv) => (
         <button
-          key={sv}
-          onClick={() => onChange(value === sv ? "" : sv)}
-          style={{ backgroundColor: RELATED_SERVICE_COLOR }}
+          key={sv || "none"}
+          onClick={() => onChange(sv)}
           className={`rounded border px-2 py-1 text-xs font-medium ${
             value === sv
-              ? "border-slate-900 ring-2 ring-slate-900"
-              : "border-slate-300"
+              ? "border-slate-900 bg-slate-800 text-white"
+              : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
           }`}
         >
-          {serviceLabel[sv]}
+          {sv === "" ? "—" : serviceLabel[sv]}
         </button>
       ))}
     </div>

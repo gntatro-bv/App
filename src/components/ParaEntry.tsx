@@ -219,23 +219,33 @@ function EntryScreen({
   const student = room.students.find((s) => s.id === studentId);
 
   // Everything logged today by ANYONE (teacher included) + own outbox,
-  // so already-covered goals can move to the "done" section.
+  // so already-covered goals can move to the "done" section. Refreshes
+  // when switching students, on focus, and every minute — so a score
+  // the teacher types on her dashboard shows up here without reloading.
+  const refreshEntries = useCallback(async () => {
+    try {
+      const all = await fetchEntriesForDate(cfg, today);
+      const map: Record<string, { value: number; by: string }> = {};
+      for (const e of all)
+        map[`${e.student_id}:${e.goal_id}`] = { value: e.value, by: e.para_name };
+      for (const e of loadJSON<Entry[]>(OUTBOX_KEY) ?? [])
+        map[`${e.student_id}:${e.goal_id}`] = { value: e.value, by: e.para_name };
+      setSubmitted(map);
+    } catch {
+      /* offline is fine — outbox still shows */
+    }
+  }, [cfg, today]);
+
   useEffect(() => {
-    (async () => {
-      try {
-        const all = await fetchEntriesForDate(cfg, today);
-        const map: Record<string, { value: number; by: string }> = {};
-        for (const e of all)
-          map[`${e.student_id}:${e.goal_id}`] = { value: e.value, by: e.para_name };
-        for (const e of outbox)
-          map[`${e.student_id}:${e.goal_id}`] = { value: e.value, by: e.para_name };
-        setSubmitted(map);
-      } catch {
-        /* offline is fine — outbox still shows */
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cfg, name, today]);
+    refreshEntries();
+    const timer = setInterval(refreshEntries, 60_000);
+    const onFocus = () => refreshEntries();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [refreshEntries, studentId, name]);
 
   const flush = useCallback(
     async (queue: Entry[]) => {

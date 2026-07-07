@@ -41,12 +41,20 @@ export function DailyView({ planId }: Props) {
             {plan.weekOf ? new Date(plan.weekOf).toLocaleDateString() : "—"}
           </span>
         </div>
-        <a
-          href={`#/para/${plan.id}`}
-          className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
-        >
-          Para view
-        </a>
+        <div className="flex items-center gap-2">
+          <a
+            href={`#/day-print/${plan.id}/${day}`}
+            className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            🖨 Print this day
+          </a>
+          <a
+            href={`#/para/${plan.id}`}
+            className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+          >
+            Para view
+          </a>
+        </div>
       </header>
 
       <DayTabs day={day} onSelect={setDay} />

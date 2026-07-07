@@ -2,9 +2,27 @@ import type {
   Course,
   CourseItem,
   DayKey,
+  DaySchedule,
+  MasterSchedule,
+  ScheduleOverrides,
   SchoolCalendar,
 } from "../types";
 import { DAYS } from "../types";
+
+/**
+ * The schedule actually in effect on a date: its override if one
+ * exists, otherwise the default week's grid for that weekday.
+ * Returns null for weekends.
+ */
+export function effectiveDaySchedule(
+  master: MasterSchedule,
+  overrides: ScheduleOverrides,
+  date: string,
+): DaySchedule | null {
+  if (overrides[date]) return overrides[date];
+  const dk = dayKeyOf(date);
+  return dk ? master[dk] : null;
+}
 
 const DAY_BY_WEEKDAY: (DayKey | null)[] = [
   null, // Sunday

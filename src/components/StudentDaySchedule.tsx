@@ -2,6 +2,7 @@ import { usePlanStore } from "../state/usePlanStore";
 import type { DayKey, ScheduleCell } from "../types";
 import { scheduleCellColor, serviceLabel } from "../lib/colors";
 import { MORSE_SEED } from "../lib/morseSeed";
+import { effectiveDaySchedule } from "../lib/scheduling";
 
 interface Run {
   from: string;
@@ -35,22 +36,37 @@ export function scheduleRuns(slots: (ScheduleCell | null)[]): Run[] {
 
 interface Props {
   day: DayKey;
+  /** Concrete date — applies that date's schedule override if one exists. */
+  date?: string;
   absentIds?: string[];
   /** Compact chips (daily view) vs full rows (sub print). */
   compact?: boolean;
 }
 
-/** Every student's day at a glance, from the master schedule. */
-export function StudentDaySchedule({ day, absentIds = [], compact }: Props) {
+/** Every student's day at a glance, from the default week + overrides. */
+export function StudentDaySchedule({ day, date, absentIds = [], compact }: Props) {
   const students = usePlanStore((s) => s.students);
   const schedule = usePlanStore((s) => s.masterSchedule);
+  const overrides = usePlanStore((s) => s.scheduleOverrides);
   const staff = usePlanStore((s) => s.staff);
 
+  const dayGrid =
+    (date ? effectiveDaySchedule(schedule, overrides, date) : null) ??
+    schedule[day];
+  const modified = !!(date && overrides[date]);
+
   return (
+    <>
+      {modified && (
+        <p className="mb-2 w-fit rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+          ✎ Modified schedule for this date (differs from the default{" "}
+          week)
+        </p>
+      )}
     <div className={compact ? "grid gap-2 sm:grid-cols-2 lg:grid-cols-3" : "flex flex-col gap-3"}>
       {students.map((st) => {
         const absent = absentIds.includes(st.id);
-        const runs = scheduleRuns(schedule[day]?.[st.id] ?? []);
+        const runs = scheduleRuns(dayGrid?.[st.id] ?? []);
         return (
           <div
             key={st.id}
@@ -107,5 +123,6 @@ export function StudentDaySchedule({ day, absentIds = [], compact }: Props) {
         );
       })}
     </div>
+    </>
   );
 }

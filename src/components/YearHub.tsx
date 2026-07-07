@@ -34,6 +34,12 @@ export function YearHub() {
           </div>
           <nav className="flex flex-wrap gap-2">
             <a
+              href="#/year/month"
+              className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
+            >
+              🗓 Month view
+            </a>
+            <a
               href="#/year/calendar"
               className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
             >

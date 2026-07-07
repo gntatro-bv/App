@@ -15,6 +15,7 @@ import { LessonEditor } from "./components/LessonEditor";
 import { TemplatesView } from "./components/TemplatesView";
 import { SearchView } from "./components/SearchView";
 import { YearExport } from "./components/YearExport";
+import { MonthView } from "./components/MonthView";
 
 function getRoute(): string {
   return window.location.hash.replace(/^#/, "") || "/";
@@ -50,6 +51,7 @@ export default function App() {
   if (route === "/schedule") return <ScheduleView />;
   if (route === "/students") return <StudentsView />;
   if (route === "/year") return <YearHub />;
+  if (route === "/year/month") return <MonthView />;
   if (route === "/year/calendar") return <CalendarSetup />;
   if (route === "/year/export") return <YearExport />;
   if (route === "/templates") return <TemplatesView />;

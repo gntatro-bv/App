@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { DayKey } from "../types";
-import { dayLabel, todayDayKey } from "../lib/days";
+import { dateForDay, dayLabel, todayDayKey } from "../lib/days";
 import { DayTabs } from "./DailyView";
 import { StudentDaySchedule } from "./StudentDaySchedule";
 
@@ -150,7 +150,11 @@ export function SubPrint({ planId }: Props) {
           <h2 className="mb-2 border-b-2 border-slate-800 text-base font-bold uppercase tracking-wide">
             Where each student is, all day
           </h2>
-          <StudentDaySchedule day={day} absentIds={absent} />
+          <StudentDaySchedule
+            day={day}
+            date={plan.weekOf ? dateForDay(plan.weekOf, day) : undefined}
+            absentIds={absent}
+          />
         </section>
       </div>
     </div>

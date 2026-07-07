@@ -10,6 +10,7 @@ import type {
   MasterSchedule,
   MaterialItem,
   ScheduleCell,
+  ScheduleOverrides,
   SchoolCalendar,
   SessionRow,
   StaffMember,
@@ -47,6 +48,12 @@ export interface PersistedState {
   courses: Course[];
   templates: LessonTemplate[];
   staff: StaffMember[];
+  scheduleOverrides: ScheduleOverrides;
+}
+
+interface ScheduleSnapshot {
+  masterSchedule: MasterSchedule;
+  scheduleOverrides: ScheduleOverrides;
 }
 
 /** Tatro first, then the paras from the Morse schedule (unchecked). */
@@ -76,7 +83,7 @@ export type LessonPatch = Partial<
 
 interface PlanStore extends PersistedState {
   /** Snapshots for schedule undo (transient — not persisted). */
-  scheduleHistory: MasterSchedule[];
+  scheduleHistory: ScheduleSnapshot[];
   /** Snapshots for Year Planner undo (transient — not persisted). */
   courseHistory: Course[][];
   createPlan: (weekOf: string, useSample: boolean) => string;
@@ -113,6 +120,19 @@ interface PlanStore extends PersistedState {
   /** Snapshot the schedule before an edit stroke (click or drag). */
   beginScheduleStroke: () => void;
   undoSchedule: () => void;
+  /**
+   * Edit one date's schedule without touching the default week. The
+   * first edit copies that weekday's default into an override.
+   */
+  updateScheduleCellForDate: (
+    date: string,
+    weekday: DayKey,
+    studentId: string,
+    slot: number,
+    cell: ScheduleCell | null,
+  ) => void;
+  /** Drop a date's override, restoring the default week. */
+  clearScheduleOverride: (date: string) => void;
   /** Copy one day's plan text/style + steps to other days of the week. */
   copyDayContent: (
     planId: string,
@@ -249,6 +269,7 @@ export const usePlanStore = create<PlanStore>()(
       courses: [],
       templates: defaultTemplates(),
       staff: seedStaff(),
+      scheduleOverrides: {},
       scheduleHistory: [],
       courseHistory: [],
 
@@ -380,7 +401,10 @@ export const usePlanStore = create<PlanStore>()(
         set((state) => ({
           scheduleHistory: [
             ...state.scheduleHistory.slice(-49),
-            state.masterSchedule,
+            {
+              masterSchedule: state.masterSchedule,
+              scheduleOverrides: state.scheduleOverrides,
+            },
           ],
         })),
 
@@ -389,9 +413,30 @@ export const usePlanStore = create<PlanStore>()(
           const prev = state.scheduleHistory[state.scheduleHistory.length - 1];
           if (!prev) return state;
           return {
-            masterSchedule: prev,
+            masterSchedule: prev.masterSchedule,
+            scheduleOverrides: prev.scheduleOverrides,
             scheduleHistory: state.scheduleHistory.slice(0, -1),
           };
+        }),
+
+      updateScheduleCellForDate: (date, weekday, studentId, slot, cell) =>
+        set((state) => {
+          const existing = state.scheduleOverrides[date];
+          const base: Record<string, (ScheduleCell | null)[]> = existing
+            ? { ...existing }
+            : JSON.parse(JSON.stringify(state.masterSchedule[weekday] ?? {}));
+          const slots = [...(base[studentId] ?? Array(30).fill(null))];
+          slots[slot] = cell;
+          base[studentId] = slots;
+          return {
+            scheduleOverrides: { ...state.scheduleOverrides, [date]: base },
+          };
+        }),
+
+      clearScheduleOverride: (date) =>
+        set((state) => {
+          const { [date]: _dropped, ...rest } = state.scheduleOverrides;
+          return { scheduleOverrides: rest };
         }),
 
       copyDayContent: (planId, blockId, rowId, fromDay, toDays) =>
@@ -473,6 +518,7 @@ export const usePlanStore = create<PlanStore>()(
           courses: data.courses ?? [],
           templates: data.templates ?? defaultTemplates(),
           staff: data.staff?.length ? data.staff : seedStaff(),
+          scheduleOverrides: data.scheduleOverrides ?? {},
           scheduleHistory: [],
           courseHistory: [],
         }),
@@ -713,7 +759,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: "lesson-plan-app",
-      version: 5,
+      version: 6,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -723,6 +769,7 @@ export const usePlanStore = create<PlanStore>()(
         courses: state.courses,
         templates: state.templates,
         staff: state.staff,
+        scheduleOverrides: state.scheduleOverrides,
       }),
       migrate: (persisted: unknown) => {
         const state = persisted as Partial<PersistedState>;
@@ -753,6 +800,8 @@ export const usePlanStore = create<PlanStore>()(
           // v5: staff roster — cell colors follow the person, not the
           // service. Tatro first, paras from the Morse schedule.
           staff: state.staff?.length ? state.staff : seedStaff(),
+          // v6: per-date schedule overrides on top of the default week.
+          scheduleOverrides: state.scheduleOverrides ?? {},
         } as PlanStore;
       },
     },

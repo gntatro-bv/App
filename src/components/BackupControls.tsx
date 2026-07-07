@@ -8,13 +8,32 @@ export function BackupControls() {
   const [message, setMessage] = useState("");
 
   const download = () => {
-    const { plans, students, masterSchedule, classInfo, calendar, courses, templates } =
-      usePlanStore.getState();
+    const {
+      plans,
+      students,
+      masterSchedule,
+      classInfo,
+      calendar,
+      courses,
+      templates,
+      staff,
+      scheduleOverrides,
+    } = usePlanStore.getState();
     const payload = {
       app: "sped-lesson-planner",
-      version: 4,
+      version: 6,
       exportedAt: new Date().toISOString(),
-      state: { plans, students, masterSchedule, classInfo, calendar, courses, templates },
+      state: {
+        plans,
+        students,
+        masterSchedule,
+        classInfo,
+        calendar,
+        courses,
+        templates,
+        staff,
+        scheduleOverrides,
+      },
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",

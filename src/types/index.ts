@@ -65,11 +65,21 @@ export interface ScheduleCell {
   staffId?: string;
 }
 
-/** day → studentId → 30 slots (8:30–4:00). */
-export type MasterSchedule = Record<
-  DayKey,
-  Record<string, (ScheduleCell | null)[]>
->;
+/** studentId → 30 slots (8:30–4:00) for one day. */
+export type DaySchedule = Record<string, (ScheduleCell | null)[]>;
+
+/**
+ * The DEFAULT week: day-of-week → studentId → slots. Specific dates can
+ * diverge via ScheduleOverrides without touching these defaults.
+ */
+export type MasterSchedule = Record<DayKey, DaySchedule>;
+
+/**
+ * Per-date schedule changes (para out sick, assembly day…): dateISO →
+ * full day grid. Created as a copy of that weekday's default the first
+ * time a date is painted; deleting the entry restores the default.
+ */
+export type ScheduleOverrides = Record<string, DaySchedule>;
 
 export interface DayCell {
   text: string;

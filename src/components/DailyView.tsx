@@ -2,7 +2,7 @@ import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { DAYS, type DayKey, type SessionRow, type TimeBlock } from "../types";
 import { sessionColor } from "../lib/colors";
-import { todayDayKey } from "../lib/days";
+import { dateForDay, todayDayKey } from "../lib/days";
 import { uid } from "../lib/defaults";
 import { AbsenceChips } from "./AbsenceChips";
 import { StudentDaySchedule } from "./StudentDaySchedule";
@@ -62,6 +62,7 @@ export function DailyView({ planId }: Props) {
         <div className="mt-2">
           <StudentDaySchedule
             day={day}
+            date={plan.weekOf ? dateForDay(plan.weekOf, day) : undefined}
             absentIds={plan.absences?.[day] ?? []}
             compact
           />

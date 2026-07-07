@@ -7,9 +7,14 @@ import {
   scheduleCellColor,
   serviceLabel,
 } from "../lib/colors";
-import { todayDayKey } from "../lib/days";
+import { dayLabel, todayDayKey, todayISO } from "../lib/days";
 import { minutesDashboard } from "../lib/minutes";
 import { MORSE_SEED } from "../lib/morseSeed";
+import {
+  dayKeyOf,
+  effectiveDaySchedule,
+  formatDate,
+} from "../lib/scheduling";
 import { DayTabs } from "./DailyView";
 
 type Tool = "select" | "paint" | "erase";
@@ -24,12 +29,19 @@ interface Editing {
  * Cell colors follow the PERSON covering the block (Tatro/paras);
  * SLP, OT, and PT blocks are always orange. Service tags still drive
  * the minutes dashboard.
+ *
+ * Two modes: "Default week" edits the recurring Mon–Fri schedule;
+ * "Specific date" paints changes for one date only (sick para, assembly)
+ * as an override that can be reset back to the default.
  */
 export function ScheduleView() {
   const students = usePlanStore((s) => s.students);
   const schedule = usePlanStore((s) => s.masterSchedule);
+  const overrides = usePlanStore((s) => s.scheduleOverrides);
   const staff = usePlanStore((s) => s.staff);
   const updateScheduleCell = usePlanStore((s) => s.updateScheduleCell);
+  const updateScheduleCellForDate = usePlanStore((s) => s.updateScheduleCellForDate);
+  const clearScheduleOverride = usePlanStore((s) => s.clearScheduleOverride);
   const beginScheduleStroke = usePlanStore((s) => s.beginScheduleStroke);
   const undoSchedule = usePlanStore((s) => s.undoSchedule);
   const canUndo = usePlanStore((s) => s.scheduleHistory.length > 0);
@@ -37,6 +49,8 @@ export function ScheduleView() {
   const activeStaff = staff.filter((s) => s.active);
 
   const [day, setDay] = useState<DayKey>(todayDayKey());
+  /** null = editing the default week; a date = editing that date only. */
+  const [editDate, setEditDate] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("select");
   const [activity, setActivity] = useState("IEP Work");
   const [service, setService] = useState<Service | "">("sped");
@@ -59,8 +73,27 @@ export function ScheduleView() {
     return () => window.removeEventListener("keydown", onKey);
   }, [undoSchedule]);
 
+  const editWeekday = editDate ? dayKeyOf(editDate) : null;
+  const grid = editDate
+    ? effectiveDaySchedule(schedule, overrides, editDate)
+    : schedule[day];
+  const hasOverride = editDate ? !!overrides[editDate] : false;
+  const overrideDates = Object.keys(overrides).sort();
+
+  const writeCell = (
+    sid: string,
+    slot: number,
+    cell: Parameters<typeof updateScheduleCell>[3],
+  ) => {
+    if (editDate && editWeekday) {
+      updateScheduleCellForDate(editDate, editWeekday, sid, slot, cell);
+    } else {
+      updateScheduleCell(day, sid, slot, cell);
+    }
+  };
+
   const openEditor = (sid: string, slot: number) => {
-    const cell = schedule[day]?.[sid]?.[slot];
+    const cell = grid?.[sid]?.[slot];
     setEditing({ studentId: sid, slot });
     setEditActivity(cell?.activity ?? "");
     setEditService(cell?.service ?? "");
@@ -70,8 +103,7 @@ export function ScheduleView() {
   const applyEditor = () => {
     if (!editing) return;
     beginScheduleStroke();
-    updateScheduleCell(
-      day,
+    writeCell(
       editing.studentId,
       editing.slot,
       editActivity.trim() || editService || editStaffId
@@ -88,13 +120,12 @@ export function ScheduleView() {
   const clearEditor = () => {
     if (!editing) return;
     beginScheduleStroke();
-    updateScheduleCell(day, editing.studentId, editing.slot, null);
+    writeCell(editing.studentId, editing.slot, null);
     setEditing(null);
   };
 
   const paintCell = (sid: string, slot: number) => {
-    updateScheduleCell(
-      day,
+    writeCell(
       sid,
       slot,
       tool === "erase"
@@ -257,7 +288,112 @@ export function ScheduleView() {
         </div>
       )}
 
-      <DayTabs day={day} onSelect={setDay} />
+      <div className="mb-2 flex flex-wrap items-center gap-2 no-print">
+        <div className="flex overflow-hidden rounded border border-slate-300">
+          <button
+            onClick={() => setEditDate(null)}
+            className={`px-3 py-1.5 text-sm font-medium ${
+              editDate === null
+                ? "bg-slate-800 text-white"
+                : "bg-white text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            Default week
+          </button>
+          <button
+            onClick={() => setEditDate(editDate ?? todayISO())}
+            className={`px-3 py-1.5 text-sm font-medium ${
+              editDate !== null
+                ? "bg-amber-500 text-white"
+                : "bg-white text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            Specific date
+          </button>
+        </div>
+        {editDate !== null && (
+          <>
+            <input
+              type="date"
+              value={editDate}
+              onChange={(e) => e.target.value && setEditDate(e.target.value)}
+              className="rounded border border-slate-300 px-2 py-1 text-sm"
+            />
+            <button
+              onClick={() => setEditDate(todayISO())}
+              className="rounded border border-slate-300 px-2 py-1 text-sm hover:bg-slate-100"
+            >
+              Today
+            </button>
+          </>
+        )}
+        {overrideDates.length > 0 && (
+          <div className="ml-auto flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-slate-500">Changed days:</span>
+            {overrideDates.map((d) => (
+              <span
+                key={d}
+                className={`flex items-center gap-1 rounded-full border px-2 py-0.5 ${
+                  d === editDate
+                    ? "border-amber-500 bg-amber-100 font-semibold"
+                    : "border-slate-300 bg-white"
+                }`}
+              >
+                <button onClick={() => setEditDate(d)} title="Edit this date">
+                  ✎ {formatDate(d)}
+                </button>
+                <button
+                  onClick={() => {
+                    if (confirm(`Reset ${formatDate(d)} back to the default schedule?`)) {
+                      beginScheduleStroke();
+                      clearScheduleOverride(d);
+                    }
+                  }}
+                  title="Reset to default"
+                  className="text-rose-600"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {editDate === null ? (
+        <DayTabs day={day} onSelect={setDay} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 rounded border-2 border-amber-400 bg-amber-50 px-3 py-2 text-sm no-print">
+          <span>
+            {editWeekday ? (
+              <>
+                Editing <b>{formatDate(editDate)}</b> only —{" "}
+                {hasOverride ? (
+                  <b className="text-amber-700">this date has changes</b>
+                ) : (
+                  <>currently matches the default {dayLabel(editWeekday)}</>
+                )}
+                . The default week is untouched.
+              </>
+            ) : (
+              <>That's a weekend — pick a school day.</>
+            )}
+          </span>
+          {hasOverride && (
+            <button
+              onClick={() => {
+                if (confirm(`Reset ${formatDate(editDate)} back to the default schedule?`)) {
+                  beginScheduleStroke();
+                  clearScheduleOverride(editDate);
+                }
+              }}
+              className="ml-auto rounded border border-amber-500 bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-100"
+            >
+              ↺ Reset this day to default
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="mt-2 overflow-auto rounded border border-slate-300 bg-white">
         <table
@@ -283,7 +419,7 @@ export function ScheduleView() {
                   {time}
                 </td>
                 {students.map((st) => {
-                  const cell = schedule[day]?.[st.id]?.[slot] ?? null;
+                  const cell = grid?.[st.id]?.[slot] ?? null;
                   const isEditing =
                     editing?.studentId === st.id && editing?.slot === slot;
                   const person = cell?.staffId

@@ -178,6 +178,16 @@ function StudentCard({ student }: { student: Student }) {
                 <option value="percent">%</option>
                 <option value="numeric">#</option>
               </select>
+              <input
+                type="number"
+                min={1}
+                value={g.max}
+                onChange={(e) =>
+                  setGoal(g.id, { max: Math.max(1, Number(e.target.value) || 1) })
+                }
+                title="Max value — the upper bound of the graph and data entry"
+                className="w-16 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
+              />
               <button
                 onClick={() =>
                   updateStudent(student.id, {

@@ -43,6 +43,8 @@ export interface Student {
   goals: GoalDef[];
   /** Collected data points: goalId → dateISO → value. */
   data: Record<string, Record<string, number>>;
+  /** Who logged a point (para name), when it came in via sync. */
+  dataBy?: Record<string, Record<string, string>>;
 }
 
 /** A staff member who can cover schedule blocks (teacher or para). */

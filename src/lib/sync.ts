@@ -1,0 +1,173 @@
+import type { GoalDef } from "../types";
+
+/**
+ * Para-sync over Supabase's REST API (plain fetch — no SDK).
+ *
+ * Security model: the room id is an unguessable capability plus a short
+ * PIN paras type once. The anon key only permits what the RLS policies
+ * in SETUP_SQL allow. Student LAST names never leave the teacher's
+ * device — the pushed room state carries first names and goal labels
+ * only.
+ */
+
+export interface SyncConfig {
+  url: string;
+  anonKey: string;
+  roomId: string;
+  pin: string;
+}
+
+/** What paras need to run their screen: names to pick + goals to score. */
+export interface RoomState {
+  pin: string;
+  paras: string[];
+  students: { id: string; name: string; goals: GoalDef[] }[];
+  pushedAt: string;
+}
+
+export interface ParaEntry {
+  id?: number;
+  room_id: string;
+  student_id: string;
+  goal_id: string;
+  date: string;
+  value: number;
+  para_name: string;
+  created_at?: string;
+}
+
+export const SETUP_SQL = `-- SPED Planner para-sync setup (run once in Supabase SQL editor)
+create table if not exists rooms (
+  id uuid primary key,
+  state jsonb not null,
+  updated_at timestamptz default now()
+);
+create table if not exists entries (
+  id bigint generated always as identity primary key,
+  room_id uuid not null,
+  student_id text not null,
+  goal_id text not null,
+  date text not null,
+  value double precision not null,
+  para_name text not null,
+  created_at timestamptz default now()
+);
+alter table rooms enable row level security;
+alter table entries enable row level security;
+create policy "rooms_all" on rooms for all using (true) with check (true);
+create policy "entries_select" on entries for select using (true);
+create policy "entries_insert" on entries for insert with check (true);`;
+
+function headers(cfg: Pick<SyncConfig, "anonKey">): Record<string, string> {
+  return {
+    apikey: cfg.anonKey,
+    Authorization: `Bearer ${cfg.anonKey}`,
+    "Content-Type": "application/json",
+  };
+}
+
+function rest(cfg: Pick<SyncConfig, "url">, path: string): string {
+  return `${cfg.url.replace(/\/$/, "")}/rest/v1/${path}`;
+}
+
+export async function pushRoomState(
+  cfg: SyncConfig,
+  state: RoomState,
+): Promise<void> {
+  const res = await fetch(rest(cfg, "rooms"), {
+    method: "POST",
+    headers: {
+      ...headers(cfg),
+      Prefer: "resolution=merge-duplicates",
+    },
+    body: JSON.stringify([
+      { id: cfg.roomId, state, updated_at: new Date().toISOString() },
+    ]),
+  });
+  if (!res.ok) throw new Error(`Push failed (${res.status})`);
+}
+
+export async function fetchRoomState(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+): Promise<RoomState | null> {
+  const res = await fetch(
+    rest(cfg, `rooms?id=eq.${cfg.roomId}&select=state`),
+    { headers: headers(cfg) },
+  );
+  if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+  const rows = (await res.json()) as { state: RoomState }[];
+  return rows[0]?.state ?? null;
+}
+
+export async function insertEntries(
+  cfg: Pick<SyncConfig, "url" | "anonKey">,
+  entries: ParaEntry[],
+): Promise<void> {
+  if (entries.length === 0) return;
+  const res = await fetch(rest(cfg, "entries"), {
+    method: "POST",
+    headers: headers(cfg),
+    body: JSON.stringify(entries),
+  });
+  if (!res.ok) throw new Error(`Save failed (${res.status})`);
+}
+
+/** Entries newer than `since` (ISO timestamp), oldest first. */
+export async function fetchEntriesSince(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  since: string,
+): Promise<ParaEntry[]> {
+  const filter = since ? `&created_at=gt.${encodeURIComponent(since)}` : "";
+  const res = await fetch(
+    rest(
+      cfg,
+      `entries?room_id=eq.${cfg.roomId}${filter}&order=created_at.asc&select=*`,
+    ),
+    { headers: headers(cfg) },
+  );
+  if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+  return (await res.json()) as ParaEntry[];
+}
+
+/** Today's entries by one para (so they can see/fix what they logged). */
+export async function fetchOwnEntriesToday(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  paraName: string,
+  date: string,
+): Promise<ParaEntry[]> {
+  const res = await fetch(
+    rest(
+      cfg,
+      `entries?room_id=eq.${cfg.roomId}&para_name=eq.${encodeURIComponent(paraName)}&date=eq.${date}&order=created_at.asc&select=*`,
+    ),
+    { headers: headers(cfg) },
+  );
+  if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+  return (await res.json()) as ParaEntry[];
+}
+
+/** The para link carries everything except the PIN. */
+export function encodeParaLink(cfg: SyncConfig, appUrl: string): string {
+  const payload = btoa(
+    JSON.stringify({ u: cfg.url, k: cfg.anonKey, r: cfg.roomId }),
+  );
+  return `${appUrl}#/para-entry?c=${payload}`;
+}
+
+export function decodeParaConfig(
+  param: string,
+): Pick<SyncConfig, "url" | "anonKey" | "roomId"> | null {
+  try {
+    const { u, k, r } = JSON.parse(atob(param));
+    if (typeof u !== "string" || typeof k !== "string" || typeof r !== "string")
+      return null;
+    return { url: u, anonKey: k, roomId: r };
+  } catch {
+    return null;
+  }
+}
+
+export function newRoomId(): string {
+  // uuid v4 via crypto
+  return crypto.randomUUID();
+}

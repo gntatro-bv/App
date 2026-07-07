@@ -3,6 +3,7 @@ import { usePlanStore } from "../state/usePlanStore";
 import type { GoalDef, Student } from "../types";
 import { todayISO } from "../lib/days";
 import { classDays, formatDate } from "../lib/scheduling";
+import { SyncPanel } from "./SyncPanel";
 
 const LINE = "#2563eb";
 
@@ -35,6 +36,8 @@ export function DataDashboard() {
           Edit goals
         </a>
       </header>
+
+      <SyncPanel />
 
       <div className="mb-4 flex flex-wrap gap-1.5">
         {students.map((st) => (
@@ -120,6 +123,7 @@ function StudentData({ student }: { student: Student }) {
                     key={g.id}
                     goal={g}
                     value={student.data?.[g.id]?.[date]}
+                    by={student.dataBy?.[g.id]?.[date]}
                     onCommit={(v) => setGoalValue(student.id, g.id, date, v)}
                   />
                 ))}
@@ -139,10 +143,12 @@ function StudentData({ student }: { student: Student }) {
 function ValueCell({
   goal,
   value,
+  by,
   onCommit,
 }: {
   goal: GoalDef;
   value: number | undefined;
+  by?: string;
   onCommit: (v: number | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -159,7 +165,15 @@ function ValueCell({
   };
 
   return (
-    <td className="border border-slate-200 p-0 text-center">
+    <td className="relative border border-slate-200 p-0 text-center">
+      {by && (
+        <span
+          title={`Entered by ${by}`}
+          className="absolute right-0.5 top-0.5 rounded bg-emerald-100 px-1 text-[9px] font-bold text-emerald-700"
+        >
+          {by[0]}
+        </span>
+      )}
       <input
         type="number"
         min={0}

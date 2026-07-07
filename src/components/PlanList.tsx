@@ -54,6 +54,12 @@ export function PlanList() {
           >
             Year planner
           </a>
+          <a
+            href="#/data"
+            className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+          >
+            📊 Data tracker
+          </a>
         </nav>
       </header>
 
@@ -70,16 +76,10 @@ export function PlanList() {
             />
           </label>
           <button
-            onClick={() => handleCreate(true)}
+            onClick={() => handleCreate(false)}
             className="rounded bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700"
           >
-            New (sample students)
-          </button>
-          <button
-            onClick={() => handleCreate(false)}
-            className="rounded border border-slate-300 bg-white px-4 py-2 font-medium text-slate-700 hover:bg-slate-50"
-          >
-            New (blank)
+            + New week plan
           </button>
         </div>
       </section>

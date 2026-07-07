@@ -3,18 +3,22 @@ import type { CellStyle, ScheduleCell, Service, SessionType, StaffMember } from 
 /** Speech (SLP), OT, and PT blocks are always this color. */
 export const RELATED_SERVICE_COLOR = "#ff9900";
 
+/** Absent blocks are always dark grey (white text). */
+export const ABSENT_COLOR = "#4b5563";
+
 const RELATED: ReadonlySet<string> = new Set(["speech", "ot", "pt"]);
 
 /**
- * Schedule cell background: related services (SLP/OT/PT) are orange;
- * everything else is colored by the person covering the block.
- * No person assigned = white.
+ * Schedule cell background: absent = dark grey; related services
+ * (SLP/OT/PT) = orange; everything else is colored by the person
+ * covering the block. No person assigned = white.
  */
 export function scheduleCellColor(
   cell: ScheduleCell | null | undefined,
   staff: StaffMember[],
 ): string {
   if (!cell) return "#ffffff";
+  if (cell.absent) return ABSENT_COLOR;
   if (RELATED.has(cell.service)) return RELATED_SERVICE_COLOR;
   const person = cell.staffId
     ? staff.find((s) => s.id === cell.staffId)

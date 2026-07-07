@@ -3,6 +3,7 @@ import { usePlanStore } from "../state/usePlanStore";
 import type { DayKey, Service, StaffMember } from "../types";
 import { MAX_PARAS, SERVICES } from "../types";
 import {
+  ABSENT_COLOR,
   RELATED_SERVICE_COLOR,
   scheduleCellColor,
   serviceLabel,
@@ -17,7 +18,14 @@ import {
 } from "../lib/scheduling";
 import { DayTabs } from "./DailyView";
 
-type Tool = "select" | "paint" | "erase";
+type Tool = "select" | "paint" | "absent" | "erase";
+
+type RelatedService = "speech" | "ot" | "pt" | "";
+
+/** INT-R vs Gen Ed is derived: your staff covering a block = INT-R. */
+function deriveService(related: RelatedService, staffId: string): Service {
+  return related !== "" ? related : staffId ? "sped" : "genEd";
+}
 
 interface Editing {
   studentId: string;
@@ -53,13 +61,14 @@ export function ScheduleView() {
   const [editDate, setEditDate] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("select");
   const [activity, setActivity] = useState("IEP Work");
-  const [service, setService] = useState<Service | "">("sped");
+  const [related, setRelated] = useState<RelatedService>("");
   const [staffId, setStaffId] = useState<string>("tatro");
   const [painting, setPainting] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editActivity, setEditActivity] = useState("");
-  const [editService, setEditService] = useState<Service | "">("");
+  const [editRelated, setEditRelated] = useState<RelatedService>("");
   const [editStaffId, setEditStaffId] = useState<string>("");
+  const [editAbsent, setEditAbsent] = useState(false);
   const [showStaff, setShowStaff] = useState(false);
 
   useEffect(() => {
@@ -96,8 +105,13 @@ export function ScheduleView() {
     const cell = grid?.[sid]?.[slot];
     setEditing({ studentId: sid, slot });
     setEditActivity(cell?.activity ?? "");
-    setEditService(cell?.service ?? "");
+    setEditRelated(
+      cell?.service === "speech" || cell?.service === "ot" || cell?.service === "pt"
+        ? cell.service
+        : "",
+    );
     setEditStaffId(cell?.staffId ?? "");
+    setEditAbsent(!!cell?.absent);
   };
 
   const applyEditor = () => {
@@ -106,13 +120,15 @@ export function ScheduleView() {
     writeCell(
       editing.studentId,
       editing.slot,
-      editActivity.trim() || editService || editStaffId
-        ? {
-            activity: editActivity.trim(),
-            service: editService,
-            staffId: editStaffId || undefined,
-          }
-        : null,
+      editAbsent
+        ? { activity: editActivity.trim() || "Absent", service: "", absent: true }
+        : editActivity.trim() || editRelated || editStaffId
+          ? {
+              activity: editActivity.trim(),
+              service: deriveService(editRelated, editStaffId),
+              staffId: editStaffId || undefined,
+            }
+          : null,
     );
     setEditing(null);
   };
@@ -130,11 +146,13 @@ export function ScheduleView() {
       slot,
       tool === "erase"
         ? null
-        : {
-            activity: activity.trim(),
-            service,
-            staffId: staffId || undefined,
-          },
+        : tool === "absent"
+          ? { activity: "Absent", service: "", absent: true }
+          : {
+              activity: activity.trim(),
+              service: deriveService(related, staffId),
+              staffId: staffId || undefined,
+            },
     );
   };
 
@@ -204,6 +222,7 @@ export function ScheduleView() {
             [
               ["select", "☝ Select"],
               ["paint", "🖌 Paint"],
+              ["absent", "🚫 Absent"],
               ["erase", "⌫ Erase"],
             ] as [Tool, string][]
           ).map(([t, label]) => (
@@ -232,13 +251,14 @@ export function ScheduleView() {
               className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
             />
             <PersonChips staff={activeStaff} value={staffId} onChange={setStaffId} />
-            <ServiceChips value={service} onChange={setService} />
+            <RelatedChips value={related} onChange={setRelated} />
           </>
         )}
         <span className="ml-auto text-xs text-slate-500">
           {tool === "select" &&
             "Click a cell to edit it. Use Paint to fill many cells at once."}
           {tool === "paint" && "Click or drag over cells to fill them."}
+          {tool === "absent" && "Click or drag to mark the student absent for those blocks."}
           {tool === "erase" && "Click or drag over cells to clear them."}
         </span>
       </div>
@@ -264,7 +284,16 @@ export function ScheduleView() {
             value={editStaffId}
             onChange={setEditStaffId}
           />
-          <ServiceChips value={editService} onChange={setEditService} />
+          <RelatedChips value={editRelated} onChange={setEditRelated} />
+          <label className="flex items-center gap-1.5 text-xs font-medium">
+            <input
+              type="checkbox"
+              checked={editAbsent}
+              onChange={(e) => setEditAbsent(e.target.checked)}
+              className="h-4 w-4 accent-slate-600"
+            />
+            Absent
+          </label>
           <div className="ml-auto flex gap-1.5">
             <button
               onClick={applyEditor}
@@ -438,19 +467,21 @@ export function ScheduleView() {
                         backgroundColor: scheduleCellColor(cell, staff),
                       }}
                       className={`cursor-pointer border p-1 text-center align-middle leading-tight hover:outline hover:outline-2 hover:outline-indigo-400 ${
+                        cell?.absent ? "text-white" : ""
+                      } ${
                         isEditing
                           ? "border-indigo-500 outline outline-2 outline-indigo-500"
                           : "border-slate-300"
                       }`}
                     >
                       {cell?.activity}
-                      {cell?.service && (
+                      {cell?.service && !cell.absent && (
                         <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-600">
                           {serviceLabel[cell.service]}
                           {person ? ` · ${person.name}` : ""}
                         </div>
                       )}
-                      {!cell?.service && person && (
+                      {!cell?.service && !cell?.absent && person && (
                         <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-600">
                           {person.name}
                         </div>
@@ -483,6 +514,13 @@ export function ScheduleView() {
             style={{ backgroundColor: RELATED_SERVICE_COLOR }}
           />
           SLP / OT / PT
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span
+            className="inline-block h-3.5 w-5 rounded border border-slate-300"
+            style={{ backgroundColor: ABSENT_COLOR }}
+          />
+          Absent
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3.5 w-5 rounded border border-slate-300 bg-white" />
@@ -534,34 +572,32 @@ function PersonChips({
   );
 }
 
-function ServiceChips({
+/**
+ * Only the related services are picked by hand — INT-R vs Gen Ed is
+ * derived from who covers the block (your staff = INT-R). Click a
+ * selected chip again to unselect.
+ */
+function RelatedChips({
   value,
   onChange,
 }: {
-  value: Service | "";
-  onChange: (s: Service | "") => void;
+  value: RelatedService;
+  onChange: (s: RelatedService) => void;
 }) {
-  const related = new Set(["speech", "ot", "pt"]);
   return (
     <div className="flex flex-wrap gap-1">
-      {([...SERVICES.map((s) => s.key), ""] as (Service | "")[]).map((sv) => (
+      {(["speech", "ot", "pt"] as const).map((sv) => (
         <button
-          key={sv || "none"}
-          onClick={() => onChange(sv)}
-          style={
-            related.has(sv)
-              ? { backgroundColor: RELATED_SERVICE_COLOR }
-              : undefined
-          }
+          key={sv}
+          onClick={() => onChange(value === sv ? "" : sv)}
+          style={{ backgroundColor: RELATED_SERVICE_COLOR }}
           className={`rounded border px-2 py-1 text-xs font-medium ${
-            related.has(sv) ? "" : "bg-white"
-          } ${
             value === sv
               ? "border-slate-900 ring-2 ring-slate-900"
               : "border-slate-300"
           }`}
         >
-          {sv === "" ? "No tag" : serviceLabel[sv]}
+          {serviceLabel[sv]}
         </button>
       ))}
     </div>

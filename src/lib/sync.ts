@@ -23,6 +23,8 @@ export interface RoomState {
   paras: string[];
   students: { id: string; name: string; goals: GoalDef[] }[];
   pushedAt: string;
+  /** Move already-scored goals to a separate section on the para page. */
+  hideScored?: boolean;
 }
 
 export interface ParaEntry {
@@ -122,6 +124,22 @@ export async function fetchEntriesSince(
     rest(
       cfg,
       `entries?room_id=eq.${cfg.roomId}${filter}&order=created_at.asc&select=*`,
+    ),
+    { headers: headers(cfg) },
+  );
+  if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+  return (await res.json()) as ParaEntry[];
+}
+
+/** Every entry logged for one date, by anyone (teacher included). */
+export async function fetchEntriesForDate(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  date: string,
+): Promise<ParaEntry[]> {
+  const res = await fetch(
+    rest(
+      cfg,
+      `entries?room_id=eq.${cfg.roomId}&date=eq.${date}&order=created_at.asc&select=*`,
     ),
     { headers: headers(cfg) },
   );

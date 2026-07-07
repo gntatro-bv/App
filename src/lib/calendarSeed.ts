@@ -20,7 +20,8 @@ const CALENDAR_SEED: SchoolCalendar = {
     "2026-09-08": "No school",
     "2026-09-25": "No school"
   },
-  "rotationLabels": []
+  "rotationLabels": [],
+  "quarterEnds": []
 };
 
 export function seedCalendar(): SchoolCalendar {

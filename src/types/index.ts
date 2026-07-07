@@ -168,6 +168,8 @@ export interface SchoolCalendar {
   noSchoolDays: Record<string, string>;
   /** Rotation cycle labels, e.g. ["A","B"]. Empty = no rotation. */
   rotationLabels: string[];
+  /** Last day of each grading quarter, in order (up to 4 dates). */
+  quarterEnds: string[];
 }
 
 export interface LessonSection {
@@ -224,6 +226,35 @@ export interface Course {
   /** Per-course skipped dates (assembly for this group only, etc.). */
   skipDates: Record<string, string>;
   items: CourseItem[];
+}
+
+/** A 15-min block on a staff member's own strip. */
+export type BreakKind = "lunch" | "plan";
+
+/** day → staffId → 30 slots of lunch/plan/nothing. */
+export type StaffTime = Record<DayKey, Record<string, (BreakKind | null)[]>>;
+
+/** Teacher's own record of whether she actually got lunch/plan. */
+export interface BreakLogEntry {
+  lunch?: "got" | "missed";
+  plan?: "got" | "missed";
+  note: string;
+}
+
+export interface BusRoute {
+  id: string;
+  label: string;
+  riders: string;
+}
+
+export interface SpecialSlot {
+  id: string;
+  label: string;
+  times: string;
+}
+
+export function emptyStaffTime(): StaffTime {
+  return { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} };
 }
 
 export interface LessonTemplate {

@@ -18,6 +18,8 @@ import { YearExport } from "./components/YearExport";
 import { MonthView } from "./components/MonthView";
 import { DataDashboard } from "./components/DataDashboard";
 import { ParaEntry } from "./components/ParaEntry";
+import { BreakLog } from "./components/BreakLog";
+import { ParentReport } from "./components/ParentReport";
 
 function getRoute(): string {
   return window.location.hash.replace(/^#/, "") || "/";
@@ -60,5 +62,8 @@ export default function App() {
   if (route === "/search") return <SearchView />;
   if (route === "/data") return <DataDashboard />;
   if (route.startsWith("/para-entry")) return <ParaEntry />;
+  if (route === "/breaks") return <BreakLog />;
+  const reportMatch = route.match(/^\/report\/([^/]+)$/);
+  if (reportMatch) return <ParentReport studentId={reportMatch[1]} />;
   return <PlanList />;
 }

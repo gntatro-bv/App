@@ -3,6 +3,8 @@ import { usePlanStore } from "../state/usePlanStore";
 import type { GoalDef, Student } from "../types";
 import { todayISO } from "../lib/days";
 import { classDays, formatDate } from "../lib/scheduling";
+import { insertEntries } from "../lib/sync";
+import { usePlanStore as store } from "../state/usePlanStore";
 import { SyncPanel } from "./SyncPanel";
 
 const LINE = "#2563eb";
@@ -29,12 +31,22 @@ export function DataDashboard() {
           </a>
           <h1 className="text-xl font-bold">Data Tracker</h1>
         </div>
-        <a
-          href="#/students"
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
-        >
-          Edit goals
-        </a>
+        <div className="flex items-center gap-2">
+          {student && (
+            <a
+              href={`#/report/${student.id}`}
+              className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+            >
+              👪 Parent report
+            </a>
+          )}
+          <a
+            href="#/students"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+          >
+            Edit goals
+          </a>
+        </div>
       </header>
 
       <SyncPanel />
@@ -58,6 +70,17 @@ export function DataDashboard() {
       {student && <StudentData student={student} />}
     </div>
   );
+}
+
+/** Mirror a teacher-entered score into the sync table (best effort) so
+ * para screens can mark that goal as already done today. */
+function mirrorEntry(studentId: string, goalId: string, date: string, value: number) {
+  const { syncConfig, staff } = store.getState();
+  if (!syncConfig) return;
+  const teacherName = staff.find((s) => s.isTeacher)?.name ?? "Teacher";
+  insertEntries(syncConfig, [
+    { room_id: syncConfig.roomId, student_id: studentId, goal_id: goalId, date, value, para_name: teacherName },
+  ]).catch(() => {});
 }
 
 function StudentData({ student }: { student: Student }) {
@@ -124,7 +147,10 @@ function StudentData({ student }: { student: Student }) {
                     goal={g}
                     value={student.data?.[g.id]?.[date]}
                     by={student.dataBy?.[g.id]?.[date]}
-                    onCommit={(v) => setGoalValue(student.id, g.id, date, v)}
+                    onCommit={(v) => {
+                      setGoalValue(student.id, g.id, date, v);
+                      if (v !== null) mirrorEntry(student.id, g.id, date, v);
+                    }}
                   />
                 ))}
               </tr>

@@ -3,7 +3,7 @@ import type { GoalDef } from "../types";
 import { todayISO } from "../lib/days";
 import {
   decodeParaConfig,
-  fetchOwnEntriesToday,
+  fetchEntriesForDate,
   fetchRoomState,
   insertEntries,
   type ParaEntry as Entry,
@@ -207,7 +207,10 @@ function EntryScreen({
   const today = todayISO();
   const [studentId, setStudentId] = useState(room.students[0]?.id ?? "");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [submitted, setSubmitted] = useState<Record<string, number>>({});
+  /** key `${studentId}:${goalId}` → latest score today + who logged it. */
+  const [submitted, setSubmitted] = useState<
+    Record<string, { value: number; by: string }>
+  >({});
   const [outbox, setOutbox] = useState<Entry[]>(
     () => loadJSON<Entry[]>(OUTBOX_KEY) ?? [],
   );
@@ -215,14 +218,17 @@ function EntryScreen({
 
   const student = room.students.find((s) => s.id === studentId);
 
-  // What this para already logged today (server + unsent outbox).
+  // Everything logged today by ANYONE (teacher included) + own outbox,
+  // so already-covered goals can move to the "done" section.
   useEffect(() => {
     (async () => {
       try {
-        const own = await fetchOwnEntriesToday(cfg, name, today);
-        const map: Record<string, number> = {};
-        for (const e of own) map[`${e.student_id}:${e.goal_id}`] = e.value;
-        for (const e of outbox) map[`${e.student_id}:${e.goal_id}`] = e.value;
+        const all = await fetchEntriesForDate(cfg, today);
+        const map: Record<string, { value: number; by: string }> = {};
+        for (const e of all)
+          map[`${e.student_id}:${e.goal_id}`] = { value: e.value, by: e.para_name };
+        for (const e of outbox)
+          map[`${e.student_id}:${e.goal_id}`] = { value: e.value, by: e.para_name };
         setSubmitted(map);
       } catch {
         /* offline is fine — outbox still shows */
@@ -272,7 +278,7 @@ function EntryScreen({
         value,
         para_name: name,
       });
-      newSubmitted[`${student.id}:${g.id}`] = value;
+      newSubmitted[`${student.id}:${g.id}`] = { value, by: name };
     }
     if (queue.length === outbox.length) {
       setStatus("Nothing to save — type at least one score.");
@@ -335,25 +341,76 @@ function EntryScreen({
         </p>
       )}
 
-      {student && student.goals.length > 0 && (
-        <div className="flex flex-col gap-2.5">
-          {student.goals.map((g) => (
-            <GoalRow
-              key={g.id}
-              goal={g}
-              draft={drafts[g.id] ?? ""}
-              submitted={submitted[`${student.id}:${g.id}`]}
-              onChange={(v) => setDrafts({ ...drafts, [g.id]: v })}
-            />
-          ))}
-          <button
-            onClick={save}
-            className="mt-1 rounded-lg bg-indigo-600 px-4 py-3 text-base font-bold text-white hover:bg-indigo-700"
-          >
-            Save {student.name}'s scores
-          </button>
-        </div>
-      )}
+      {student && student.goals.length > 0 && (() => {
+        const hideScored = room.hideScored !== false;
+        const doneToday = student.goals.filter(
+          (g) => submitted[`${student.id}:${g.id}`] !== undefined,
+        );
+        const toDo = hideScored
+          ? student.goals.filter(
+              (g) => submitted[`${student.id}:${g.id}`] === undefined,
+            )
+          : student.goals;
+        return (
+          <div className="flex flex-col gap-2.5">
+            {toDo.map((g) => (
+              <GoalRow
+                key={g.id}
+                goal={g}
+                draft={drafts[g.id] ?? ""}
+                submitted={
+                  hideScored
+                    ? undefined
+                    : submitted[`${student.id}:${g.id}`]
+                }
+                onChange={(v) => setDrafts({ ...drafts, [g.id]: v })}
+              />
+            ))}
+            {toDo.length === 0 && (
+              <p className="rounded border border-emerald-200 bg-emerald-50 p-4 text-center text-sm font-medium text-emerald-800">
+                All of {student.name}'s goals have a score today. 🎉
+              </p>
+            )}
+            {toDo.length > 0 && (
+              <button
+                onClick={save}
+                className="mt-1 rounded-lg bg-indigo-600 px-4 py-3 text-base font-bold text-white hover:bg-indigo-700"
+              >
+                Save {student.name}'s scores
+              </button>
+            )}
+            {hideScored && doneToday.length > 0 && (
+              <section className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
+                <h2 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-emerald-800">
+                  ✓ Already scored today
+                </h2>
+                <div className="flex flex-col gap-1">
+                  {doneToday.map((g) => {
+                    const s = submitted[`${student.id}:${g.id}`]!;
+                    return (
+                      <div
+                        key={g.id}
+                        className="flex items-baseline justify-between gap-2 text-sm"
+                      >
+                        <span className="min-w-0 truncate text-slate-700">
+                          {g.label}
+                        </span>
+                        <span className="shrink-0 font-semibold text-emerald-800 tabular-nums">
+                          {s.value}
+                          {g.type === "percent" ? "%" : ""}{" "}
+                          <span className="font-normal text-slate-500">
+                            · {s.by}
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </div>
+        );
+      })()}
 
       <p className="mt-4 text-center text-xs text-slate-400">
         Today only ({today}).{" "}
@@ -373,7 +430,7 @@ function GoalRow({
 }: {
   goal: GoalDef;
   draft: string;
-  submitted: number | undefined;
+  submitted: { value: number; by: string } | undefined;
   onChange: (v: string) => void;
 }) {
   const unit = goal.type === "percent" ? "%" : ` / ${goal.max}`;
@@ -385,8 +442,8 @@ function GoalRow({
         </span>
         {submitted !== undefined && (
           <span className="text-xs text-emerald-700">
-            ✓ logged today: {submitted}
-            {goal.type === "percent" ? "%" : ""}
+            ✓ logged today: {submitted.value}
+            {goal.type === "percent" ? "%" : ""} · {submitted.by}
           </span>
         )}
       </span>

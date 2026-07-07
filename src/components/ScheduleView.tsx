@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import type { DayKey, Service } from "../types";
-import { SERVICES } from "../types";
-import { serviceColor, serviceLabel } from "../lib/colors";
+import type { DayKey, Service, StaffMember } from "../types";
+import { MAX_PARAS, SERVICES } from "../types";
+import {
+  RELATED_SERVICE_COLOR,
+  scheduleCellColor,
+  serviceLabel,
+} from "../lib/colors";
 import { todayDayKey } from "../lib/days";
 import { minutesDashboard } from "../lib/minutes";
 import { MORSE_SEED } from "../lib/morseSeed";
@@ -16,26 +20,33 @@ interface Editing {
 }
 
 /**
- * Program schedule editor — the app version of the Excel scheduling tool.
- * Students as columns, 15-minute slots as rows, cells tagged by service.
- * Select (default) edits one cell at a time; Paint/Erase fill by drag.
+ * Program schedule editor. Students as columns, 15-minute slots as rows.
+ * Cell colors follow the PERSON covering the block (Tatro/paras);
+ * SLP, OT, and PT blocks are always orange. Service tags still drive
+ * the minutes dashboard.
  */
 export function ScheduleView() {
   const students = usePlanStore((s) => s.students);
   const schedule = usePlanStore((s) => s.masterSchedule);
+  const staff = usePlanStore((s) => s.staff);
   const updateScheduleCell = usePlanStore((s) => s.updateScheduleCell);
   const beginScheduleStroke = usePlanStore((s) => s.beginScheduleStroke);
   const undoSchedule = usePlanStore((s) => s.undoSchedule);
   const canUndo = usePlanStore((s) => s.scheduleHistory.length > 0);
 
+  const activeStaff = staff.filter((s) => s.active);
+
   const [day, setDay] = useState<DayKey>(todayDayKey());
   const [tool, setTool] = useState<Tool>("select");
   const [activity, setActivity] = useState("IEP Work");
   const [service, setService] = useState<Service | "">("sped");
+  const [staffId, setStaffId] = useState<string>("tatro");
   const [painting, setPainting] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editActivity, setEditActivity] = useState("");
   const [editService, setEditService] = useState<Service | "">("");
+  const [editStaffId, setEditStaffId] = useState<string>("");
+  const [showStaff, setShowStaff] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -48,11 +59,12 @@ export function ScheduleView() {
     return () => window.removeEventListener("keydown", onKey);
   }, [undoSchedule]);
 
-  const openEditor = (studentId: string, slot: number) => {
-    const cell = schedule[day]?.[studentId]?.[slot];
-    setEditing({ studentId, slot });
+  const openEditor = (sid: string, slot: number) => {
+    const cell = schedule[day]?.[sid]?.[slot];
+    setEditing({ studentId: sid, slot });
     setEditActivity(cell?.activity ?? "");
     setEditService(cell?.service ?? "");
+    setEditStaffId(cell?.staffId ?? "");
   };
 
   const applyEditor = () => {
@@ -62,8 +74,12 @@ export function ScheduleView() {
       day,
       editing.studentId,
       editing.slot,
-      editActivity.trim() || editService
-        ? { activity: editActivity.trim(), service: editService }
+      editActivity.trim() || editService || editStaffId
+        ? {
+            activity: editActivity.trim(),
+            service: editService,
+            staffId: editStaffId || undefined,
+          }
         : null,
     );
     setEditing(null);
@@ -76,23 +92,29 @@ export function ScheduleView() {
     setEditing(null);
   };
 
-  const paintCell = (studentId: string, slot: number) => {
+  const paintCell = (sid: string, slot: number) => {
     updateScheduleCell(
       day,
-      studentId,
+      sid,
       slot,
-      tool === "erase" ? null : { activity: activity.trim(), service },
+      tool === "erase"
+        ? null
+        : {
+            activity: activity.trim(),
+            service,
+            staffId: staffId || undefined,
+          },
     );
   };
 
-  const onCellDown = (studentId: string, slot: number) => {
+  const onCellDown = (sid: string, slot: number) => {
     if (tool === "select") {
-      openEditor(studentId, slot);
+      openEditor(sid, slot);
       return;
     }
     setPainting(true);
     beginScheduleStroke();
-    paintCell(studentId, slot);
+    paintCell(sid, slot);
   };
 
   const editingStudent = editing
@@ -128,6 +150,12 @@ export function ScheduleView() {
           >
             ↩ Undo
           </button>
+          <button
+            onClick={() => setShowStaff(!showStaff)}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+          >
+            👥 Staff & colors
+          </button>
           <a
             href="#/students"
             className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
@@ -136,6 +164,8 @@ export function ScheduleView() {
           </a>
         </div>
       </header>
+
+      {showStaff && <StaffPanel />}
 
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded border border-slate-300 bg-white p-2 no-print">
         <div className="flex overflow-hidden rounded border border-slate-300">
@@ -168,8 +198,9 @@ export function ScheduleView() {
               value={activity}
               onChange={(e) => setActivity(e.target.value)}
               placeholder="Activity (e.g. Reading)"
-              className="w-44 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
+              className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
             />
+            <PersonChips staff={activeStaff} value={staffId} onChange={setStaffId} />
             <ServiceChips value={service} onChange={setService} />
           </>
         )}
@@ -195,7 +226,12 @@ export function ScheduleView() {
               if (e.key === "Escape") setEditing(null);
             }}
             placeholder="Activity"
-            className="w-44 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
+            className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
+          />
+          <PersonChips
+            staff={activeStaff}
+            value={editStaffId}
+            onChange={setEditStaffId}
           />
           <ServiceChips value={editService} onChange={setEditService} />
           <div className="ml-auto flex gap-1.5">
@@ -250,6 +286,9 @@ export function ScheduleView() {
                   const cell = schedule[day]?.[st.id]?.[slot] ?? null;
                   const isEditing =
                     editing?.studentId === st.id && editing?.slot === slot;
+                  const person = cell?.staffId
+                    ? staff.find((x) => x.id === cell.staffId)
+                    : undefined;
                   return (
                     <td
                       key={st.id}
@@ -258,16 +297,26 @@ export function ScheduleView() {
                         if (painting && tool !== "select")
                           paintCell(st.id, slot);
                       }}
+                      title={person ? `Covered by ${person.name}` : undefined}
+                      style={{
+                        backgroundColor: scheduleCellColor(cell, staff),
+                      }}
                       className={`cursor-pointer border p-1 text-center align-middle leading-tight hover:outline hover:outline-2 hover:outline-indigo-400 ${
                         isEditing
                           ? "border-indigo-500 outline outline-2 outline-indigo-500"
                           : "border-slate-300"
-                      } ${serviceColor[cell?.service ?? ""]}`}
+                      }`}
                     >
                       {cell?.activity}
                       {cell?.service && (
-                        <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">
+                        <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-600">
                           {serviceLabel[cell.service]}
+                          {person ? ` · ${person.name}` : ""}
+                        </div>
+                      )}
+                      {!cell?.service && person && (
+                        <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-600">
+                          {person.name}
                         </div>
                       )}
                     </td>
@@ -279,7 +328,72 @@ export function ScheduleView() {
         </table>
       </div>
 
+      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+        <span className="font-semibold uppercase tracking-wide text-slate-500">
+          Key:
+        </span>
+        {activeStaff.map((s) => (
+          <span key={s.id} className="flex items-center gap-1.5">
+            <span
+              className="inline-block h-3.5 w-5 rounded border border-slate-300"
+              style={{ backgroundColor: s.color }}
+            />
+            {s.name}
+          </span>
+        ))}
+        <span className="flex items-center gap-1.5">
+          <span
+            className="inline-block h-3.5 w-5 rounded border border-slate-300"
+            style={{ backgroundColor: RELATED_SERVICE_COLOR }}
+          />
+          SLP / OT / PT
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-3.5 w-5 rounded border border-slate-300 bg-white" />
+          No one assigned
+        </span>
+      </div>
+
       <MinutesDashboard />
+    </div>
+  );
+}
+
+function PersonChips({
+  staff,
+  value,
+  onChange,
+}: {
+  staff: StaffMember[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {staff.map((s) => (
+        <button
+          key={s.id}
+          onClick={() => onChange(s.id)}
+          style={{ backgroundColor: s.color }}
+          className={`rounded border px-2 py-1 text-xs font-medium ${
+            value === s.id
+              ? "border-slate-900 ring-2 ring-slate-900"
+              : "border-slate-300"
+          }`}
+        >
+          {s.name}
+        </button>
+      ))}
+      <button
+        onClick={() => onChange("")}
+        className={`rounded border bg-white px-2 py-1 text-xs font-medium ${
+          value === ""
+            ? "border-slate-900 ring-2 ring-slate-900"
+            : "border-slate-300"
+        }`}
+      >
+        No one
+      </button>
     </div>
   );
 }
@@ -291,13 +405,21 @@ function ServiceChips({
   value: Service | "";
   onChange: (s: Service | "") => void;
 }) {
+  const related = new Set(["speech", "ot", "pt"]);
   return (
     <div className="flex flex-wrap gap-1">
       {([...SERVICES.map((s) => s.key), ""] as (Service | "")[]).map((sv) => (
         <button
           key={sv || "none"}
           onClick={() => onChange(sv)}
-          className={`rounded border px-2 py-1 text-xs font-medium ${serviceColor[sv]} ${
+          style={
+            related.has(sv)
+              ? { backgroundColor: RELATED_SERVICE_COLOR }
+              : undefined
+          }
+          className={`rounded border px-2 py-1 text-xs font-medium ${
+            related.has(sv) ? "" : "bg-white"
+          } ${
             value === sv
               ? "border-slate-900 ring-2 ring-slate-900"
               : "border-slate-300"
@@ -307,6 +429,102 @@ function ServiceChips({
         </button>
       ))}
     </div>
+  );
+}
+
+/** Roster of who covers blocks: Tatro + up to 6 paras with hex colors. */
+function StaffPanel() {
+  const staff = usePlanStore((s) => s.staff);
+  const addStaff = usePlanStore((s) => s.addStaff);
+  const updateStaff = usePlanStore((s) => s.updateStaff);
+  const removeStaff = usePlanStore((s) => s.removeStaff);
+  const [newName, setNewName] = useState("");
+
+  const paras = staff.filter((s) => !s.isTeacher);
+
+  return (
+    <section className="mb-3 rounded border border-slate-300 bg-white p-3 no-print">
+      <div className="mb-2 text-sm font-semibold">Staff & colors</div>
+      <div className="flex flex-col gap-1.5">
+        {staff.map((s) => (
+          <div key={s.id} className="flex items-center gap-2 text-sm">
+            {s.isTeacher ? (
+              <span className="w-5 text-center" title="Teacher — always shown">
+                ★
+              </span>
+            ) : (
+              <input
+                type="checkbox"
+                checked={s.active}
+                onChange={() => updateStaff(s.id, { active: !s.active })}
+                title="Checked paras appear in the schedule and key"
+                className="h-4 w-4 accent-indigo-600"
+              />
+            )}
+            <input
+              value={s.name}
+              onChange={(e) => updateStaff(s.id, { name: e.target.value })}
+              className="w-36 rounded border border-slate-200 px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+            />
+            <input
+              type="color"
+              value={s.color}
+              onChange={(e) => updateStaff(s.id, { color: e.target.value })}
+              className="h-7 w-9 cursor-pointer rounded border border-slate-300"
+              title="Pick color"
+            />
+            <input
+              value={s.color}
+              onChange={(e) => {
+                const v = e.target.value.startsWith("#")
+                  ? e.target.value
+                  : `#${e.target.value}`;
+                updateStaff(s.id, { color: v });
+              }}
+              className="w-24 rounded border border-slate-200 px-2 py-1 font-mono text-xs focus:outline-none focus:ring-1 focus:ring-indigo-400"
+              title="Hex color"
+            />
+            {!s.isTeacher && (
+              <button
+                onClick={() => {
+                  if (confirm(`Remove ${s.name}?`)) removeStaff(s.id);
+                }}
+                className="rounded px-1.5 text-rose-600 hover:bg-rose-50"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      {paras.length < MAX_PARAS ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newName.trim()) return;
+            addStaff(newName.trim());
+            setNewName("");
+          }}
+          className="mt-2 flex gap-2"
+        >
+          <input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="+ add para"
+            className="w-40 rounded border border-slate-300 px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
+          />
+        </form>
+      ) : (
+        <p className="mt-2 text-xs text-slate-500">
+          Para limit reached ({MAX_PARAS}).
+        </p>
+      )}
+      <p className="mt-2 text-xs text-slate-500">
+        Only checked paras show up in the paint palette, cell editor, and
+        key. Cell color follows the person; SLP/OT/PT blocks are always{" "}
+        <span className="font-mono">#ff9900</span>.
+      </p>
+    </section>
   );
 }
 

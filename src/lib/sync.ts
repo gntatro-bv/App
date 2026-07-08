@@ -69,7 +69,10 @@ function headers(cfg: Pick<SyncConfig, "anonKey">): Record<string, string> {
 }
 
 function rest(cfg: Pick<SyncConfig, "url">, path: string): string {
-  return `${cfg.url.replace(/\/$/, "")}/rest/v1/${path}`;
+  // Tolerate someone pasting the full REST endpoint (with /rest/v1
+  // already on it) instead of the bare project URL.
+  const base = cfg.url.replace(/\/rest\/v1\/?$/i, "").replace(/\/$/, "");
+  return `${base}/rest/v1/${path}`;
 }
 
 export async function pushRoomState(

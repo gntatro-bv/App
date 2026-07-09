@@ -30,6 +30,8 @@ export interface GoalDef {
   label: string;
   type: "percent" | "numeric";
   max: number;
+  /** IEP mastery threshold, drawn as a reference line on the trend. */
+  target?: number;
 }
 
 export interface Student {
@@ -56,6 +58,8 @@ export interface StaffMember {
   isTeacher?: boolean;
   /** Paras only appear as choices while checked (active). */
   active: boolean;
+  /** Personal PIN a para types once per device before logging scores. */
+  pin?: string;
 }
 
 /** Max paras alongside the teacher. */

@@ -88,12 +88,14 @@ function StudentData({ student }: { student: Student }) {
   const setGoalValue = usePlanStore((s) => s.setGoalValue);
   const today = todayISO();
 
-  // School days up to today, newest first — same universe as the
-  // spreadsheet's Dates sheet.
-  const dates = useMemo(
-    () => classDays(calendar).filter((d) => d <= today).reverse(),
-    [calendar, today],
-  );
+  // School days up to today (newest first), and always today itself so
+  // the grid is never empty — e.g. before the term starts, or on a
+  // non-school day you still assessed.
+  const dates = useMemo(() => {
+    const set = new Set(classDays(calendar).filter((d) => d <= today));
+    set.add(today);
+    return [...set].sort().reverse();
+  }, [calendar, today]);
 
   if (student.goals.length === 0) {
     return (
@@ -161,8 +163,9 @@ function StudentData({ student }: { student: Student }) {
         </table>
       </div>
       <p className="mt-2 text-xs text-slate-500">
-        One row per school day (from your calendar), newest first. Type a
-        value and tab away to save; clear the box to remove the point.
+        Today plus each school day from your calendar, newest first. Type a
+        value and tab away to save; clear the box to remove the point. (If
+        the term hasn't started yet, only today shows.)
       </p>
     </>
   );

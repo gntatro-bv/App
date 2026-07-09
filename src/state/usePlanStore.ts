@@ -125,6 +125,9 @@ interface PlanStore extends PersistedState {
   scheduleHistory: ScheduleSnapshot[];
   /** Snapshots for Year Planner undo (transient — not persisted). */
   courseHistory: Course[][];
+  /** Wall-clock time of the last successful auto-pull (transient). */
+  lastAutoSyncAt: string;
+  setLastAutoSyncAt: (t: string) => void;
   createPlan: (weekOf: string, useSample: boolean) => string;
   deletePlan: (id: string) => void;
   duplicatePlan: (id: string) => string | null;
@@ -336,6 +339,7 @@ export const usePlanStore = create<PlanStore>()(
       scheduleOverrides: {},
       syncConfig: null,
       lastPulledAt: "",
+      lastAutoSyncAt: "",
       staffTime: emptyStaffTime(),
       breakLog: {},
       ...seedRoomInfo(),
@@ -567,6 +571,7 @@ export const usePlanStore = create<PlanStore>()(
         })),
 
       setSyncConfig: (cfg) => set({ syncConfig: cfg }),
+      setLastAutoSyncAt: (t) => set({ lastAutoSyncAt: t }),
 
       applyParaEntries: (entries, skipName) =>
         set((state) => {

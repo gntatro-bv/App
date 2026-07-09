@@ -23,6 +23,7 @@ export function SyncPanel() {
   const applyParaEntries = usePlanStore((s) => s.applyParaEntries);
   const paraHideScored = usePlanStore((s) => s.paraHideScored);
   const setParaHideScored = usePlanStore((s) => s.setParaHideScored);
+  const lastAutoSyncAt = usePlanStore((s) => s.lastAutoSyncAt);
 
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState(syncConfig?.url ?? "");
@@ -193,7 +194,7 @@ export function SyncPanel() {
                 onClick={pull}
                 className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
               >
-                ⬇ Pull new scores
+                ⬇ Pull now
               </button>
               <button
                 onClick={() => copy(paraLink, "Para link")}
@@ -201,9 +202,15 @@ export function SyncPanel() {
               >
                 🔗 Copy para link
               </button>
-              <span className="text-xs text-slate-500">
-                Push again whenever you check/uncheck paras or change goals.
-                The link never contains the PIN — share that separately.
+              <span className="flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">
+                ⟳ Auto-syncs every 2 min
+                {lastAutoSyncAt ? ` · last ${lastAutoSyncAt}` : ""}
+              </span>
+              <span className="w-full text-xs text-slate-500">
+                Scores pull in automatically while this app is open — no need
+                to click. Push again whenever you check/uncheck paras or
+                change goals. The link never contains the PIN — share that
+                separately.
               </span>
               <label className="flex w-full items-center gap-2 pt-1 text-sm">
                 <input

@@ -109,6 +109,8 @@ function StudentData({ student }: { student: Student }) {
 
   return (
     <>
+      <TodayEntry student={student} today={today} />
+
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {student.goals.map((g) => (
           <GoalSummary key={g.id} goal={g} data={student.data?.[g.id] ?? {}} />
@@ -163,6 +165,129 @@ function StudentData({ student }: { student: Student }) {
         value and tab away to save; clear the box to remove the point.
       </p>
     </>
+  );
+}
+
+/**
+ * Focused "enter today's scores" panel for the selected student — the
+ * teacher-side mirror of the para screen. Goals not yet scored today
+ * show an input; goals already scored (by teacher or para) drop into a
+ * done list so nobody double-enters. Saving here mirrors to the sync
+ * table, which removes the goal as an option on the para side.
+ */
+function TodayEntry({ student, today }: { student: Student; today: string }) {
+  const setGoalValue = usePlanStore((s) => s.setGoalValue);
+
+  const todo = student.goals.filter(
+    (g) => student.data?.[g.id]?.[today] === undefined,
+  );
+  const done = student.goals.filter(
+    (g) => student.data?.[g.id]?.[today] !== undefined,
+  );
+
+  const save = (goalId: string, value: number) => {
+    setGoalValue(student.id, goalId, today, value);
+    mirrorEntry(student.id, goalId, today, value);
+  };
+
+  return (
+    <section className="mb-4 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3">
+      <h2 className="mb-2 text-sm font-bold text-slate-800">
+        ✎ Enter {student.name}'s scores — {formatDate(today)}
+      </h2>
+
+      {todo.length === 0 ? (
+        <p className="text-sm text-emerald-800">
+          All goals have a score today. 🎉
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {todo.map((g) => (
+            <TodayInput key={g.id} goal={g} onSave={(v) => save(g.id, v)} />
+          ))}
+        </div>
+      )}
+
+      {done.length > 0 && (
+        <div className="mt-3 border-t border-indigo-200 pt-2">
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            ✓ Already scored today
+          </div>
+          <div className="flex flex-col gap-1">
+            {done.map((g) => {
+              const v = student.data?.[g.id]?.[today];
+              const by = student.dataBy?.[g.id]?.[today];
+              const unit = g.type === "percent" ? "%" : "";
+              return (
+                <div
+                  key={g.id}
+                  className="flex items-baseline justify-between gap-2 text-sm"
+                >
+                  <span className="min-w-0 truncate text-slate-700">
+                    {g.label}
+                  </span>
+                  <span className="shrink-0 font-semibold text-emerald-800 tabular-nums">
+                    {v}
+                    {unit}
+                    {by ? (
+                      <span className="font-normal text-slate-500"> · {by}</span>
+                    ) : null}
+                    <button
+                      onClick={() => setGoalValue(student.id, g.id, today, null)}
+                      title="Clear (lets it be scored again)"
+                      className="ml-2 rounded px-1 text-xs font-normal text-rose-600 hover:bg-rose-50"
+                    >
+                      ✕
+                    </button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TodayInput({
+  goal,
+  onSave,
+}: {
+  goal: GoalDef;
+  onSave: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const unit = goal.type === "percent" ? "%" : ` / ${goal.max}`;
+
+  const commit = () => {
+    const t = draft.trim();
+    if (t === "") return;
+    const n = Number(t);
+    if (!Number.isNaN(n)) onSave(Math.max(0, Math.min(goal.max, n)));
+    setDraft("");
+  };
+
+  return (
+    <label className="flex items-center gap-3 rounded border border-slate-200 bg-white p-2">
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+        {goal.label}
+      </span>
+      <input
+        type="number"
+        min={0}
+        max={goal.max}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        }}
+        placeholder="—"
+        className="w-20 rounded border border-slate-300 px-2 py-1.5 text-center text-lg tabular-nums focus:outline-none focus:ring-1 focus:ring-indigo-400"
+      />
+      <span className="w-12 shrink-0 text-sm text-slate-500">{unit}</span>
+    </label>
   );
 }
 
@@ -231,6 +356,7 @@ function GoalSummary({
     ? Math.round((last5.reduce((a, b) => a + b, 0) / last5.length) * 10) / 10
     : null;
   const unit = goal.type === "percent" ? "%" : "";
+  const lastDate = points.length ? points[points.length - 1][0] : null;
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
@@ -255,10 +381,16 @@ function GoalSummary({
             <div className="text-lg font-bold text-slate-900 tabular-nums">
               {values.length}
             </div>
-            Points
+            Number of Samples
           </div>
         </div>
         <Sparkline points={points} max={goal.max} unit={unit} />
+      </div>
+      <div className="mt-1.5 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
+        Last assessed:{" "}
+        <span className="font-medium text-slate-700">
+          {lastDate ? formatDate(lastDate) : "never"}
+        </span>
       </div>
     </div>
   );

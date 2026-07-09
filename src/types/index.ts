@@ -30,8 +30,9 @@ export interface GoalDef {
   label: string;
   type: "percent" | "numeric";
   max: number;
-  /** IEP mastery threshold, drawn as a reference line on the trend. */
-  target?: number;
+  /** When true, this goal is hidden from the para page — only the teacher
+   * enters scores for it (e.g. executive functioning). */
+  teacherOnly?: boolean;
 }
 
 export interface Student {

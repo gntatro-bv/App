@@ -46,7 +46,16 @@ export function SyncPanel() {
     students: students.map((st) => ({
       id: st.id,
       name: st.name,
-      goals: st.goals,
+      // Drop teacher-only goals; tag each with when it was last assessed so
+      // the para page can float the least-recently-scored goal to the top.
+      goals: st.goals
+        .filter((g) => !g.teacherOnly)
+        .map((g) => {
+          const dates = Object.keys(st.data?.[g.id] ?? {}).sort();
+          const lastAssessed =
+            dates.length > 0 ? dates[dates.length - 1] : undefined;
+          return { ...g, lastAssessed };
+        }),
     })),
     pushedAt: new Date().toISOString(),
     hideScored: paraHideScored,

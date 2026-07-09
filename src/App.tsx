@@ -22,6 +22,7 @@ import { BreakLog } from "./components/BreakLog";
 import { ParentReport } from "./components/ParentReport";
 import { SchedulePrint } from "./components/SchedulePrint";
 import { DayPrint } from "./components/DayPrint";
+import { useAutoSync } from "./lib/useAutoSync";
 
 function getRoute(): string {
   return window.location.hash.replace(/^#/, "") || "/";
@@ -29,6 +30,9 @@ function getRoute(): string {
 
 export default function App() {
   const [route, setRoute] = useState(getRoute());
+
+  // Pull para scores automatically while the app is open (teacher device).
+  useAutoSync();
 
   useEffect(() => {
     const onChange = () => setRoute(getRoute());

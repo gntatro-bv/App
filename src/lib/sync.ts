@@ -20,13 +20,17 @@ export interface SyncConfig {
   pin: string;
 }
 
+/** A goal as the para page needs it: the definition plus the last date it
+ * was assessed, so the page can order least-recently-scored goals first. */
+export type PushedGoal = GoalDef & { lastAssessed?: string };
+
 /** What paras need to run their screen: names to pick + goals to score. */
 export interface RoomState {
   pin: string;
   paras: string[];
   /** Para name → personal PIN. Absent name = no personal gate for them. */
   paraPins?: Record<string, string>;
-  students: { id: string; name: string; goals: GoalDef[] }[];
+  students: { id: string; name: string; goals: PushedGoal[] }[];
   pushedAt: string;
   /** Move already-scored goals to a separate section on the para page. */
   hideScored?: boolean;

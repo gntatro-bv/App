@@ -51,6 +51,8 @@ export function DataDashboard() {
 
       <SyncPanel />
 
+      <ParaActivity />
+
       <div className="mb-4 flex flex-wrap gap-1.5">
         {students.map((st) => (
           <button
@@ -69,6 +71,80 @@ export function DataDashboard() {
 
       {student && <StudentData student={student} />}
     </div>
+  );
+}
+
+/**
+ * Teacher-only tally: how many scores each para has logged (across all
+ * students and dates). Counts para-attributed data points — the teacher's
+ * own entries clear attribution, so they're excluded automatically.
+ */
+function ParaActivity() {
+  const students = usePlanStore((s) => s.students);
+  const staff = usePlanStore((s) => s.staff);
+
+  const counts = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const st of students) {
+      const by = st.dataBy ?? {};
+      for (const goalId in by) {
+        for (const date in by[goalId]) {
+          const who = by[goalId][date];
+          if (who) m[who] = (m[who] ?? 0) + 1;
+        }
+      }
+    }
+    return m;
+  }, [students]);
+
+  const paras = staff.filter((s) => !s.isTeacher);
+  const known = new Set(paras.map((p) => p.name));
+  const former = Object.keys(counts)
+    .filter((n) => !known.has(n))
+    .sort();
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+
+  return (
+    <details className="mb-4 rounded-lg border border-slate-200 bg-white shadow-sm">
+      <summary className="cursor-pointer px-4 py-2.5 text-sm font-semibold">
+        👤 Para activity{" "}
+        <span className="ml-1 font-normal text-slate-500">
+          — scores logged per para ({total})
+        </span>
+      </summary>
+      <div className="border-t border-slate-100 px-4 py-3">
+        <div className="flex flex-col gap-1.5">
+          {paras.map((p) => (
+            <div
+              key={p.id}
+              className="flex items-center gap-2 text-sm"
+            >
+              <span
+                className="inline-block h-3 w-3 rounded-full"
+                style={{ background: p.color }}
+              />
+              <span className="flex-1 text-slate-700">{p.name}</span>
+              <span className="font-semibold tabular-nums text-slate-900">
+                {counts[p.name] ?? 0}
+              </span>
+            </div>
+          ))}
+          {former.map((n) => (
+            <div key={n} className="flex items-center gap-2 text-sm text-slate-400">
+              <span className="inline-block h-3 w-3 rounded-full bg-slate-200" />
+              <span className="flex-1">{n} (former)</span>
+              <span className="font-semibold tabular-nums">{counts[n]}</span>
+            </div>
+          ))}
+          {total === 0 && (
+            <p className="text-sm text-slate-500">
+              No para-entered scores yet — counts appear here as paras log
+              scores and you pull them in.
+            </p>
+          )}
+        </div>
+      </div>
+    </details>
   );
 }
 
@@ -387,12 +463,7 @@ function GoalSummary({
             Number of Samples
           </div>
         </div>
-        <Sparkline
-          points={points}
-          max={goal.max}
-          unit={unit}
-          target={goal.target}
-        />
+        <Sparkline points={points} max={goal.max} unit={unit} />
       </div>
       <div className="mt-1.5 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
         Last assessed:{" "}
@@ -404,22 +475,19 @@ function GoalSummary({
   );
 }
 
-/** Single-series trend, 0..max domain, emphasized endpoint, target line. */
+/** Single-series trend, 0..max domain, emphasized endpoint. */
 function Sparkline({
   points,
   max,
   unit,
-  target,
 }: {
   points: [string, number][];
   max: number;
   unit: string;
-  target?: number;
 }) {
   const W = 130;
   const H = 40;
   const PAD = 4;
-  const MET = "#16a34a";
   if (points.length === 0) {
     return (
       <svg width={W} height={H} aria-hidden="true">
@@ -441,20 +509,13 @@ function Sparkline({
   const y = (v: number) => H - PAD - (Math.min(v, max) / max) * (H - PAD * 2);
   const path = points.map(([, v], i) => `${x(i)},${y(v)}`).join(" ");
   const [lastDate, lastVal] = points[points.length - 1];
-  const targetY = target != null && target > 0 ? y(Math.min(target, max)) : null;
-  const met = target != null && lastVal >= target;
-  const end = met ? MET : LINE;
 
   return (
     <svg
       width={W}
       height={H}
       role="img"
-      aria-label={
-        target != null
-          ? `Trend, latest ${lastVal}${unit} on ${lastDate}, target ${target}${unit}${met ? " (met)" : ""}`
-          : `Trend, latest ${lastVal}${unit} on ${lastDate}`
-      }
+      aria-label={`Trend, latest ${lastVal}${unit} on ${lastDate}`}
     >
       <line
         x1={PAD}
@@ -464,20 +525,6 @@ function Sparkline({
         stroke="#e2e8f0"
         strokeWidth="1"
       />
-      {targetY != null && (
-        <line
-          x1={PAD}
-          y1={targetY}
-          x2={W - PAD}
-          y2={targetY}
-          stroke={MET}
-          strokeWidth="1"
-          strokeDasharray="3 2"
-          opacity="0.7"
-        >
-          <title>{`Target: ${target}${unit}`}</title>
-        </line>
-      )}
       {points.length > 1 && (
         <polyline
           points={path}
@@ -490,8 +537,8 @@ function Sparkline({
       )}
       {points.map(([d, v], i) => (
         <circle key={d} cx={x(i)} cy={y(v)} r={i === points.length - 1 ? 3.5 : 2}
-          fill={i === points.length - 1 ? end : "#ffffff"}
-          stroke={i === points.length - 1 ? end : LINE}
+          fill={i === points.length - 1 ? LINE : "#ffffff"}
+          stroke={LINE}
           strokeWidth="1.5"
         >
           <title>{`${formatDate(d)}: ${v}${unit}`}</title>

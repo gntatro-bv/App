@@ -416,14 +416,22 @@ function EntryScreen({
 
       {student && student.goals.length > 0 && (() => {
         const hideScored = room.hideScored !== false;
-        const doneToday = student.goals.filter(
+        // Order goals so the one assessed least recently is on top. A goal
+        // scored today counts as most recent (sinks to the bottom); a goal
+        // never assessed (no date) floats to the very top.
+        const lastOf = (g: (typeof student.goals)[number]) =>
+          submitted[`${student.id}:${g.id}`] ? today : g.lastAssessed ?? "";
+        const ordered = [...student.goals].sort((a, b) =>
+          lastOf(a).localeCompare(lastOf(b)),
+        );
+        const doneToday = ordered.filter(
           (g) => submitted[`${student.id}:${g.id}`] !== undefined,
         );
         const toDo = hideScored
-          ? student.goals.filter(
+          ? ordered.filter(
               (g) => submitted[`${student.id}:${g.id}`] === undefined,
             )
-          : student.goals;
+          : ordered;
         return (
           <div className="flex flex-col gap-2.5">
             {toDo.map((g) => (

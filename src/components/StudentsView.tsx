@@ -188,24 +188,20 @@ function StudentCard({ student }: { student: Student }) {
                 title="Max value — the upper bound of the graph and data entry"
                 className="w-16 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
               />
-              <span className="text-slate-400" title="Mastery target">
-                🎯
-              </span>
-              <input
-                type="number"
-                min={0}
-                max={g.max}
-                value={g.target ?? ""}
-                onChange={(e) => {
-                  const t = e.target.value.trim();
-                  setGoal(g.id, {
-                    target: t === "" ? undefined : Math.max(0, Number(t) || 0),
-                  });
-                }}
-                placeholder="—"
-                title="IEP mastery target — drawn as a line on the trend"
-                className="w-16 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
-              />
+              <label
+                className="flex shrink-0 items-center gap-1 whitespace-nowrap text-slate-500"
+                title="Only I can enter scores — hides this goal from the para page (e.g. executive functioning)"
+              >
+                <input
+                  type="checkbox"
+                  checked={!!g.teacherOnly}
+                  onChange={(e) =>
+                    setGoal(g.id, { teacherOnly: e.target.checked })
+                  }
+                  className="h-3.5 w-3.5 accent-indigo-600"
+                />
+                me only
+              </label>
               <button
                 onClick={() =>
                   updateStudent(student.id, {

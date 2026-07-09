@@ -680,6 +680,16 @@ function StaffPanel() {
               title="Hex color"
             />
             {!s.isTeacher && (
+              <input
+                value={s.pin ?? ""}
+                onChange={(e) => updateStaff(s.id, { pin: e.target.value })}
+                inputMode="numeric"
+                placeholder="🔒 PIN"
+                title="Personal PIN — this para types it once on their phone before logging scores. Leave blank for none. Push in Data Tracker after changing."
+                className="w-20 rounded border border-slate-200 px-2 py-1 text-xs tracking-widest focus:outline-none focus:ring-1 focus:ring-indigo-400"
+              />
+            )}
+            {!s.isTeacher && (
               <button
                 onClick={() => {
                   if (confirm(`Remove ${s.name}?`)) removeStaff(s.id);

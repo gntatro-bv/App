@@ -14,6 +14,8 @@ const CFG_KEY = "para-entry-config";
 const NAME_KEY = "para-entry-name";
 const PIN_KEY = "para-entry-pin";
 const OUTBOX_KEY = "para-entry-outbox";
+/** Personal PIN accepted on this device, keyed per para name. */
+const PPIN_KEY = (name: string) => `para-entry-ppin:${name}`;
 
 type Cfg = { url: string; anonKey: string; roomId: string };
 
@@ -49,6 +51,9 @@ export function ParaEntry() {
   const [pinInput, setPinInput] = useState("");
   const [pinOk, setPinOk] = useState(false);
   const [name, setName] = useState(localStorage.getItem(NAME_KEY) ?? "");
+  const [ppinInput, setPpinInput] = useState("");
+  // Bumped after a correct personal PIN so the derived check re-runs.
+  const [, setPpinNonce] = useState(0);
 
   const loadRoom = useCallback(async () => {
     if (!cfg) return;
@@ -166,6 +171,63 @@ export function ParaEntry() {
     );
   }
 
+  // Second gate: a personal PIN, only if the teacher set one for this para.
+  // Read fresh from localStorage each render (keyed by name) so switching
+  // names re-gates and a stored PIN never flashes the form.
+  const personalRequired = room.paraPins?.[name];
+  const personalOk =
+    !personalRequired ||
+    localStorage.getItem(PPIN_KEY(name)) === personalRequired;
+
+  if (!personalOk) {
+    return (
+      <Shell>
+        <p className="mb-1 text-center text-slate-700">
+          Enter <span className="font-semibold">{name}</span>'s personal PIN.
+        </p>
+        <p className="mb-3 text-center text-xs text-slate-500">
+          Not you?{" "}
+          <button
+            onClick={() => {
+              localStorage.removeItem(NAME_KEY);
+              setName("");
+              setPpinInput("");
+            }}
+            className="underline"
+          >
+            pick a different name
+          </button>
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ppinInput.trim() === personalRequired) {
+              localStorage.setItem(PPIN_KEY(name), personalRequired);
+              setPpinInput("");
+              setPpinNonce((n) => n + 1);
+            } else {
+              setPpinInput("");
+              alert("That personal PIN doesn't match.");
+            }
+          }}
+          className="flex justify-center gap-2"
+        >
+          <input
+            autoFocus
+            type="password"
+            value={ppinInput}
+            onChange={(e) => setPpinInput(e.target.value)}
+            inputMode="numeric"
+            className="w-32 rounded border border-slate-300 px-3 py-2 text-center text-xl tracking-widest"
+          />
+          <button className="rounded bg-indigo-600 px-4 py-2 font-medium text-white">
+            Enter
+          </button>
+        </form>
+      </Shell>
+    );
+  }
+
   return (
     <EntryScreen
       cfg={cfg}
@@ -174,6 +236,7 @@ export function ParaEntry() {
       onSwitchName={() => {
         localStorage.removeItem(NAME_KEY);
         setName("");
+        setPpinInput("");
       }}
       onRefresh={loadRoom}
     />

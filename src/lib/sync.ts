@@ -4,10 +4,13 @@ import type { GoalDef } from "../types";
  * Para-sync over Supabase's REST API (plain fetch — no SDK).
  *
  * Security model: the room id is an unguessable capability plus a short
- * PIN paras type once. The anon key only permits what the RLS policies
- * in SETUP_SQL allow. Student LAST names never leave the teacher's
- * device — the pushed room state carries first names and goal labels
- * only.
+ * room PIN paras type once. On top of that, each para can have a personal
+ * PIN they type once per device, so a name can't be picked and logged under
+ * by someone else. Both PINs sit in the room state in plaintext (like the
+ * room PIN always has): they gate who logs under which name, not anyone who
+ * already holds the link + anon key. The anon key only permits what the RLS
+ * policies in SETUP_SQL allow. Student LAST names never leave the teacher's
+ * device — the pushed room state carries first names and goal labels only.
  */
 
 export interface SyncConfig {
@@ -21,6 +24,8 @@ export interface SyncConfig {
 export interface RoomState {
   pin: string;
   paras: string[];
+  /** Para name → personal PIN. Absent name = no personal gate for them. */
+  paraPins?: Record<string, string>;
   students: { id: string; name: string; goals: GoalDef[] }[];
   pushedAt: string;
   /** Move already-scored goals to a separate section on the para page. */

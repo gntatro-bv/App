@@ -188,6 +188,24 @@ function StudentCard({ student }: { student: Student }) {
                 title="Max value — the upper bound of the graph and data entry"
                 className="w-16 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
               />
+              <span className="text-slate-400" title="Mastery target">
+                🎯
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={g.max}
+                value={g.target ?? ""}
+                onChange={(e) => {
+                  const t = e.target.value.trim();
+                  setGoal(g.id, {
+                    target: t === "" ? undefined : Math.max(0, Number(t) || 0),
+                  });
+                }}
+                placeholder="—"
+                title="IEP mastery target — drawn as a line on the trend"
+                className="w-16 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
+              />
               <button
                 onClick={() =>
                   updateStudent(student.id, {

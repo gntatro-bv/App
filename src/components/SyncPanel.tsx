@@ -33,9 +33,16 @@ export function SyncPanel() {
 
   const teacherName = staff.find((s) => s.isTeacher)?.name ?? "Teacher";
 
+  const activeParas = staff.filter((s) => s.active && !s.isTeacher);
+
   const buildRoomState = (): RoomState => ({
     pin: syncConfig?.pin ?? pin,
-    paras: staff.filter((s) => s.active && !s.isTeacher).map((s) => s.name),
+    paras: activeParas.map((s) => s.name),
+    paraPins: Object.fromEntries(
+      activeParas
+        .filter((s) => s.pin?.trim())
+        .map((s) => [s.name, s.pin!.trim()]),
+    ),
     students: students.map((st) => ({
       id: st.id,
       name: st.name,
@@ -225,6 +232,14 @@ export function SyncPanel() {
                 Paras see goals someone already scored today in a separate
                 "done" section (prevents double entries)
               </label>
+              <p className="w-full rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-600">
+                🔒 Give each para a personal PIN next to their name in the{" "}
+                <a href="#/schedule" className="text-indigo-600 underline">
+                  Staff panel
+                </a>
+                , then Push. They type it once on their own phone so no one
+                logs scores under someone else's name.
+              </p>
             </div>
           )}
         </div>

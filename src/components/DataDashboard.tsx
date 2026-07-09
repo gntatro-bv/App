@@ -387,7 +387,12 @@ function GoalSummary({
             Number of Samples
           </div>
         </div>
-        <Sparkline points={points} max={goal.max} unit={unit} />
+        <Sparkline
+          points={points}
+          max={goal.max}
+          unit={unit}
+          target={goal.target}
+        />
       </div>
       <div className="mt-1.5 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
         Last assessed:{" "}
@@ -399,19 +404,22 @@ function GoalSummary({
   );
 }
 
-/** Single-series trend, 0..max domain, emphasized endpoint. */
+/** Single-series trend, 0..max domain, emphasized endpoint, target line. */
 function Sparkline({
   points,
   max,
   unit,
+  target,
 }: {
   points: [string, number][];
   max: number;
   unit: string;
+  target?: number;
 }) {
   const W = 130;
   const H = 40;
   const PAD = 4;
+  const MET = "#16a34a";
   if (points.length === 0) {
     return (
       <svg width={W} height={H} aria-hidden="true">
@@ -433,13 +441,20 @@ function Sparkline({
   const y = (v: number) => H - PAD - (Math.min(v, max) / max) * (H - PAD * 2);
   const path = points.map(([, v], i) => `${x(i)},${y(v)}`).join(" ");
   const [lastDate, lastVal] = points[points.length - 1];
+  const targetY = target != null && target > 0 ? y(Math.min(target, max)) : null;
+  const met = target != null && lastVal >= target;
+  const end = met ? MET : LINE;
 
   return (
     <svg
       width={W}
       height={H}
       role="img"
-      aria-label={`Trend, latest ${lastVal}${unit} on ${lastDate}`}
+      aria-label={
+        target != null
+          ? `Trend, latest ${lastVal}${unit} on ${lastDate}, target ${target}${unit}${met ? " (met)" : ""}`
+          : `Trend, latest ${lastVal}${unit} on ${lastDate}`
+      }
     >
       <line
         x1={PAD}
@@ -449,6 +464,20 @@ function Sparkline({
         stroke="#e2e8f0"
         strokeWidth="1"
       />
+      {targetY != null && (
+        <line
+          x1={PAD}
+          y1={targetY}
+          x2={W - PAD}
+          y2={targetY}
+          stroke={MET}
+          strokeWidth="1"
+          strokeDasharray="3 2"
+          opacity="0.7"
+        >
+          <title>{`Target: ${target}${unit}`}</title>
+        </line>
+      )}
       {points.length > 1 && (
         <polyline
           points={path}
@@ -461,8 +490,8 @@ function Sparkline({
       )}
       {points.map(([d, v], i) => (
         <circle key={d} cx={x(i)} cy={y(v)} r={i === points.length - 1 ? 3.5 : 2}
-          fill={i === points.length - 1 ? LINE : "#ffffff"}
-          stroke={LINE}
+          fill={i === points.length - 1 ? end : "#ffffff"}
+          stroke={i === points.length - 1 ? end : LINE}
           strokeWidth="1.5"
         >
           <title>{`${formatDate(d)}: ${v}${unit}`}</title>

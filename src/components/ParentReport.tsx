@@ -189,7 +189,12 @@ function GoalReport({
         )}
       </p>
       {values.length > 0 && (
-        <GoalChart points={points} max={goal.max} unit={unit} />
+        <GoalChart
+          points={points}
+          max={goal.max}
+          unit={unit}
+          target={goal.target}
+        />
       )}
     </section>
   );
@@ -200,13 +205,16 @@ function GoalChart({
   points,
   max,
   unit,
+  target,
 }: {
   points: [string, number][];
   max: number;
   unit: string;
+  target?: number;
 }) {
   const W = 560;
   const H = 120;
+  const MET = "#16a34a";
   const PAD = { l: 34, r: 12, t: 8, b: 20 };
   const iw = W - PAD.l - PAD.r;
   const ih = H - PAD.t - PAD.b;
@@ -215,6 +223,9 @@ function GoalChart({
   const y = (v: number) => PAD.t + ih - (Math.min(v, max) / max) * ih;
   const path = points.map(([, v], i) => `${x(i)},${y(v)}`).join(" ");
   const last = points.length - 1;
+  const targetY = target != null && target > 0 ? y(Math.min(target, max)) : null;
+  const met = target != null && points[last][1] >= target;
+  const end = met ? MET : LINE;
 
   return (
     <svg
@@ -245,6 +256,30 @@ function GoalChart({
           </text>
         </g>
       ))}
+      {targetY != null && (
+        <>
+          <line
+            x1={PAD.l}
+            y1={targetY}
+            x2={W - PAD.r}
+            y2={targetY}
+            stroke={MET}
+            strokeWidth="1.5"
+            strokeDasharray="5 3"
+            opacity="0.8"
+          />
+          <text
+            x={W - PAD.r}
+            y={targetY - 3}
+            textAnchor="end"
+            fontSize="9"
+            fill={MET}
+          >
+            target {target}
+            {unit}
+          </text>
+        </>
+      )}
       {points.length > 1 && (
         <polyline
           points={path}
@@ -261,8 +296,8 @@ function GoalChart({
           cx={x(i)}
           cy={y(v)}
           r={i === last ? 4 : 2.5}
-          fill={i === last ? LINE : "#ffffff"}
-          stroke={LINE}
+          fill={i === last ? end : "#ffffff"}
+          stroke={i === last ? end : LINE}
           strokeWidth="1.5"
         >
           <title>{`${formatDate(d)}: ${v}${unit}`}</title>

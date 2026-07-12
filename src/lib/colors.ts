@@ -66,15 +66,25 @@ export const sessionSwatch: Record<SessionType, string> = {
 
 /**
  * Banner/chip look for a course: one kid → that kid's color; more than
- * one kid → neutral grey; no kid assigned (or no color picked yet) →
- * the session-type color.
+ * one kid → diagonal stripes of every assigned kid's color (kids with
+ * no color yet stripe grey); no kid assigned → the session-type color.
  */
 export function courseLook(
   course: Course,
   students: Student[],
 ): { className: string; style?: { background: string } } {
   if (course.studentIds.length > 1) {
-    return { className: "text-slate-900", style: { background: "#e2e8f0" } };
+    const colors = course.studentIds.map(
+      (id) => students.find((s) => s.id === id)?.color ?? "#e2e8f0",
+    );
+    const SEG = 10; // px per stripe
+    const stops = colors
+      .map((c, i) => `${c} ${i * SEG}px, ${c} ${(i + 1) * SEG}px`)
+      .join(", ");
+    return {
+      className: "text-slate-900",
+      style: { background: `repeating-linear-gradient(135deg, ${stops})` },
+    };
   }
   const st = students.find((s) => s.id === course.studentIds[0]);
   if (st?.color) {

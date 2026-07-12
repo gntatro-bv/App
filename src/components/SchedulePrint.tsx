@@ -39,9 +39,13 @@ export function SchedulePrint({ date }: { date?: string }) {
 
   return (
     <div className="mx-auto max-w-[1400px] p-3 print:p-0">
-      {/* Scale the sheet down slightly in print so the schedule, key, and
-          bus list always land together on ONE page. */}
-      <style>{`@media print { .sched-fit { zoom: 0.85; } }`}</style>
+      {/* Use nearly the whole sheet: slim margins (especially the bottom)
+          and a print scale tuned so the schedule, key, and bus list fill
+          ONE page as large as possible. */}
+      <style>{`@media print {
+        @page { size: letter landscape; margin: 0.2in 0.25in 0.12in 0.25in; }
+        .sched-fit { zoom: 0.95; }
+      }`}</style>
       <header className="mb-2 flex items-center justify-between gap-2 no-print">
         <a
           href="#/schedule"
@@ -58,7 +62,7 @@ export function SchedulePrint({ date }: { date?: string }) {
       </header>
 
       <div className="sched-fit">
-      <h1 className="mb-1 text-lg font-bold">
+      <h1 className="mb-0.5 text-xl font-bold">
         Program Schedule — {dayLabel(weekday)}, {formatDate(day)}
         {modified && (
           <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">
@@ -67,13 +71,23 @@ export function SchedulePrint({ date }: { date?: string }) {
         )}
       </h1>
 
-      <table className="w-full border-collapse text-[8px]">
+      <table className="w-full border-collapse text-[10px]">
         <thead>
           <tr className="bg-slate-800 text-white">
-            <th className="w-14 border border-slate-600 p-0.5">Time</th>
+            <th className="w-16 border border-slate-600 p-0.5 text-[12px] leading-tight">
+              Time
+            </th>
             {students.map((st) => (
-              <th key={st.id} className="border border-slate-600 p-0.5">
+              <th
+                key={st.id}
+                className="border border-slate-600 p-0.5 text-[13px] leading-tight"
+              >
                 {st.name}
+                {st.teacher && (
+                  <div className="text-[9px] font-normal leading-tight text-slate-300">
+                    {st.teacher}
+                  </div>
+                )}
               </th>
             ))}
           </tr>
@@ -81,7 +95,7 @@ export function SchedulePrint({ date }: { date?: string }) {
         <tbody>
           {MORSE_SEED.slotTimes.map((time, slot) => (
             <tr key={slot}>
-              <td className="border border-slate-300 bg-slate-50 p-0.5 text-center font-medium">
+              <td className="border border-slate-300 bg-slate-50 px-0.5 py-px text-center font-medium leading-none">
                 {time}
               </td>
               {students.map((st) => {
@@ -93,13 +107,13 @@ export function SchedulePrint({ date }: { date?: string }) {
                   <td
                     key={st.id}
                     style={{ backgroundColor: scheduleCellColor(cell, staff) }}
-                    className={`border border-slate-300 p-0.5 text-center leading-tight ${
+                    className={`border border-slate-300 px-0.5 py-px text-center leading-none ${
                       cell?.absent ? "text-white" : ""
                     }`}
                   >
                     {cell?.activity}
                     {cell?.service && !cell.absent && (
-                      <div className="text-[6px] font-semibold uppercase tracking-wide text-slate-600">
+                      <div className="mt-px text-[8px] font-semibold uppercase leading-none tracking-wide text-slate-600">
                         {serviceLabel[cell.service]}
                         {person ? ` · ${person.name}` : ""}
                       </div>
@@ -112,12 +126,12 @@ export function SchedulePrint({ date }: { date?: string }) {
         </tbody>
       </table>
 
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[9px] text-slate-700">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-700">
         <span className="font-bold uppercase tracking-wide">Key:</span>
         {activeStaff.map((s) => (
           <span key={s.id} className="flex items-center gap-1">
             <span
-              className="inline-block h-2.5 w-4 rounded-sm border border-slate-300"
+              className="inline-block h-3 w-5 rounded-sm border border-slate-300"
               style={{ backgroundColor: s.color }}
             />
             {s.name}
@@ -126,20 +140,20 @@ export function SchedulePrint({ date }: { date?: string }) {
         ))}
         <span className="flex items-center gap-1">
           <span
-            className="inline-block h-2.5 w-4 rounded-sm border border-slate-300"
+            className="inline-block h-3 w-5 rounded-sm border border-slate-300"
             style={{ backgroundColor: RELATED_SERVICE_COLOR }}
           />
           SLP / OT / PT pull-out
         </span>
         <span className="flex items-center gap-1">
           <span
-            className="inline-block h-2.5 w-4 rounded-sm border border-slate-300"
+            className="inline-block h-3 w-5 rounded-sm border border-slate-300"
             style={{ backgroundColor: ABSENT_COLOR }}
           />
           Absent
         </span>
         <span className="flex items-center gap-1">
-          <span className="inline-block h-2.5 w-4 rounded-sm border border-slate-300 bg-white" />
+          <span className="inline-block h-3 w-5 rounded-sm border border-slate-300 bg-white" />
           No staff assigned
         </span>
       </div>
@@ -147,7 +161,7 @@ export function SchedulePrint({ date }: { date?: string }) {
       {buses.length > 0 && (
         <div
           style={{ breakInside: "avoid" }}
-          className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-slate-200 pt-0.5 text-[9px] text-slate-700"
+          className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-slate-200 pt-0.5 text-[11px] text-slate-700"
         >
           <span className="font-bold uppercase tracking-wide">Buses:</span>
           {buses.map((b) => (

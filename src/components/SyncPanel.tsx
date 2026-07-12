@@ -4,10 +4,15 @@ import {
   SETUP_SQL,
   encodeParaLink,
   fetchEntriesSince,
+  fetchTeacherBackup,
   newRoomId,
   pushRoomState,
+  pushTeacherBackup,
   type RoomState,
 } from "../lib/sync";
+import { absentIdsOn } from "../lib/absences";
+import { fmtWhen, todayISO } from "../lib/days";
+import type { PersistedState } from "../state/usePlanStore";
 
 /**
  * Teacher-side controls for para sync: Supabase config, room + PIN,
@@ -24,6 +29,10 @@ export function SyncPanel() {
   const paraHideScored = usePlanStore((s) => s.paraHideScored);
   const setParaHideScored = usePlanStore((s) => s.setParaHideScored);
   const lastAutoSyncAt = usePlanStore((s) => s.lastAutoSyncAt);
+  const plans = usePlanStore((s) => s.plans);
+  const lastCloudBackupAt = usePlanStore((s) => s.lastCloudBackupAt);
+  const setLastCloudBackupAt = usePlanStore((s) => s.setLastCloudBackupAt);
+  const restoreBackup = usePlanStore((s) => s.restoreBackup);
 
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState(syncConfig?.url ?? "");
@@ -60,6 +69,7 @@ export function SyncPanel() {
     })),
     pushedAt: new Date().toISOString(),
     hideScored: paraHideScored,
+    absentToday: absentIdsOn(todayISO(), plans),
   });
 
   const save = () => {
@@ -72,8 +82,55 @@ export function SyncPanel() {
       anonKey: anonKey.trim(),
       pin: pin.trim(),
       roomId: syncConfig?.roomId ?? newRoomId(),
+      backupId: syncConfig?.backupId ?? newRoomId(),
     });
     setStatus("Saved. Now push to make the room live.");
+  };
+
+  const backupNow = async () => {
+    if (!syncConfig) return;
+    // Older saved configs predate backups — mint the private id once.
+    const cfg = syncConfig.backupId
+      ? syncConfig
+      : { ...syncConfig, backupId: newRoomId() };
+    if (cfg !== syncConfig) setSyncConfig(cfg);
+    setStatus("Backing up…");
+    try {
+      const raw = localStorage.getItem("lesson-plan-app");
+      if (!raw) throw new Error("nothing to back up");
+      await pushTeacherBackup(cfg, cfg.backupId!, JSON.parse(raw));
+      setLastCloudBackupAt(new Date().toISOString());
+      setStatus("Backed up to the cloud. ✓");
+    } catch (err) {
+      setStatus(`Backup failed: ${err instanceof Error ? err.message : "error"}`);
+    }
+  };
+
+  const restoreFromCloud = async () => {
+    if (!syncConfig?.backupId) {
+      setStatus("No cloud backup exists yet — press Back up now first.");
+      return;
+    }
+    setStatus("Checking for a backup…");
+    try {
+      const backup = await fetchTeacherBackup(syncConfig, syncConfig.backupId);
+      if (!backup) {
+        setStatus("No cloud backup found yet.");
+        return;
+      }
+      if (
+        !confirm(
+          `Replace EVERYTHING in this app with the cloud backup from ${fmtWhen(backup.savedAt)}?\n\nAnything changed since then will be lost.`,
+        )
+      )
+        return setStatus("Restore cancelled.");
+      const payload = backup.payload as { state?: PersistedState };
+      if (!payload?.state?.students) throw new Error("backup unreadable");
+      restoreBackup(payload.state);
+      setStatus(`Restored from the ${fmtWhen(backup.savedAt)} backup. ✓`);
+    } catch (err) {
+      setStatus(`Restore failed: ${err instanceof Error ? err.message : "error"}`);
+    }
   };
 
   const push = async () => {
@@ -250,6 +307,29 @@ export function SyncPanel() {
                 , then Push. They type it once on their own phone so no one
                 logs scores under someone else's name.
               </p>
+
+              <div className="flex w-full flex-wrap items-center gap-2 border-t border-slate-100 pt-2">
+                <span className="text-xs font-semibold text-slate-700">
+                  ☁ Cloud backup
+                </span>
+                <span className="text-xs text-slate-500">
+                  {lastCloudBackupAt
+                    ? `Last backup ${fmtWhen(lastCloudBackupAt)} · runs automatically once a day`
+                    : "Runs automatically once a day while the app is open"}
+                </span>
+                <button
+                  onClick={backupNow}
+                  className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50"
+                >
+                  Back up now
+                </button>
+                <button
+                  onClick={restoreFromCloud}
+                  className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100"
+                >
+                  Restore from backup…
+                </button>
+              </div>
             </div>
           )}
         </div>

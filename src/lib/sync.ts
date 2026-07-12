@@ -10,7 +10,10 @@ import type { GoalDef, PtItem } from "../types";
  * room PIN always has): they gate who logs under which name, not anyone who
  * already holds the link + anon key. The anon key only permits what the RLS
  * policies in SETUP_SQL allow. Student LAST names never leave the teacher's
- * device — the pushed room state carries first names and goal labels only.
+ * device in the ROOM state — it carries first names and goal labels only.
+ * The teacher's cloud backup (full app snapshot, including full names) is
+ * stored under a separate unguessable row id (backupId) that stays on the
+ * teacher's device and never appears in para links.
  */
 
 export interface SyncConfig {
@@ -18,6 +21,9 @@ export interface SyncConfig {
   anonKey: string;
   roomId: string;
   pin: string;
+  /** Private row id for the teacher's cloud backup. Never shared —
+   * unlike roomId it is not put into para links. */
+  backupId?: string;
 }
 
 /** A goal as the para page needs it: the definition plus the last date it
@@ -35,6 +41,9 @@ export interface RoomState {
   pushedAt: string;
   /** Move already-scored goals to a separate section on the para page. */
   hideScored?: boolean;
+  /** Student ids marked absent on the day this state was pushed. The
+   * para page only honors this when pushedAt is from today. */
+  absentToday?: string[];
 }
 
 export interface ParaEntry {
@@ -175,6 +184,48 @@ export async function fetchOwnEntriesToday(
   );
   if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
   return (await res.json()) as ParaEntry[];
+}
+
+/** Wrapper stored in the backup row so it can't be mistaken for a room. */
+export interface TeacherBackup {
+  kind: "teacher-backup";
+  savedAt: string;
+  /** The app's persisted snapshot ({ version, state } from localStorage). */
+  payload: unknown;
+}
+
+/** Upsert the teacher's full app snapshot under its private backupId. */
+export async function pushTeacherBackup(
+  cfg: SyncConfig,
+  backupId: string,
+  payload: unknown,
+): Promise<void> {
+  const state: TeacherBackup = {
+    kind: "teacher-backup",
+    savedAt: new Date().toISOString(),
+    payload,
+  };
+  const res = await fetch(rest(cfg, "rooms"), {
+    method: "POST",
+    headers: { ...headers(cfg), Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify([
+      { id: backupId, state, updated_at: new Date().toISOString() },
+    ]),
+  });
+  if (!res.ok) throw new Error(`Backup failed (${res.status})`);
+}
+
+export async function fetchTeacherBackup(
+  cfg: Pick<SyncConfig, "url" | "anonKey">,
+  backupId: string,
+): Promise<TeacherBackup | null> {
+  const res = await fetch(rest(cfg, `rooms?id=eq.${backupId}&select=state`), {
+    headers: headers(cfg),
+  });
+  if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+  const rows = (await res.json()) as { state: TeacherBackup }[];
+  const state = rows[0]?.state;
+  return state?.kind === "teacher-backup" ? state : null;
 }
 
 /** The para link carries everything except the PIN. */

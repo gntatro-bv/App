@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import type { GoalDef, Student } from "../types";
+import type { GoalDef, PtItem, Student } from "../types";
 import { SERVICES } from "../types";
 import { uid } from "../lib/defaults";
 import { MinutesDashboard } from "./ScheduleView";
@@ -90,6 +90,18 @@ function StudentCard({ student }: { student: Student }) {
         g.id === goalId ? { ...g, ...patch } : g,
       ),
     });
+
+  const setPt = (itemId: string, patch: Partial<PtItem>) =>
+    updateStudent(student.id, {
+      ptItems: (student.ptItems ?? []).map((x) =>
+        x.id === itemId ? { ...x, ...patch } : x,
+      ),
+    });
+
+  /** Which goal/PT row's directions+video editor is expanded. */
+  const [helpOpen, setHelpOpen] = useState<string | null>(null);
+  const hasHelp = (x: { directions?: string; videoUrl?: string }) =>
+    !!(x.directions?.trim() || x.videoUrl?.trim());
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
@@ -183,7 +195,8 @@ function StudentCard({ student }: { student: Student }) {
       {showGoals && (
         <div className="mt-1 flex flex-col gap-1">
           {student.goals.map((g) => (
-            <div key={g.id} className="flex items-center gap-1 text-xs">
+            <Fragment key={g.id}>
+            <div className="flex items-center gap-1 text-xs">
               <input
                 value={g.label}
                 onChange={(e) => setGoal(g.id, { label: e.target.value })}
@@ -226,6 +239,15 @@ function StudentCard({ student }: { student: Student }) {
                 me only
               </label>
               <button
+                onClick={() => setHelpOpen(helpOpen === g.id ? null : g.id)}
+                title="Directions & video model shown behind ⓘ on the para page"
+                className={`px-1 font-bold ${
+                  hasHelp(g) ? "text-indigo-600" : "text-slate-300"
+                }`}
+              >
+                ⓘ
+              </button>
+              <button
                 onClick={() =>
                   updateStudent(student.id, {
                     goals: student.goals.filter((x) => x.id !== g.id),
@@ -237,6 +259,14 @@ function StudentCard({ student }: { student: Student }) {
                 ×
               </button>
             </div>
+            {helpOpen === g.id && (
+              <HelpFields
+                directions={g.directions ?? ""}
+                videoUrl={g.videoUrl ?? ""}
+                onChange={(patch) => setGoal(g.id, patch)}
+              />
+            )}
+            </Fragment>
           ))}
           <button
             onClick={() =>
@@ -268,7 +298,8 @@ function StudentCard({ student }: { student: Student }) {
       {student.ptEnabled && (
         <div className="mt-1 flex flex-col gap-1">
           {(student.ptItems ?? []).map((p) => (
-            <div key={p.id} className="flex items-center gap-1 text-xs">
+            <Fragment key={p.id}>
+            <div className="flex items-center gap-1 text-xs">
               <input
                 value={p.label}
                 onChange={(e) =>
@@ -306,6 +337,15 @@ function StudentCard({ student }: { student: Student }) {
               />
               <span className="shrink-0 text-slate-400">/wk</span>
               <button
+                onClick={() => setHelpOpen(helpOpen === p.id ? null : p.id)}
+                title="Directions & video model shown behind ⓘ on the para page"
+                className={`px-1 font-bold ${
+                  hasHelp(p) ? "text-indigo-600" : "text-slate-300"
+                }`}
+              >
+                ⓘ
+              </button>
+              <button
                 onClick={() =>
                   updateStudent(student.id, {
                     ptItems: (student.ptItems ?? []).filter(
@@ -319,6 +359,14 @@ function StudentCard({ student }: { student: Student }) {
                 ×
               </button>
             </div>
+            {helpOpen === p.id && (
+              <HelpFields
+                directions={p.directions ?? ""}
+                videoUrl={p.videoUrl ?? ""}
+                onChange={(patch) => setPt(p.id, patch)}
+              />
+            )}
+            </Fragment>
           ))}
           <button
             onClick={() =>
@@ -335,6 +383,50 @@ function StudentCard({ student }: { student: Student }) {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Directions + video-model editor behind each row's ⓘ toggle. */
+function HelpFields({
+  directions,
+  videoUrl,
+  onChange,
+}: {
+  directions: string;
+  videoUrl: string;
+  onChange: (patch: { directions?: string; videoUrl?: string }) => void;
+}) {
+  return (
+    <div className="mb-1 ml-2 flex flex-col gap-1 rounded border border-indigo-100 bg-indigo-50/50 p-2 text-xs">
+      <label className="flex flex-col gap-0.5">
+        <span className="font-semibold text-slate-600">
+          Directions for paras (shown behind ⓘ)
+        </span>
+        <textarea
+          value={directions}
+          onChange={(e) => onChange({ directions: e.target.value })}
+          rows={3}
+          placeholder={"1. …\n2. …"}
+          className="rounded border border-slate-200 p-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+        />
+      </label>
+      <label className="flex flex-col gap-0.5">
+        <span className="font-semibold text-slate-600">
+          Video model link — Google Drive or YouTube, shared as "Anyone
+          with the link can view"
+        </span>
+        <input
+          value={videoUrl}
+          onChange={(e) => onChange({ videoUrl: e.target.value })}
+          placeholder="https://drive.google.com/file/d/…/view"
+          className="rounded border border-slate-200 px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+        />
+      </label>
+      <p className="text-[10px] text-slate-500">
+        The ⓘ button only appears on the para page when one of these is
+        filled in. Push in Para sync after changing.
+      </p>
     </div>
   );
 }

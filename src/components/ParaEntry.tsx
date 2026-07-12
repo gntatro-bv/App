@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { GoalDef } from "../types";
 import { fmtWhen, todayISO } from "../lib/days";
+import { videoEmbedUrl } from "../lib/video";
 import {
   decodeParaConfig,
   fetchEntriesForDate,
@@ -278,6 +279,12 @@ function EntryScreen({
     () => loadJSON<Entry[]>(OUTBOX_KEY) ?? [],
   );
   const [status, setStatus] = useState("");
+  /** ⓘ popup content: directions and/or a video model for one task. */
+  const [help, setHelp] = useState<{
+    title: string;
+    directions?: string;
+    videoUrl?: string;
+  } | null>(null);
 
   const student = room.students.find((s) => s.id === studentId);
 
@@ -481,6 +488,16 @@ function EntryScreen({
                     : submitted[`${student.id}:${g.id}`]
                 }
                 onChange={(v) => setDrafts({ ...drafts, [g.id]: v })}
+                onHelp={
+                  g.directions?.trim() || g.videoUrl?.trim()
+                    ? () =>
+                        setHelp({
+                          title: g.label,
+                          directions: g.directions,
+                          videoUrl: g.videoUrl,
+                        })
+                    : undefined
+                }
               />
             ))}
             {toDo.length === 0 && (
@@ -552,6 +569,24 @@ function EntryScreen({
                     className="h-5 w-5 accent-emerald-600"
                   />
                   <span className="text-sm font-semibold">{p.label}</span>
+                  {(p.directions?.trim() || p.videoUrl?.trim()) && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setHelp({
+                          title: p.label,
+                          directions: p.directions,
+                          videoUrl: p.videoUrl,
+                        });
+                      }}
+                      title="How to do this task"
+                      className="ml-auto rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-sm font-bold text-indigo-600"
+                    >
+                      ⓘ
+                    </button>
+                  )}
                 </label>
               ))}
               {ptToDo.length === 0 && (
@@ -606,6 +641,70 @@ function EntryScreen({
           Refresh names & goals
         </button>
       </p>
+
+      {help && <HelpSheet {...help} onClose={() => setHelp(null)} />}
+    </div>
+  );
+}
+
+/** The ⓘ popup: written directions and/or an embedded video model. */
+function HelpSheet({
+  title,
+  directions,
+  videoUrl,
+  onClose,
+}: {
+  title: string;
+  directions?: string;
+  videoUrl?: string;
+  onClose: () => void;
+}) {
+  const embed = videoUrl?.trim() ? videoEmbedUrl(videoUrl.trim()) : null;
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-4 shadow-xl"
+      >
+        <h2 className="mb-2 text-base font-bold">{title} — how to</h2>
+        {directions?.trim() && (
+          <p className="mb-3 whitespace-pre-line rounded bg-slate-50 p-3 text-sm text-slate-700">
+            {directions}
+          </p>
+        )}
+        {embed && (
+          <div className="mb-2 aspect-video w-full overflow-hidden rounded border border-slate-200">
+            <iframe
+              src={embed}
+              title={`${title} video model`}
+              allow="autoplay; encrypted-media"
+              allowFullScreen
+              className="h-full w-full"
+            />
+          </div>
+        )}
+        {videoUrl?.trim() && (
+          <a
+            href={videoUrl.trim()}
+            target="_blank"
+            rel="noreferrer"
+            className="mb-1 block text-center text-xs text-indigo-600 underline"
+          >
+            {embed
+              ? "Video not loading? Open it in a new tab ↗"
+              : "▶ Open the video ↗"}
+          </a>
+        )}
+        <button
+          onClick={onClose}
+          className="mt-2 w-full rounded bg-indigo-600 px-3 py-2 text-sm font-bold text-white hover:bg-indigo-700"
+        >
+          Close
+        </button>
+      </div>
     </div>
   );
 }
@@ -615,11 +714,13 @@ function GoalRow({
   draft,
   submitted,
   onChange,
+  onHelp,
 }: {
   goal: GoalDef;
   draft: string;
   submitted: { value: number; by: string; at?: string } | undefined;
   onChange: (v: string) => void;
+  onHelp?: () => void;
 }) {
   const unit = goal.type === "percent" ? "%" : ` / ${goal.max}`;
   return (
@@ -627,6 +728,20 @@ function GoalRow({
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold leading-tight">
           {goal.label}
+          {onHelp && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onHelp();
+              }}
+              title="How to do this task"
+              className="ml-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-1.5 text-xs font-bold text-indigo-600"
+            >
+              ⓘ
+            </button>
+          )}
         </span>
         {submitted !== undefined && (
           <span className="text-xs text-emerald-700">

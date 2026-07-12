@@ -33,6 +33,10 @@ export interface GoalDef {
   /** When true, this goal is hidden from the para page — only the teacher
    * enters scores for it (e.g. executive functioning). */
   teacherOnly?: boolean;
+  /** Written how-to shown behind the ⓘ button on the para page. */
+  directions?: string;
+  /** Video model (Google Drive/YouTube link) behind the ⓘ button. */
+  videoUrl?: string;
 }
 
 /** A PT routine task (stander, floor, peanut…) checked off once per day. */
@@ -41,6 +45,10 @@ export interface PtItem {
   label: string;
   /** Prescribed frequency, e.g. 3 = 3×/week. Optional. */
   weeklyTarget?: number;
+  /** Written how-to shown behind the ⓘ button on the para page. */
+  directions?: string;
+  /** Video model (Google Drive/YouTube link) behind the ⓘ button. */
+  videoUrl?: string;
 }
 
 export interface Student {

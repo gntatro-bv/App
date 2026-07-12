@@ -228,6 +228,16 @@ interface PlanStore extends PersistedState {
     date: string,
     value: number | null,
   ) => void;
+  /** Mark a PT task done for a date (once per day). */
+  setPtDone: (
+    studentId: string,
+    itemId: string,
+    date: string,
+    by: string,
+  ) => void;
+  /** Un-mark a PT task locally (para screens that already synced may
+   * still show it done for the rest of the day). */
+  clearPtDone: (studentId: string, itemId: string, date: string) => void;
   setSyncConfig: (cfg: SyncConfig | null) => void;
   /** Merge pulled para entries into student data with attribution.
    * Entries by skipName (the teacher's own mirrored entries) advance
@@ -570,6 +580,26 @@ export const usePlanStore = create<PlanStore>()(
           }),
         })),
 
+      setPtDone: (studentId, itemId, date, by) =>
+        set((state) => ({
+          students: state.students.map((st) => {
+            if (st.id !== studentId) return st;
+            const log = { ...(st.ptLog?.[itemId] ?? {}) };
+            log[date] = { by, at: new Date().toISOString() };
+            return { ...st, ptLog: { ...st.ptLog, [itemId]: log } };
+          }),
+        })),
+
+      clearPtDone: (studentId, itemId, date) =>
+        set((state) => ({
+          students: state.students.map((st) => {
+            if (st.id !== studentId) return st;
+            const log = { ...(st.ptLog?.[itemId] ?? {}) };
+            delete log[date];
+            return { ...st, ptLog: { ...st.ptLog, [itemId]: log } };
+          }),
+        })),
+
       setSyncConfig: (cfg) => set({ syncConfig: cfg }),
       setLastAutoSyncAt: (t) => set({ lastAutoSyncAt: t }),
 
@@ -581,6 +611,18 @@ export const usePlanStore = create<PlanStore>()(
           for (const e of entries) {
             if (e.created_at && e.created_at > newest) newest = e.created_at;
             if (skipName && e.para_name === skipName) continue;
+            // PT check-offs travel as goal_id "pt:<itemId>" → ptLog.
+            if (e.goal_id.startsWith("pt:")) {
+              const itemId = e.goal_id.slice(3);
+              students = students.map((st) => {
+                if (st.id !== e.student_id) return st;
+                if (!(st.ptItems ?? []).some((p) => p.id === itemId)) return st;
+                const log = { ...(st.ptLog?.[itemId] ?? {}) };
+                log[e.date] = { by: e.para_name, at: e.created_at };
+                return { ...st, ptLog: { ...st.ptLog, [itemId]: log } };
+              });
+              continue;
+            }
             students = students.map((st) => {
               if (st.id !== e.student_id) return st;
               const goal = st.goals.find((g) => g.id === e.goal_id);

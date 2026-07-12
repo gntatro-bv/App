@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { GoalDef, Student } from "../types";
-import { todayISO } from "../lib/days";
+import { fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
 import { classDays, formatDate } from "../lib/scheduling";
 import { insertEntries } from "../lib/sync";
 import { usePlanStore as store } from "../state/usePlanStore";
@@ -159,6 +159,91 @@ function mirrorEntry(studentId: string, goalId: string, date: string, value: num
   ]).catch(() => {});
 }
 
+/**
+ * PT routine for the selected student: teacher check-off (mirrors to
+ * para screens), times done this school week vs the prescribed target,
+ * and when/by whom it was last done.
+ */
+function PtPanel({ student, today }: { student: Student; today: string }) {
+  const setPtDone = usePlanStore((s) => s.setPtDone);
+  const clearPtDone = usePlanStore((s) => s.clearPtDone);
+  const staff = usePlanStore((s) => s.staff);
+  const teacherName = staff.find((s) => s.isTeacher)?.name ?? "Teacher";
+  const week = schoolWeekOf(today);
+  const items = student.ptItems ?? [];
+  if (!student.ptEnabled || items.length === 0) return null;
+
+  return (
+    <section className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
+      <h2 className="mb-2 text-sm font-bold text-slate-800">
+        🦵 {student.name}'s PT — this week
+      </h2>
+      <div className="flex flex-col gap-1.5">
+        {items.map((p) => {
+          const log = student.ptLog?.[p.id] ?? {};
+          const doneToday = !!log[today];
+          const weekCount = week.filter((d) => log[d]).length;
+          const doneDates = Object.keys(log).sort();
+          const lastDate = doneDates[doneDates.length - 1];
+          const last = lastDate ? log[lastDate] : undefined;
+          const met = p.weeklyTarget != null && weekCount >= p.weeklyTarget;
+          return (
+            <div
+              key={p.id}
+              className="flex flex-wrap items-center gap-2 text-sm"
+            >
+              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={doneToday}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setPtDone(student.id, p.id, today, teacherName);
+                      mirrorEntry(student.id, `pt:${p.id}`, today, 1);
+                    } else {
+                      clearPtDone(student.id, p.id, today);
+                    }
+                  }}
+                  title={
+                    doneToday
+                      ? "Un-check (para screens that already synced keep it done for today)"
+                      : "Mark done today — removes it from the para screens"
+                  }
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                <span className="truncate font-medium">{p.label}</span>
+              </label>
+              <span
+                className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-bold tabular-nums ${
+                  met
+                    ? "bg-emerald-600 text-white"
+                    : weekCount > 0
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-slate-200 text-slate-600"
+                }`}
+              >
+                {p.weeklyTarget != null
+                  ? `${weekCount}/${p.weeklyTarget} this wk`
+                  : `${weekCount}× this wk`}
+              </span>
+              <span className="w-48 shrink-0 text-right text-xs text-slate-500">
+                {last ? (
+                  <>
+                    Last: {last.at ? fmtWhen(last.at) : formatDate(lastDate!)} ·{" "}
+                    {last.by}
+                  </>
+                ) : (
+                  "Not done yet"
+                )}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function StudentData({ student }: { student: Student }) {
   const calendar = usePlanStore((s) => s.calendar);
   const setGoalValue = usePlanStore((s) => s.setGoalValue);
@@ -175,19 +260,24 @@ function StudentData({ student }: { student: Student }) {
 
   if (student.goals.length === 0) {
     return (
-      <p className="rounded border border-slate-200 bg-white p-6 text-center text-slate-500">
-        {student.name} has no IEP goals yet — add them on the{" "}
-        <a href="#/students" className="text-indigo-600 underline">
-          Students
-        </a>{" "}
-        page and they'll appear here as columns.
-      </p>
+      <>
+        <PtPanel student={student} today={today} />
+        <p className="rounded border border-slate-200 bg-white p-6 text-center text-slate-500">
+          {student.name} has no IEP goals yet — add them on the{" "}
+          <a href="#/students" className="text-indigo-600 underline">
+            Students
+          </a>{" "}
+          page and they'll appear here as columns.
+        </p>
+      </>
     );
   }
 
   return (
     <>
       <TodayEntry student={student} today={today} />
+
+      <PtPanel student={student} today={today} />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {student.goals.map((g) => (

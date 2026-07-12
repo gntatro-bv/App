@@ -4,7 +4,7 @@ import type { Course, Lesson } from "../types";
 import { DAYS } from "../types";
 import { courseLook } from "../lib/colors";
 import { todayISO } from "../lib/days";
-import { assignDates, parseISO, rotationOf } from "../lib/scheduling";
+import { assignDates, formatDate, parseISO, rotationOf } from "../lib/scheduling";
 
 interface DayLessons {
   course: Course;
@@ -99,6 +99,7 @@ export function MonthView() {
   const students = usePlanStore((s) => s.students);
   const overrides = usePlanStore((s) => s.scheduleOverrides);
   const setPinned = usePlanStore((s) => s.setPinned);
+  const addLesson = usePlanStore((s) => s.addLesson);
   const beginCourseStroke = usePlanStore((s) => s.beginCourseStroke);
   const undoCourses = usePlanStore((s) => s.undoCourses);
   const canUndo = usePlanStore((s) => s.courseHistory.length > 0);
@@ -112,6 +113,8 @@ export function MonthView() {
   const [month, setMonth] = useState(ym(anchor));
   const [weekStart, setWeekStart] = useState(() => mondayOf(anchor));
   const [dragOver, setDragOver] = useState<string | null>(null);
+  /** Date a new lesson is being created on (course picker open). */
+  const [newLessonDate, setNewLessonDate] = useState<string | null>(null);
 
   const lessonsByDate = useMemo(() => {
     const map = new Map<string, DayLessons[]>();
@@ -142,6 +145,24 @@ export function MonthView() {
     }
   };
 
+  /** New lesson locked to `date`, then straight into the editor. */
+  const createLesson = (courseId: string, date: string) => {
+    beginCourseStroke();
+    const id = addLesson(courseId, null, "");
+    setPinned(courseId, id, date);
+    setNewLessonDate(null);
+    window.location.hash = `#/lesson/${courseId}/${id}`;
+  };
+
+  const openNewLesson = (date: string) => {
+    if (courses.length === 0) {
+      window.location.hash = "#/year"; // create a course first
+      return;
+    }
+    if (courses.length === 1) createLesson(courses[0].id, date);
+    else setNewLessonDate(date);
+  };
+
   const renderCell = (date: string | null, di: number, tall: boolean) => {
     if (date === null) {
       return <td key={di} className="border border-slate-200 bg-slate-50" />;
@@ -168,8 +189,10 @@ export function MonthView() {
         }
         onDragLeave={() => setDragOver((v) => (v === date ? null : v))}
         onDrop={droppable ? (e) => onDrop(date, e) : undefined}
-        className={`${tall ? "h-72" : "h-28"} border border-slate-300 p-1 align-top ${
-          noSchool || !inTerm ? "bg-slate-100" : "bg-white"
+        onClick={droppable ? () => openNewLesson(date) : undefined}
+        title={droppable ? "Click to add a lesson on this day" : undefined}
+        className={`${tall ? "h-72" : "h-28"} group border border-slate-300 p-1 align-top ${
+          noSchool || !inTerm ? "bg-slate-100" : "cursor-pointer bg-white"
         } ${isToday ? "outline outline-2 -outline-offset-2 outline-indigo-500" : ""} ${
           dragOver === date ? "ring-2 ring-inset ring-indigo-400 bg-indigo-50" : ""
         }`}
@@ -197,11 +220,17 @@ export function MonthView() {
           {modified && (
             <a
               href="#/schedule"
+              onClick={(e) => e.stopPropagation()}
               title="Schedule changed for this date"
               className="text-[10px] font-semibold text-amber-600"
             >
               ✎
             </a>
+          )}
+          {droppable && (
+            <span className="ml-auto hidden text-[10px] font-semibold text-indigo-400 group-hover:inline">
+              + lesson
+            </span>
           )}
         </div>
         {noSchool ? (
@@ -218,6 +247,7 @@ export function MonthView() {
                   href={`#/lesson/${course.id}/${lesson.id}`}
                   data-lesson={lesson.id}
                   draggable
+                  onClick={(e) => e.stopPropagation()}
                   onDragStart={(e) => {
                     e.dataTransfer.setData(
                       "text/plain",
@@ -383,8 +413,9 @@ export function MonthView() {
             );
           })}
           <span className="ml-auto">
-            Drag a lesson to another day to move it (🔒 = locked to that
-            date) · ✎ = schedule changed · gray = no school
+            Click a day to add a lesson · Drag a lesson to another day to
+            move it (🔒 = locked to that date) · ✎ = schedule changed ·
+            gray = no school
           </span>
         </div>
       )}
@@ -396,6 +427,46 @@ export function MonthView() {
           </a>{" "}
           and its lessons will appear here.
         </p>
+      )}
+
+      {newLessonDate && (
+        <div
+          onClick={() => setNewLessonDate(null)}
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-4 shadow-xl"
+          >
+            <h2 className="mb-1 text-base font-bold">
+              New lesson — {formatDate(newLessonDate)}
+            </h2>
+            <p className="mb-3 text-xs text-slate-500">
+              Which course is this lesson for?
+            </p>
+            <div className="flex flex-col gap-1.5">
+              {courses.map((c) => {
+                const look = chipStyle(c);
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => createLesson(c.id, newLessonDate)}
+                    className={`rounded px-3 py-2 text-left text-sm font-semibold hover:ring-2 hover:ring-indigo-400 ${look.className}`}
+                    style={look.style}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              onClick={() => setNewLessonDate(null)}
+              className="mt-3 w-full rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

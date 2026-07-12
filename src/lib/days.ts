@@ -17,6 +17,33 @@ export function todayISO(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** Short "when logged" label, e.g. "Jul 9, 2:35 PM". Empty if unknown. */
+export function fmtWhen(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** Mon–Fri ISO dates of the school week containing `iso`. */
+export function schoolWeekOf(iso: string): string[] {
+  const [y, m, d] = iso.split("-").map(Number);
+  const base = new Date(y, m - 1, d);
+  const wd = base.getDay();
+  base.setDate(base.getDate() - (wd === 0 ? 6 : wd - 1)); // to Monday
+  const p = (n: number) => String(n).padStart(2, "0");
+  return [0, 1, 2, 3, 4].map((i) => {
+    const x = new Date(base);
+    x.setDate(x.getDate() + i);
+    return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`;
+  });
+}
+
 /** The concrete date a plan's DayKey falls on, from its weekOf date. */
 export function dateForDay(weekOfISO: string, day: DayKey): string {
   const [y, m, d] = weekOfISO.split("-").map(Number);

@@ -253,6 +253,88 @@ function StudentCard({ student }: { student: Student }) {
           </button>
         </div>
       )}
+
+      <label className="mt-2 flex items-center gap-2 text-xs font-medium">
+        <input
+          type="checkbox"
+          checked={!!student.ptEnabled}
+          onChange={(e) =>
+            updateStudent(student.id, { ptEnabled: e.target.checked })
+          }
+          className="h-4 w-4 accent-indigo-600"
+        />
+        PT routine — paras check tasks off on their page (stander, floor…)
+      </label>
+      {student.ptEnabled && (
+        <div className="mt-1 flex flex-col gap-1">
+          {(student.ptItems ?? []).map((p) => (
+            <div key={p.id} className="flex items-center gap-1 text-xs">
+              <input
+                value={p.label}
+                onChange={(e) =>
+                  updateStudent(student.id, {
+                    ptItems: (student.ptItems ?? []).map((x) =>
+                      x.id === p.id ? { ...x, label: e.target.value } : x,
+                    ),
+                  })
+                }
+                className="w-full rounded border border-slate-200 px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+              />
+              <span className="shrink-0 text-slate-500">target</span>
+              <input
+                type="number"
+                min={1}
+                max={5}
+                value={p.weeklyTarget ?? ""}
+                onChange={(e) => {
+                  const t = e.target.value.trim();
+                  updateStudent(student.id, {
+                    ptItems: (student.ptItems ?? []).map((x) =>
+                      x.id === p.id
+                        ? {
+                            ...x,
+                            weeklyTarget:
+                              t === "" ? undefined : Math.max(1, Number(t) || 1),
+                          }
+                        : x,
+                    ),
+                  });
+                }}
+                placeholder="—"
+                title="Prescribed times per week (optional), e.g. 3 for 3×/week"
+                className="w-12 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
+              />
+              <span className="shrink-0 text-slate-400">/wk</span>
+              <button
+                onClick={() =>
+                  updateStudent(student.id, {
+                    ptItems: (student.ptItems ?? []).filter(
+                      (x) => x.id !== p.id,
+                    ),
+                  })
+                }
+                className="px-1 text-rose-600"
+                title="Remove PT task"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            onClick={() =>
+              updateStudent(student.id, {
+                ptItems: [
+                  ...(student.ptItems ?? []),
+                  { id: uid(), label: "New PT task" },
+                ],
+              })
+            }
+            className="self-start rounded bg-slate-100 px-2 py-1 text-xs hover:bg-slate-200"
+          >
+            + Add PT task
+          </button>
+        </div>
+      )}
     </div>
   );
 }

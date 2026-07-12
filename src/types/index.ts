@@ -35,6 +35,14 @@ export interface GoalDef {
   teacherOnly?: boolean;
 }
 
+/** A PT routine task (stander, floor, peanut…) checked off once per day. */
+export interface PtItem {
+  id: string;
+  label: string;
+  /** Prescribed frequency, e.g. 3 = 3×/week. Optional. */
+  weeklyTarget?: number;
+}
+
 export interface Student {
   id: string;
   /** Short display name used in schedule columns (e.g. "Maggie"). */
@@ -52,6 +60,11 @@ export interface Student {
   data: Record<string, Record<string, number>>;
   /** Who logged a point (para name), when it came in via sync. */
   dataBy?: Record<string, Record<string, string>>;
+  /** Show the PT section for this student on the para page. */
+  ptEnabled?: boolean;
+  ptItems?: PtItem[];
+  /** itemId → dateISO → who did it + when (once per day). */
+  ptLog?: Record<string, Record<string, { by: string; at?: string }>>;
 }
 
 /** A staff member who can cover schedule blocks (teacher or para). */

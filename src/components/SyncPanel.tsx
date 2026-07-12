@@ -56,6 +56,7 @@ export function SyncPanel() {
             dates.length > 0 ? dates[dates.length - 1] : undefined;
           return { ...g, lastAssessed };
         }),
+      pt: st.ptEnabled && st.ptItems?.length ? st.ptItems : undefined,
     })),
     pushedAt: new Date().toISOString(),
     hideScored: paraHideScored,

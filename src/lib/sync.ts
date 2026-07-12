@@ -1,4 +1,4 @@
-import type { GoalDef } from "../types";
+import type { GoalDef, PtItem } from "../types";
 
 /**
  * Para-sync over Supabase's REST API (plain fetch — no SDK).
@@ -30,7 +30,8 @@ export interface RoomState {
   paras: string[];
   /** Para name → personal PIN. Absent name = no personal gate for them. */
   paraPins?: Record<string, string>;
-  students: { id: string; name: string; goals: PushedGoal[] }[];
+  /** PT check-offs sync as entries with goal_id "pt:<itemId>", value 1. */
+  students: { id: string; name: string; goals: PushedGoal[]; pt?: PtItem[] }[];
   pushedAt: string;
   /** Move already-scored goals to a separate section on the para page. */
   hideScored?: boolean;

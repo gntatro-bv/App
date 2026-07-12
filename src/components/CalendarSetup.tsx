@@ -41,7 +41,10 @@ export function CalendarSetup() {
         >
           ← Year Planner
         </a>
-        <h1 className="text-xl font-bold">School Calendar</h1>
+        <h1 className="text-xl font-bold">Date Input</h1>
+        <span className="text-sm text-slate-500">
+          Term dates, school days & no-school days
+        </span>
       </header>
 
       <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">

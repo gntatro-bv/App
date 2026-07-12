@@ -40,6 +40,8 @@ export interface Student {
   /** Short display name used in schedule columns (e.g. "Emery"). */
   name: string;
   fullName: string;
+  /** Hex color for this student's lessons on the Calendar. */
+  color?: string;
   /** Required IEP service minutes per week. */
   targets: Record<Service, number>;
   /** IEP goal definitions — used by data logging. */

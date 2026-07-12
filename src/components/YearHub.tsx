@@ -37,13 +37,13 @@ export function YearHub() {
               href="#/year/month"
               className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
             >
-              🗓 Month view
+              🗓 Calendar
             </a>
             <a
               href="#/year/calendar"
               className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
             >
-              📅 Calendar
+              📅 Date Input
             </a>
             <a
               href="#/templates"
@@ -77,7 +77,7 @@ export function YearHub() {
             <>
               No term dates set —{" "}
               <a href="#/year/calendar" className="text-indigo-600 underline">
-                set up the calendar
+                enter them in Date Input
               </a>{" "}
               first.
             </>

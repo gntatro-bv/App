@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import { sessionColor } from "../lib/colors";
+import { courseLook } from "../lib/colors";
 import {
   assignDates,
   classDays,
@@ -103,6 +103,7 @@ export function YearHub() {
               .map((id) => students.find((st) => st.id === id)?.name)
               .filter(Boolean)
               .join(", ");
+            const look = courseLook(course, students);
             return (
               <a
                 key={course.id}
@@ -110,7 +111,8 @@ export function YearHub() {
                 className="rounded-lg border border-slate-200 bg-white shadow-sm hover:border-indigo-300"
               >
                 <div
-                  className={`rounded-t-lg px-3 py-2 font-bold ${sessionColor[course.type]}`}
+                  className={`rounded-t-lg px-3 py-2 font-bold ${look.className}`}
+                  style={look.style}
                 >
                   {course.name}
                 </div>

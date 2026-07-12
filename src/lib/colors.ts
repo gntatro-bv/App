@@ -1,4 +1,12 @@
-import type { CellStyle, ScheduleCell, Service, SessionType, StaffMember } from "../types";
+import type {
+  CellStyle,
+  Course,
+  ScheduleCell,
+  Service,
+  SessionType,
+  StaffMember,
+  Student,
+} from "../types";
 
 /** Speech (SLP), OT, and PT blocks are always this color. */
 export const RELATED_SERVICE_COLOR = "#ff9900";
@@ -55,6 +63,25 @@ export const sessionSwatch: Record<SessionType, string> = {
   para: "bg-green-200",
   independent: "bg-white border border-slate-300",
 };
+
+/**
+ * Banner/chip look for a course: one kid → that kid's color; more than
+ * one kid → neutral grey; no kid assigned (or no color picked yet) →
+ * the session-type color.
+ */
+export function courseLook(
+  course: Course,
+  students: Student[],
+): { className: string; style?: { background: string } } {
+  if (course.studentIds.length > 1) {
+    return { className: "text-slate-900", style: { background: "#e2e8f0" } };
+  }
+  const st = students.find((s) => s.id === course.studentIds[0]);
+  if (st?.color) {
+    return { className: "text-slate-900", style: { background: st.color } };
+  }
+  return { className: sessionColor[course.type] };
+}
 
 export const cellStyleClass: Record<CellStyle, string> = {
   normal: "bg-white",

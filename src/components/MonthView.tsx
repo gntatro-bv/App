@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { Course, Lesson } from "../types";
 import { DAYS } from "../types";
-import { sessionColor } from "../lib/colors";
+import { courseLook } from "../lib/colors";
 import { todayISO } from "../lib/days";
 import { assignDates, parseISO, rotationOf } from "../lib/scheduling";
 
@@ -126,17 +126,8 @@ export function MonthView() {
     return map;
   }, [courses, calendar]);
 
-  /** Chip look: the course's first colored student wins; else type color. */
-  const chipStyle = (
-    course: Course,
-  ): { className: string; style?: React.CSSProperties } => {
-    const st = course.studentIds
-      .map((id) => students.find((s) => s.id === id))
-      .find((s) => s?.color);
-    if (st?.color)
-      return { className: "text-slate-900", style: { background: st.color } };
-    return { className: sessionColor[course.type] };
-  };
+  /** Chip look: one kid → their color; several kids → grey; else type color. */
+  const chipStyle = (course: Course) => courseLook(course, students);
 
   const onDrop = (date: string, e: React.DragEvent) => {
     e.preventDefault();

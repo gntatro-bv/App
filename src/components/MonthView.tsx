@@ -271,8 +271,10 @@ export function MonthView() {
   const switchView = (v: "month" | "week") => {
     if (v === view) return;
     if (v === "week") {
-      // Land on today's week when it's in the displayed month, else week 1.
-      setWeekStart(mondayOf(ym(today) === month ? today : `${month}-01`));
+      // Land on today's week when it's in the displayed month, else the
+      // month's first week that has weekdays in it.
+      const first = monthWeeks(month)[0]?.find((d) => d !== null);
+      setWeekStart(mondayOf(ym(today) === month ? today : first ?? `${month}-01`));
     } else {
       setMonth(ym(shiftDays(weekStart, 2))); // midweek picks the right month
     }

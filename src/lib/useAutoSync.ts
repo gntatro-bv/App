@@ -1,8 +1,27 @@
 import { useEffect } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import { fetchEntriesSince } from "./sync";
+import { fetchEntriesSince, pushTeacherBackup } from "./sync";
 
 const INTERVAL_MS = 120_000; // every 2 minutes
+const BACKUP_EVERY_MS = 20 * 60 * 60 * 1000; // ~daily (20h)
+
+/** Once a day, snapshot the whole persisted app state to the cloud. */
+async function maybeBackup() {
+  const s = usePlanStore.getState();
+  if (!s.syncConfig) return;
+  let backupId = s.syncConfig.backupId;
+  if (!backupId) {
+    // Older saved configs predate backups — mint the private id once.
+    backupId = crypto.randomUUID();
+    s.setSyncConfig({ ...s.syncConfig, backupId });
+  }
+  const last = s.lastCloudBackupAt ? Date.parse(s.lastCloudBackupAt) : 0;
+  if (Date.now() - last < BACKUP_EVERY_MS) return;
+  const raw = localStorage.getItem("lesson-plan-app");
+  if (!raw) return;
+  await pushTeacherBackup(s.syncConfig, backupId, JSON.parse(raw));
+  s.setLastCloudBackupAt(new Date().toISOString());
+}
 
 /**
  * Auto-pull para scores app-wide whenever sync is configured (teacher
@@ -33,6 +52,7 @@ export function useAutoSync() {
             minute: "2-digit",
           }),
         );
+        await maybeBackup();
       } catch {
         /* transient network hiccups are fine; next tick retries */
       }

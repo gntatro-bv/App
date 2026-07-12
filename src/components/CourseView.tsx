@@ -2,7 +2,7 @@ import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { Course, DayKey } from "../types";
 import { DAYS, SESSION_TYPES } from "../types";
-import { sessionColor } from "../lib/colors";
+import { courseLook } from "../lib/colors";
 import {
   assignDates,
   formatDate,
@@ -42,6 +42,7 @@ export function CourseView({ courseId }: Props) {
 
   const sched = assignDates(calendar, course);
   const overflowNow = sched.filter((s) => s.date === null).length;
+  const look = courseLook(course, store.students);
 
   /** Bump with overflow warning when the shift pushes lessons off the end. */
   const doBump = (itemId: string, n: number) => {
@@ -193,7 +194,8 @@ export function CourseView({ courseId }: Props) {
                 <>
                   <a
                     href={`#/lesson/${course.id}/${item.id}`}
-                    className={`flex-1 truncate rounded px-2 py-1 text-sm font-medium hover:ring-1 hover:ring-indigo-300 ${sessionColor[course.type]}`}
+                    className={`flex-1 truncate rounded px-2 py-1 text-sm font-medium hover:ring-1 hover:ring-indigo-300 ${look.className}`}
+                    style={look.style}
                   >
                     {pinned && <span title="Locked to date">🔒 </span>}
                     {item.title || "(untitled lesson)"}

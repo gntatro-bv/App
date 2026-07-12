@@ -24,6 +24,7 @@ export function SchedulePrint({ date }: { date?: string }) {
   const schedule = usePlanStore((s) => s.masterSchedule);
   const overrides = usePlanStore((s) => s.scheduleOverrides);
   const staff = usePlanStore((s) => s.staff);
+  const buses = usePlanStore((s) => s.buses);
 
   const day = date ?? todayISO();
   const weekday = dayKeyOf(day) ?? todayDayKey();
@@ -138,6 +139,20 @@ export function SchedulePrint({ date }: { date?: string }) {
           No staff assigned
         </span>
       </div>
+
+      {buses.length > 0 && (
+        <div
+          style={{ breakInside: "avoid" }}
+          className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-slate-200 pt-1 text-[9px] text-slate-700"
+        >
+          <span className="font-bold uppercase tracking-wide">Buses:</span>
+          {buses.map((b) => (
+            <span key={b.id}>
+              <span className="font-semibold">{b.label}:</span> {b.riders}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

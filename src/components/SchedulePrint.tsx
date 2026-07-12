@@ -39,6 +39,9 @@ export function SchedulePrint({ date }: { date?: string }) {
 
   return (
     <div className="mx-auto max-w-[1400px] p-3 print:p-0">
+      {/* Scale the sheet down slightly in print so the schedule, key, and
+          bus list always land together on ONE page. */}
+      <style>{`@media print { .sched-fit { zoom: 0.85; } }`}</style>
       <header className="mb-2 flex items-center justify-between gap-2 no-print">
         <a
           href="#/schedule"
@@ -54,6 +57,7 @@ export function SchedulePrint({ date }: { date?: string }) {
         </button>
       </header>
 
+      <div className="sched-fit">
       <h1 className="mb-1 text-lg font-bold">
         Program Schedule — {dayLabel(weekday)}, {formatDate(day)}
         {modified && (
@@ -143,7 +147,7 @@ export function SchedulePrint({ date }: { date?: string }) {
       {buses.length > 0 && (
         <div
           style={{ breakInside: "avoid" }}
-          className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-slate-200 pt-1 text-[9px] text-slate-700"
+          className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-t border-slate-200 pt-0.5 text-[9px] text-slate-700"
         >
           <span className="font-bold uppercase tracking-wide">Buses:</span>
           {buses.map((b) => (
@@ -153,6 +157,7 @@ export function SchedulePrint({ date }: { date?: string }) {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -95,13 +95,24 @@ function StudentCard({ student }: { student: Student }) {
     <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="flex flex-col gap-1">
-          <input
-            value={student.name}
-            onChange={(e) =>
-              updateStudent(student.id, { name: e.target.value })
-            }
-            className="w-32 rounded border border-transparent px-1 text-base font-bold hover:border-slate-300 focus:border-slate-300 focus:outline-none"
-          />
+          <div className="flex items-center gap-1.5">
+            <input
+              value={student.name}
+              onChange={(e) =>
+                updateStudent(student.id, { name: e.target.value })
+              }
+              className="w-32 rounded border border-transparent px-1 text-base font-bold hover:border-slate-300 focus:border-slate-300 focus:outline-none"
+            />
+            <input
+              type="color"
+              value={student.color ?? "#e2e8f0"}
+              onChange={(e) =>
+                updateStudent(student.id, { color: e.target.value })
+              }
+              title="Student color — colors their lessons on the Calendar"
+              className="h-6 w-8 cursor-pointer rounded border border-slate-300"
+            />
+          </div>
           <input
             value={student.fullName}
             onChange={(e) =>

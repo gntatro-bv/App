@@ -4,7 +4,7 @@ import type { Course, Lesson } from "../types";
 import { DAYS } from "../types";
 import { sessionColor } from "../lib/colors";
 import { todayISO } from "../lib/days";
-import { assignDates, rotationOf } from "../lib/scheduling";
+import { assignDates, parseISO, rotationOf } from "../lib/scheduling";
 
 interface DayLessons {
   course: Course;
@@ -13,6 +13,11 @@ interface DayLessons {
 
 function ym(iso: string): string {
   return iso.slice(0, 7);
+}
+
+function toISO(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 function monthLabel(month: string): string {
@@ -27,6 +32,31 @@ function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split("-").map(Number);
   const d = new Date(y, m - 1 + delta, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Monday of the week containing this date. */
+function mondayOf(iso: string): string {
+  const d = parseISO(iso);
+  const wd = d.getDay();
+  d.setDate(d.getDate() - (wd === 0 ? 6 : wd - 1));
+  return toISO(d);
+}
+
+function shiftDays(iso: string, n: number): string {
+  const d = parseISO(iso);
+  d.setDate(d.getDate() + n);
+  return toISO(d);
+}
+
+/** Mon–Fri of the week starting at `monday`. */
+function weekDates(monday: string): string[] {
+  return [0, 1, 2, 3, 4].map((i) => shiftDays(monday, i));
+}
+
+function weekLabel(monday: string): string {
+  const a = parseISO(monday);
+  const b = parseISO(shiftDays(monday, 4));
+  return `${a.toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${b.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`;
 }
 
 /** Mon–Fri weeks covering the month; days outside the month are null. */
@@ -57,17 +87,31 @@ function monthWeeks(month: string): (string | null)[][] {
   return weeks;
 }
 
-/** Month calendar: every course's lessons laid out on real dates. */
+/**
+ * Calendar: every course's lessons laid out on real dates, in a month or
+ * week layout. Lessons can be dragged to another day — dropping locks
+ * (pins) the lesson to that date and the rest of the sequence flows
+ * around it, exactly like the 🔒 pin in the course view.
+ */
 export function MonthView() {
   const calendar = usePlanStore((s) => s.calendar);
   const courses = usePlanStore((s) => s.courses);
+  const students = usePlanStore((s) => s.students);
   const overrides = usePlanStore((s) => s.scheduleOverrides);
+  const setPinned = usePlanStore((s) => s.setPinned);
+  const beginCourseStroke = usePlanStore((s) => s.beginCourseStroke);
+  const undoCourses = usePlanStore((s) => s.undoCourses);
+  const canUndo = usePlanStore((s) => s.courseHistory.length > 0);
+
   const today = todayISO();
-  const [month, setMonth] = useState(
-    ym(today >= calendar.termStart && today <= calendar.termEnd
+  const anchor =
+    today >= calendar.termStart && today <= calendar.termEnd
       ? today
-      : calendar.termStart || today),
-  );
+      : calendar.termStart || today;
+  const [view, setView] = useState<"month" | "week">("month");
+  const [month, setMonth] = useState(ym(anchor));
+  const [weekStart, setWeekStart] = useState(() => mondayOf(anchor));
+  const [dragOver, setDragOver] = useState<string | null>(null);
 
   const lessonsByDate = useMemo(() => {
     const map = new Map<string, DayLessons[]>();
@@ -82,7 +126,158 @@ export function MonthView() {
     return map;
   }, [courses, calendar]);
 
-  const weeks = monthWeeks(month);
+  /** Chip look: the course's first colored student wins; else type color. */
+  const chipStyle = (
+    course: Course,
+  ): { className: string; style?: React.CSSProperties } => {
+    const st = course.studentIds
+      .map((id) => students.find((s) => s.id === id))
+      .find((s) => s?.color);
+    if (st?.color)
+      return { className: "text-slate-900", style: { background: st.color } };
+    return { className: sessionColor[course.type] };
+  };
+
+  const onDrop = (date: string, e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(null);
+    try {
+      const { c, l, d } = JSON.parse(e.dataTransfer.getData("text/plain"));
+      if (typeof c !== "string" || typeof l !== "string" || d === date) return;
+      beginCourseStroke();
+      setPinned(c, l, date);
+    } catch {
+      /* not a lesson payload */
+    }
+  };
+
+  const renderCell = (date: string | null, di: number, tall: boolean) => {
+    if (date === null) {
+      return <td key={di} className="border border-slate-200 bg-slate-50" />;
+    }
+    const inTerm = date >= calendar.termStart && date <= calendar.termEnd;
+    const noSchool = calendar.noSchoolDays[date];
+    const rotation = inTerm && !noSchool ? rotationOf(calendar, date) : "";
+    const dayLessons = lessonsByDate.get(date) ?? [];
+    const isToday = date === today;
+    const modified = !!overrides[date];
+    const droppable = inTerm && !noSchool;
+    return (
+      <td
+        key={di}
+        data-date={date}
+        onDragOver={
+          droppable
+            ? (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (dragOver !== date) setDragOver(date);
+              }
+            : undefined
+        }
+        onDragLeave={() => setDragOver((v) => (v === date ? null : v))}
+        onDrop={droppable ? (e) => onDrop(date, e) : undefined}
+        className={`${tall ? "h-72" : "h-28"} border border-slate-300 p-1 align-top ${
+          noSchool || !inTerm ? "bg-slate-100" : "bg-white"
+        } ${isToday ? "outline outline-2 -outline-offset-2 outline-indigo-500" : ""} ${
+          dragOver === date ? "ring-2 ring-inset ring-indigo-400 bg-indigo-50" : ""
+        }`}
+      >
+        <div className="mb-0.5 flex items-center gap-1 text-xs">
+          <span
+            className={`font-bold ${
+              isToday
+                ? "rounded-full bg-indigo-600 px-1.5 text-white"
+                : "text-slate-700"
+            }`}
+          >
+            {Number(date.slice(8, 10))}
+          </span>
+          {tall && (
+            <span className="text-[10px] text-slate-400">
+              {parseISO(date).toLocaleDateString(undefined, { month: "short" })}
+            </span>
+          )}
+          {rotation && (
+            <span className="rounded bg-slate-200 px-1 text-[10px] font-bold">
+              {rotation}
+            </span>
+          )}
+          {modified && (
+            <a
+              href="#/schedule"
+              title="Schedule changed for this date"
+              className="text-[10px] font-semibold text-amber-600"
+            >
+              ✎
+            </a>
+          )}
+        </div>
+        {noSchool ? (
+          <div className="text-[11px] font-medium italic text-slate-500">
+            {noSchool}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-0.5 overflow-hidden">
+            {dayLessons.map(({ course, lesson }) => {
+              const look = chipStyle(course);
+              return (
+                <a
+                  key={lesson.id}
+                  href={`#/lesson/${course.id}/${lesson.id}`}
+                  data-lesson={lesson.id}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(
+                      "text/plain",
+                      JSON.stringify({ c: course.id, l: lesson.id, d: date }),
+                    );
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  title={`${course.name}: ${lesson.title} — drag to another day to move it`}
+                  className={`cursor-grab rounded px-1 py-0.5 text-[11px] font-medium leading-tight hover:ring-1 hover:ring-indigo-400 active:cursor-grabbing ${
+                    tall ? "whitespace-normal" : "truncate"
+                  } ${look.className}`}
+                  style={look.style}
+                >
+                  {lesson.pinnedDate ? "🔒 " : ""}
+                  {tall && (
+                    <span className="mr-1 text-[10px] font-semibold opacity-70">
+                      {course.name}:
+                    </span>
+                  )}
+                  {lesson.title || "(untitled)"}
+                </a>
+              );
+            })}
+          </div>
+        )}
+      </td>
+    );
+  };
+
+  const weeks = view === "month" ? monthWeeks(month) : [weekDates(weekStart)];
+  const periodLabel =
+    view === "month" ? monthLabel(month) : weekLabel(weekStart);
+
+  const nav = (delta: number) => {
+    if (view === "month") setMonth(shiftMonth(month, delta));
+    else setWeekStart(shiftDays(weekStart, delta * 7));
+  };
+  const goToday = () => {
+    if (view === "month") setMonth(ym(today));
+    else setWeekStart(mondayOf(today));
+  };
+  const switchView = (v: "month" | "week") => {
+    if (v === view) return;
+    if (v === "week") {
+      // Land on today's week when it's in the displayed month, else week 1.
+      setWeekStart(mondayOf(ym(today) === month ? today : `${month}-01`));
+    } else {
+      setMonth(ym(shiftDays(weekStart, 2))); // midweek picks the right month
+    }
+    setView(v);
+  };
 
   return (
     <div className="mx-auto max-w-6xl p-4">
@@ -94,23 +289,60 @@ export function MonthView() {
           >
             ← Year Planner
           </a>
-          <h1 className="text-xl font-bold">{monthLabel(month)}</h1>
+          <h1 className="text-xl font-bold">Calendar</h1>
+          <span className="text-lg font-semibold text-slate-600">
+            {periodLabel}
+          </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="mr-1 flex overflow-hidden rounded border border-slate-300">
+            <button
+              onClick={() => switchView("month")}
+              className={`px-3 py-1.5 text-sm font-medium ${
+                view === "month"
+                  ? "bg-slate-800 text-white"
+                  : "bg-white text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              Month
+            </button>
+            <button
+              onClick={() => switchView("week")}
+              className={`px-3 py-1.5 text-sm font-medium ${
+                view === "week"
+                  ? "bg-slate-800 text-white"
+                  : "bg-white text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              Week
+            </button>
+          </div>
           <button
-            onClick={() => setMonth(shiftMonth(month, -1))}
+            onClick={undoCourses}
+            disabled={!canUndo}
+            title="Undo the last lesson move"
+            className={`rounded border px-3 py-1.5 text-sm font-medium ${
+              canUndo
+                ? "border-slate-300 hover:bg-slate-100"
+                : "cursor-not-allowed border-slate-200 text-slate-300"
+            }`}
+          >
+            ↩ Undo
+          </button>
+          <button
+            onClick={() => nav(-1)}
             className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
           >
             ◀
           </button>
           <button
-            onClick={() => setMonth(ym(today))}
+            onClick={goToday}
             className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
           >
             Today
           </button>
           <button
-            onClick={() => setMonth(shiftMonth(month, 1))}
+            onClick={() => nav(1)}
             className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
           >
             ▶
@@ -132,76 +364,7 @@ export function MonthView() {
           <tbody>
             {weeks.map((week, wi) => (
               <tr key={wi}>
-                {week.map((date, di) => {
-                  if (date === null) {
-                    return (
-                      <td
-                        key={di}
-                        className="border border-slate-200 bg-slate-50"
-                      />
-                    );
-                  }
-                  const inTerm =
-                    date >= calendar.termStart && date <= calendar.termEnd;
-                  const noSchool = calendar.noSchoolDays[date];
-                  const rotation = inTerm && !noSchool ? rotationOf(calendar, date) : "";
-                  const dayLessons = lessonsByDate.get(date) ?? [];
-                  const isToday = date === today;
-                  const modified = !!overrides[date];
-                  return (
-                    <td
-                      key={di}
-                      className={`h-28 border border-slate-300 p-1 align-top ${
-                        noSchool || !inTerm ? "bg-slate-100" : "bg-white"
-                      } ${isToday ? "outline outline-2 -outline-offset-2 outline-indigo-500" : ""}`}
-                    >
-                      <div className="mb-0.5 flex items-center gap-1 text-xs">
-                        <span
-                          className={`font-bold ${
-                            isToday
-                              ? "rounded-full bg-indigo-600 px-1.5 text-white"
-                              : "text-slate-700"
-                          }`}
-                        >
-                          {Number(date.slice(8, 10))}
-                        </span>
-                        {rotation && (
-                          <span className="rounded bg-slate-200 px-1 text-[10px] font-bold">
-                            {rotation}
-                          </span>
-                        )}
-                        {modified && (
-                          <a
-                            href="#/schedule"
-                            title="Schedule changed for this date"
-                            className="text-[10px] font-semibold text-amber-600"
-                          >
-                            ✎
-                          </a>
-                        )}
-                      </div>
-                      {noSchool ? (
-                        <div className="text-[11px] font-medium italic text-slate-500">
-                          {noSchool}
-                        </div>
-                      ) : (
-                        <div className="flex flex-col gap-0.5 overflow-hidden">
-                          {dayLessons.map(({ course, lesson }) => (
-                            <a
-                              key={lesson.id}
-                              href={`#/lesson/${course.id}/${lesson.id}`}
-                              title={`${course.name}: ${lesson.title}`}
-                              className={`truncate rounded px-1 py-0.5 text-[11px] font-medium leading-tight hover:ring-1 hover:ring-indigo-400 ${sessionColor[course.type]}`}
-                            >
-                              {lesson.pinnedDate ? "🔒 " : ""}
-                              {lesson.title || "(untitled)"}
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                  );
-                })}
+                {week.map((date, di) => renderCell(date, di, view === "week"))}
               </tr>
             ))}
           </tbody>
@@ -213,17 +376,22 @@ export function MonthView() {
           <span className="font-semibold uppercase tracking-wide text-slate-500">
             Courses:
           </span>
-          {courses.map((c) => (
-            <a
-              key={c.id}
-              href={`#/course/${c.id}`}
-              className={`rounded px-1.5 py-0.5 font-medium hover:ring-1 hover:ring-indigo-400 ${sessionColor[c.type]}`}
-            >
-              {c.name}
-            </a>
-          ))}
+          {courses.map((c) => {
+            const look = chipStyle(c);
+            return (
+              <a
+                key={c.id}
+                href={`#/course/${c.id}`}
+                className={`rounded px-1.5 py-0.5 font-medium hover:ring-1 hover:ring-indigo-400 ${look.className}`}
+                style={look.style}
+              >
+                {c.name}
+              </a>
+            );
+          })}
           <span className="ml-auto">
-            ✎ = schedule changed that day · gray = no school
+            Drag a lesson to another day to move it (🔒 = locked to that
+            date) · ✎ = schedule changed · gray = no school
           </span>
         </div>
       )}

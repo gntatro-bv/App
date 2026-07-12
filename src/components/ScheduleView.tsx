@@ -454,6 +454,11 @@ export function ScheduleView() {
               {students.map((st) => (
                 <th key={st.id} className="border border-slate-700 p-1">
                   {st.name}
+                  {st.teacher && (
+                    <div className="text-[9px] font-normal text-slate-300">
+                      {st.teacher}
+                    </div>
+                  )}
                 </th>
               ))}
             </tr>

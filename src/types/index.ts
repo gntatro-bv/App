@@ -42,6 +42,8 @@ export interface Student {
   fullName: string;
   /** Hex color for this student's lessons on the Calendar. */
   color?: string;
+  /** Gen-ed/homeroom teacher — shown under the name on the schedule. */
+  teacher?: string;
   /** Required IEP service minutes per week. */
   targets: Record<Service, number>;
   /** IEP goal definitions — used by data logging. */

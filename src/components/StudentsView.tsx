@@ -120,6 +120,18 @@ function StudentCard({ student }: { student: Student }) {
             }
             className="w-48 rounded border border-transparent px-1 text-xs text-slate-500 hover:border-slate-300 focus:border-slate-300 focus:outline-none"
           />
+          <label className="flex items-center gap-1 text-xs text-slate-500">
+            Teacher:
+            <input
+              value={student.teacher ?? ""}
+              onChange={(e) =>
+                updateStudent(student.id, { teacher: e.target.value })
+              }
+              placeholder="e.g. Mrs. Smith"
+              title="Shown under the student's name on the schedule"
+              className="w-36 rounded border border-transparent px-1 hover:border-slate-300 focus:border-slate-300 focus:outline-none"
+            />
+          </label>
         </div>
         <button
           onClick={() => {

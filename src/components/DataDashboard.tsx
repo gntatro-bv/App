@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { GoalDef, Student } from "../types";
+import { absentMapFromPlans } from "../lib/absences";
 import { fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
 import { classDays, formatDate } from "../lib/scheduling";
 import { insertEntries } from "../lib/sync";
@@ -247,7 +248,11 @@ function PtPanel({ student, today }: { student: Student; today: string }) {
 function StudentData({ student }: { student: Student }) {
   const calendar = usePlanStore((s) => s.calendar);
   const setGoalValue = usePlanStore((s) => s.setGoalValue);
+  const plans = usePlanStore((s) => s.plans);
   const today = todayISO();
+
+  /** dateISO → absent student ids, from the weekly plans' absence chips. */
+  const absentMap = useMemo(() => absentMapFromPlans(plans), [plans]);
 
   // School days up to today (newest first), and always today itself so
   // the grid is never empty — e.g. before the term starts, or on a
@@ -275,6 +280,13 @@ function StudentData({ student }: { student: Student }) {
 
   return (
     <>
+      {absentMap[today]?.includes(student.id) && (
+        <p className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
+          🚌 {student.name} is marked absent today (from the daily plan's
+          absence chips).
+        </p>
+      )}
+
       <TodayEntry student={student} today={today} />
 
       <PtPanel student={student} today={today} />
@@ -317,6 +329,7 @@ function StudentData({ student }: { student: Student }) {
                     goal={g}
                     value={student.data?.[g.id]?.[date]}
                     by={student.dataBy?.[g.id]?.[date]}
+                    absent={absentMap[date]?.includes(student.id)}
                     onCommit={(v) => {
                       setGoalValue(student.id, g.id, date, v);
                       if (v !== null) mirrorEntry(student.id, g.id, date, v);
@@ -464,11 +477,15 @@ function ValueCell({
   goal,
   value,
   by,
+  absent,
   onCommit,
 }: {
   goal: GoalDef;
   value: number | undefined;
   by?: string;
+  /** Student was marked absent this date — blank means "wasn't here",
+   * not "not collected". The cell stays editable (came in late, etc.). */
+  absent?: boolean;
   onCommit: (v: number | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -484,8 +501,13 @@ function ValueCell({
     setDraft(null);
   };
 
+  const showAbs = absent && value === undefined && draft === null;
   return (
-    <td className="relative border border-slate-200 p-0 text-center">
+    <td
+      className={`relative border border-slate-200 p-0 text-center ${
+        showAbs ? "bg-amber-50" : ""
+      }`}
+    >
       {by && (
         <span
           title={`Entered by ${by}`}
@@ -504,7 +526,9 @@ function ValueCell({
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         }}
-        className="w-full bg-transparent p-1.5 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-400"
+        placeholder={showAbs ? "abs" : undefined}
+        title={absent ? "Marked absent this day" : undefined}
+        className="w-full bg-transparent p-1.5 text-center tabular-nums placeholder:italic placeholder:text-amber-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-400"
       />
     </td>
   );

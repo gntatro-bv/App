@@ -30,14 +30,15 @@ export function fmtWhen(iso?: string): string {
   });
 }
 
-/** Mon–Fri ISO dates of the school week containing `iso`. */
+/** Mon–Sun ISO dates of the week containing `iso` (so weekend logs
+ * still count toward that week's tally). */
 export function schoolWeekOf(iso: string): string[] {
   const [y, m, d] = iso.split("-").map(Number);
   const base = new Date(y, m - 1, d);
   const wd = base.getDay();
   base.setDate(base.getDate() - (wd === 0 ? 6 : wd - 1)); // to Monday
   const p = (n: number) => String(n).padStart(2, "0");
-  return [0, 1, 2, 3, 4].map((i) => {
+  return [0, 1, 2, 3, 4, 5, 6].map((i) => {
     const x = new Date(base);
     x.setDate(x.getDate() + i);
     return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`;

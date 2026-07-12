@@ -254,6 +254,19 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Short "when logged" label, e.g. "Jul 9, 2:35 PM". Empty if unknown. */
+function fmtWhen(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 function EntryScreen({
   cfg,
   room,
@@ -270,9 +283,9 @@ function EntryScreen({
   const today = todayISO();
   const [studentId, setStudentId] = useState(room.students[0]?.id ?? "");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  /** key `${studentId}:${goalId}` → latest score today + who logged it. */
+  /** key `${studentId}:${goalId}` → latest score today, who logged it, when. */
   const [submitted, setSubmitted] = useState<
-    Record<string, { value: number; by: string }>
+    Record<string, { value: number; by: string; at?: string }>
   >({});
   const [outbox, setOutbox] = useState<Entry[]>(
     () => loadJSON<Entry[]>(OUTBOX_KEY) ?? [],
@@ -288,11 +301,19 @@ function EntryScreen({
   const refreshEntries = useCallback(async () => {
     try {
       const all = await fetchEntriesForDate(cfg, today);
-      const map: Record<string, { value: number; by: string }> = {};
+      const map: Record<string, { value: number; by: string; at?: string }> = {};
       for (const e of all)
-        map[`${e.student_id}:${e.goal_id}`] = { value: e.value, by: e.para_name };
+        map[`${e.student_id}:${e.goal_id}`] = {
+          value: e.value,
+          by: e.para_name,
+          at: e.created_at,
+        };
       for (const e of loadJSON<Entry[]>(OUTBOX_KEY) ?? [])
-        map[`${e.student_id}:${e.goal_id}`] = { value: e.value, by: e.para_name };
+        map[`${e.student_id}:${e.goal_id}`] = {
+          value: e.value,
+          by: e.para_name,
+          at: e.created_at,
+        };
       setSubmitted(map);
     } catch {
       /* offline is fine — outbox still shows */
@@ -351,7 +372,11 @@ function EntryScreen({
         value,
         para_name: name,
       });
-      newSubmitted[`${student.id}:${g.id}`] = { value, by: name };
+      newSubmitted[`${student.id}:${g.id}`] = {
+        value,
+        by: name,
+        at: new Date().toISOString(),
+      };
     }
     if (queue.length === outbox.length) {
       setStatus("Nothing to save — type at least one score.");
@@ -481,6 +506,7 @@ function EntryScreen({
                           {g.type === "percent" ? "%" : ""}{" "}
                           <span className="font-normal text-slate-500">
                             · {s.by}
+                            {s.at ? ` · ${fmtWhen(s.at)}` : ""}
                           </span>
                         </span>
                       </div>
@@ -511,7 +537,7 @@ function GoalRow({
 }: {
   goal: GoalDef;
   draft: string;
-  submitted: { value: number; by: string } | undefined;
+  submitted: { value: number; by: string; at?: string } | undefined;
   onChange: (v: string) => void;
 }) {
   const unit = goal.type === "percent" ? "%" : ` / ${goal.max}`;
@@ -525,6 +551,7 @@ function GoalRow({
           <span className="text-xs text-emerald-700">
             ✓ logged today: {submitted.value}
             {goal.type === "percent" ? "%" : ""} · {submitted.by}
+            {submitted.at ? ` · ${fmtWhen(submitted.at)}` : ""}
           </span>
         )}
       </span>

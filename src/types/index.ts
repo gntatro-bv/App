@@ -262,6 +262,13 @@ export interface Course {
   items: CourseItem[];
 }
 
+/** App-wide background: a muted preset color or an uploaded image. */
+export interface AppTheme {
+  preset: string;
+  /** Downscaled JPEG data URL when a custom photo is used. */
+  imageData?: string;
+}
+
 /** A 15-min block on a staff member's own strip. */
 export type BreakKind = "lunch" | "plan";
 

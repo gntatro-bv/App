@@ -22,7 +22,9 @@ import { BreakLog } from "./components/BreakLog";
 import { ParentReport } from "./components/ParentReport";
 import { SchedulePrint } from "./components/SchedulePrint";
 import { DayPrint } from "./components/DayPrint";
+import { SettingsView } from "./components/SettingsView";
 import { useAutoSync } from "./lib/useAutoSync";
+import { useAppTheme } from "./lib/useAppTheme";
 
 function getRoute(): string {
   return window.location.hash.replace(/^#/, "") || "/";
@@ -33,6 +35,8 @@ export default function App() {
 
   // Pull para scores automatically while the app is open (teacher device).
   useAutoSync();
+  // Apply the chosen background color/photo to the whole app.
+  useAppTheme();
 
   useEffect(() => {
     const onChange = () => setRoute(getRoute());
@@ -67,6 +71,7 @@ export default function App() {
   if (route === "/templates") return <TemplatesView />;
   if (route === "/search") return <SearchView />;
   if (route === "/data") return <DataDashboard />;
+  if (route === "/settings") return <SettingsView />;
   if (route.startsWith("/para-entry")) return <ParaEntry />;
   if (route === "/breaks") return <BreakLog />;
   const reportMatch = route.match(/^\/report\/([^/]+)$/);

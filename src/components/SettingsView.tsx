@@ -1,0 +1,114 @@
+import { usePlanStore } from "../state/usePlanStore";
+import { dataUrlBytes, downscaleToDataUrl } from "../lib/images";
+import { THEME_PRESETS } from "../lib/themes";
+
+const MAX_BG_BYTES = 350_000;
+
+/** Settings: pick the app's background color, or upload a photo. */
+export function SettingsView() {
+  const appTheme = usePlanStore((s) => s.appTheme);
+  const setAppTheme = usePlanStore((s) => s.setAppTheme);
+  const activePreset = appTheme?.imageData
+    ? null
+    : appTheme?.preset ?? "default";
+
+  const uploadBackground = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      let data = await downscaleToDataUrl(file, 1600, 0.7);
+      if (dataUrlBytes(data) > MAX_BG_BYTES) {
+        data = await downscaleToDataUrl(file, 1100, 0.6);
+      }
+      if (dataUrlBytes(data) > MAX_BG_BYTES) {
+        alert("That photo is too detailed to store — try a simpler one.");
+        return;
+      }
+      setAppTheme({ preset: appTheme?.preset ?? "default", imageData: data });
+    } catch {
+      alert("Couldn't read that image — try a different photo.");
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl p-4">
+      <header className="mb-4 flex items-center gap-3">
+        <a
+          href="#/"
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+        >
+          ← Home
+        </a>
+        <h1 className="text-xl font-bold">Settings</h1>
+      </header>
+
+      <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="mb-1 text-lg font-semibold">Background</h2>
+        <p className="mb-3 text-sm text-slate-600">
+          Applies on this device only — para phones and printouts are not
+          affected.
+        </p>
+
+        <div className="flex flex-wrap gap-2">
+          {THEME_PRESETS.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setAppTheme({ preset: t.key })}
+              className={`flex flex-col items-center gap-1 rounded-lg border-2 p-1.5 ${
+                activePreset === t.key
+                  ? "border-indigo-500"
+                  : "border-slate-200 hover:border-slate-300"
+              }`}
+            >
+              <span
+                className="block h-14 w-20 rounded border border-slate-200"
+                style={{ background: t.color }}
+              />
+              <span className="text-xs font-medium text-slate-700">
+                {activePreset === t.key ? "✓ " : ""}
+                {t.label}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          <span className="text-sm font-semibold text-slate-700">
+            Photo background
+          </span>
+          <label className="cursor-pointer rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50">
+            Upload a photo…
+            <input
+              type="file"
+              accept="image/*"
+              onChange={uploadBackground}
+              className="hidden"
+            />
+          </label>
+          {appTheme?.imageData && (
+            <>
+              <span className="text-xs font-medium text-emerald-700">
+                ✓ photo background on
+              </span>
+              <button
+                onClick={() =>
+                  setAppTheme({ preset: appTheme.preset ?? "default" })
+                }
+                className="rounded border border-rose-200 bg-rose-50 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-100"
+              >
+                Remove photo
+              </button>
+            </>
+          )}
+          <p className="w-full text-xs text-slate-500">
+            The photo is softened with a light wash so text stays easy to
+            read. It's shrunk automatically before saving.
+          </p>
+        </div>
+      </section>
+    </div>
+  );
+}

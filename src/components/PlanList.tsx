@@ -60,6 +60,12 @@ export function PlanList() {
           >
             📊 Data tracker
           </a>
+          <a
+            href="#/settings"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+          >
+            ⚙ Settings
+          </a>
         </nav>
       </header>
 

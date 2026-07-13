@@ -16,14 +16,6 @@ export function SessionKey() {
             <span>{t.label}</span>
           </div>
         ))}
-        <div className="flex items-center gap-1.5">
-          <span className="inline-block h-4 w-6 rounded bg-orange-300" />
-          <span>Pull-out service</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="inline-block h-4 w-6 rounded bg-slate-300" />
-          <span>Unavailable</span>
-        </div>
       </div>
     </div>
   );

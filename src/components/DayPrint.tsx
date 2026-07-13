@@ -40,7 +40,7 @@ export function DayPrint({ planId, day }: { planId: string; day: DayKey }) {
     block.rows
       .filter((row) => {
         const cell = row.days[day];
-        return cell.style !== "unavailable" && (row.name || cell.text);
+        return Boolean(row.name || cell.text);
       })
       .map((row) => ({ block, row })),
   );

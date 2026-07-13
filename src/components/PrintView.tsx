@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { DAYS } from "../types";
-import { cellStyleClass, sessionColor, sessionSwatch } from "../lib/colors";
+import { sessionColor, sessionSwatch } from "../lib/colors";
 import { SESSION_TYPES } from "../types";
 
 interface Props {
@@ -102,7 +102,7 @@ export function PrintView({ planId }: Props) {
                   return (
                     <td
                       key={d.key}
-                      className={`border border-slate-300 p-1 text-center ${cellStyleClass[cell.style]}`}
+                      className="border border-slate-300 p-1 text-center"
                     >
                       {cell.completed ? "✓ " : ""}
                       {cell.text}
@@ -135,14 +135,6 @@ export function PrintView({ planId }: Props) {
               <span>{t.label}</span>
             </div>
           ))}
-          <div className="flex items-center gap-1.5">
-            <span className="inline-block h-3 w-5 rounded bg-orange-300" />
-            <span>Pull-out</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="inline-block h-3 w-5 rounded bg-slate-300" />
-            <span>Unavailable</span>
-          </div>
         </div>
       </div>
     </div>

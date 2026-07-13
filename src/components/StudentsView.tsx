@@ -4,6 +4,8 @@ import type { GoalDef, PtItem, Student } from "../types";
 import { SERVICES } from "../types";
 import { uid } from "../lib/defaults";
 import { downscaleToDataUrl } from "../lib/images";
+import { classDays, formatDate } from "../lib/scheduling";
+import { todayISO } from "../lib/days";
 import { MinutesDashboard } from "./ScheduleView";
 
 export function StudentsView() {
@@ -82,6 +84,7 @@ export function StudentsView() {
 
 function StudentCard({ student }: { student: Student }) {
   const updateStudent = usePlanStore((s) => s.updateStudent);
+  const calendar = usePlanStore((s) => s.calendar);
   const removeStudent = usePlanStore((s) => s.removeStudent);
   const [showGoals, setShowGoals] = useState(false);
 
@@ -127,6 +130,18 @@ function StudentCard({ student }: { student: Student }) {
               }
               title="Student color — colors their lessons on the Calendar"
               className="h-6 w-8 cursor-pointer rounded border border-slate-300"
+            />
+            <input
+              value={student.color ?? ""}
+              onChange={(e) => {
+                const v = e.target.value.trim();
+                updateStudent(student.id, {
+                  color: v === "" ? undefined : v.startsWith("#") ? v : `#${v}`,
+                });
+              }}
+              placeholder="#hex"
+              title="Type a hex color, e.g. #fecdd3 (blank = subject color)"
+              className="w-20 rounded border border-slate-200 px-1 py-0.5 font-mono text-xs focus:outline-none focus:ring-1 focus:ring-indigo-400"
             />
           </div>
           <input
@@ -242,6 +257,54 @@ function StudentCard({ student }: { student: Student }) {
                 />
                 me only
               </label>
+              {(() => {
+                const paused = g.pausedUntil && g.pausedUntil > todayISO();
+                const untilLabel =
+                  g.pausedUntil && g.pausedUntil >= "9999"
+                    ? "rest of year"
+                    : g.pausedUntil
+                      ? formatDate(g.pausedUntil)
+                      : "";
+                return (
+                  <button
+                    onClick={() => {
+                      if (paused) {
+                        if (
+                          confirm(
+                            `Resume "${g.label}" on the para page right away?`,
+                          )
+                        )
+                          setGoal(g.id, { pausedUntil: undefined });
+                        return;
+                      }
+                      const raw = prompt(
+                        `Pause "${g.label}" on the para page for how many school days?`,
+                        "5",
+                      );
+                      const n = raw ? parseInt(raw, 10) : 0;
+                      if (!n || n < 1) return;
+                      const future = classDays(calendar).filter(
+                        (d) => d > todayISO(),
+                      );
+                      setGoal(g.id, {
+                        pausedUntil: future[n] ?? "9999-12-31",
+                      });
+                    }}
+                    title={
+                      paused
+                        ? `Paused for paras until ${untilLabel} — click to resume now`
+                        : "Pause this goal on the para page for a number of school days"
+                    }
+                    className={`shrink-0 whitespace-nowrap px-1 text-xs font-bold ${
+                      paused
+                        ? "rounded bg-amber-100 text-amber-700"
+                        : "text-slate-300 hover:text-amber-500"
+                    }`}
+                  >
+                    {paused ? `⏸ ${untilLabel}` : "⏸"}
+                  </button>
+                );
+              })()}
               <button
                 onClick={() => setHelpOpen(helpOpen === g.id ? null : g.id)}
                 title="Directions & video model shown behind ⓘ on the para page"
@@ -420,7 +483,7 @@ function HelpFields({
         directions.trim() === "" || directions.endsWith("\n") ? "" : "\n";
       onChange({
         photos: [...photos, url],
-        directions: `${directions}${sep}[photo ${n}]`,
+        directions: `${directions}${sep}Photo ${n}: `,
       });
     } catch {
       alert("Couldn't read that image — try a different photo.");
@@ -429,16 +492,15 @@ function HelpFields({
 
   const removePhoto = (idx: number) => {
     const next = photos.filter((_, i) => i !== idx);
-    // Drop this photo's marker, then renumber the later ones.
-    let text = directions.replace(
-      new RegExp(`[ ]?\\[photo ${idx + 1}\\]`, "g"),
-      "",
-    );
+    // Drop this photo's marker (caption text stays), then renumber the
+    // later ones — both "Photo N:" and the legacy [photo N] form.
+    let text = directions
+      .replace(new RegExp(`Photo ${idx + 1}: ?`, "g"), "")
+      .replace(new RegExp(`[ ]?\\[photo ${idx + 1}\\]`, "g"), "");
     for (let n = idx + 2; n <= photos.length; n++) {
-      text = text.replace(
-        new RegExp(`\\[photo ${n}\\]`, "g"),
-        `[photo ${n - 1}]`,
-      );
+      text = text
+        .replace(new RegExp(`Photo ${n}:`, "g"), `Photo ${n - 1}:`)
+        .replace(new RegExp(`\\[photo ${n}\\]`, "g"), `[photo ${n - 1}]`);
     }
     onChange({ photos: next, directions: text });
   };
@@ -459,7 +521,7 @@ function HelpFields({
       </label>
       <div className="flex flex-col gap-0.5">
         <span className="font-semibold text-slate-600">
-          Example photos — shown in the text where the [photo N] tag sits
+          Example photos — shown where the "Photo N:" line sits
         </span>
         <div className="flex flex-wrap items-center gap-2 py-0.5">
           {photos.map((ph, i) => (
@@ -498,8 +560,8 @@ function HelpFields({
         </div>
         <p className="text-[10px] text-slate-500">
           Up to 4 photos, shrunk automatically so para phones load fast.
-          Move a [photo N] tag inside the directions to choose where it
-          appears.
+          Move a "Photo N:" line inside the directions to choose where
+          it appears; anything typed after the colon becomes its caption.
         </p>
       </div>
       <label className="flex flex-col gap-0.5">

@@ -485,12 +485,23 @@ function EntryScreen({
 
       {student && student.goals.length > 0 && (() => {
         const hideScored = room.hideScored !== false;
+        // Goals the teacher paused stay hidden until their resume date.
+        const activeGoals = student.goals.filter(
+          (g) => !g.pausedUntil || g.pausedUntil <= today,
+        );
+        if (activeGoals.length === 0) {
+          return (
+            <p className="rounded border border-slate-200 bg-white p-4 text-center text-sm text-slate-500">
+              No goals to score for {student.name} right now.
+            </p>
+          );
+        }
         // Order goals so the one assessed least recently is on top. A goal
         // scored today counts as most recent (sinks to the bottom); a goal
         // never assessed (no date) floats to the very top.
         const lastOf = (g: (typeof student.goals)[number]) =>
           submitted[`${student.id}:${g.id}`] ? today : g.lastAssessed ?? "";
-        const ordered = [...student.goals].sort((a, b) =>
+        const ordered = [...activeGoals].sort((a, b) =>
           lastOf(a).localeCompare(lastOf(b)),
         );
         const doneToday = ordered.filter(
@@ -611,7 +622,7 @@ function EntryScreen({
                           photos: p.photos,
                         });
                       }}
-                      title="How to do this task"
+                      title="Directions"
                       className="ml-auto rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-sm font-bold text-indigo-600"
                     >
                       ⓘ
@@ -695,37 +706,54 @@ function HelpSheet({
   const embed = videoUrl?.trim() ? videoEmbedUrl(videoUrl.trim()) : null;
   const pics = photos ?? [];
 
-  // Split the text on [photo N] tags → text blocks interleaved with the
-  // matching pictures; photos never referenced render after the text.
+  // "Photo N:" lines place the matching picture right there, with any
+  // text after the colon shown as its caption. Legacy [photo N] tags
+  // render the same way; unreferenced photos come after the text.
   const used = new Set<number>();
   const blocks: React.ReactNode[] = [];
-  const parts = (directions ?? "").split(/\[photo (\d+)\]/g);
-  parts.forEach((part, i) => {
-    if (i % 2 === 1) {
-      const idx = Number(part) - 1;
-      const src = pics[idx];
-      if (src) {
-        used.add(idx);
-        blocks.push(
-          <img
-            key={`p${i}`}
-            src={src}
-            alt={`${title} example ${idx + 1}`}
-            className="w-full rounded border border-slate-200 object-contain"
-          />,
-        );
-      }
-    } else if (part.trim()) {
+  const norm = (directions ?? "").replace(/\[photo (\d+)\]/g, "\nPhoto $1:\n");
+  let buf: string[] = [];
+  const flush = (key: string) => {
+    const text = buf.join("\n").replace(/^\n+|\n+$/g, "");
+    buf = [];
+    if (text.trim()) {
       blocks.push(
         <p
-          key={`t${i}`}
+          key={key}
           className="whitespace-pre-line rounded bg-slate-50 p-3 text-sm text-slate-700"
         >
-          {part.replace(/^\n+|\n+$/g, "")}
+          {text}
         </p>,
       );
     }
+  };
+  norm.split("\n").forEach((line, li) => {
+    const m = /^\s*Photo (\d+):(.*)$/.exec(line);
+    const idx = m ? Number(m[1]) - 1 : -1;
+    if (m && pics[idx] !== undefined) {
+      flush(`t${li}`);
+      used.add(idx);
+      const caption = m[2].trim();
+      if (caption) {
+        blocks.push(
+          <p key={`c${li}`} className="text-xs font-semibold text-slate-600">
+            Photo {m[1]}: {caption}
+          </p>,
+        );
+      }
+      blocks.push(
+        <img
+          key={`p${li}`}
+          src={pics[idx]}
+          alt={`${title} example ${m[1]}`}
+          className="w-full rounded border border-slate-200 object-contain"
+        />,
+      );
+    } else {
+      buf.push(line);
+    }
   });
+  flush("tend");
   const extras = pics.filter((_, i) => !used.has(i));
 
   return (
@@ -737,7 +765,7 @@ function HelpSheet({
         onClick={(e) => e.stopPropagation()}
         className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-4 shadow-xl"
       >
-        <h2 className="mb-2 text-base font-bold">{title} — how to</h2>
+        <h2 className="mb-2 text-base font-bold">{title} — Directions</h2>
         {(blocks.length > 0 || extras.length > 0) && (
           <div className="mb-3 flex flex-col gap-2">
             {blocks}
@@ -812,7 +840,7 @@ function GoalRow({
                 e.stopPropagation();
                 onHelp();
               }}
-              title="How to do this task"
+              title="Directions"
               className="ml-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-1.5 text-xs font-bold text-indigo-600"
             >
               ⓘ

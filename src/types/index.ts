@@ -164,7 +164,12 @@ export interface WeeklyPlan {
   absences: Record<DayKey, string[]>;
   createdAt: string;
   updatedAt: string;
+  /** Hidden from the Saved plans list (still in the archive section). */
+  archived?: boolean;
 }
+
+/** Ordering of the Saved plans list on the home page. */
+export type PlanSort = "week-asc" | "week-desc" | "modified" | "created";
 
 export const DAYS: { key: DayKey; label: string }[] = [
   { key: "mon", label: "Monday" },

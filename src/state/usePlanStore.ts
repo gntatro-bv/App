@@ -11,6 +11,7 @@ import type {
   DayKey,
   Lesson,
   LessonTemplate,
+  PlanSort,
   MasterSchedule,
   MaterialItem,
   ScheduleCell,
@@ -71,6 +72,8 @@ export interface PersistedState {
   paraHideScored: boolean;
   /** Background theme: preset color or uploaded image. */
   appTheme: AppTheme | null;
+  /** Saved-plans list ordering (remembered). */
+  planSort: PlanSort;
 }
 
 /** Bus riders + specials from the Morse schedule footer. */
@@ -267,6 +270,8 @@ interface PlanStore extends PersistedState {
   setSpecials: (specials: SpecialSlot[]) => void;
   setParaHideScored: (on: boolean) => void;
   setAppTheme: (t: AppTheme | null) => void;
+  setPlanSort: (s: PlanSort) => void;
+  setPlanArchived: (id: string, archived: boolean) => void;
 }
 
 /** Deep-copy a lesson with fresh ids (for extend/duplicate). */
@@ -363,6 +368,7 @@ export const usePlanStore = create<PlanStore>()(
       ...seedRoomInfo(),
       paraHideScored: true,
       appTheme: null,
+      planSort: "week-asc" as PlanSort,
       scheduleHistory: [],
       courseHistory: [],
 
@@ -707,6 +713,7 @@ export const usePlanStore = create<PlanStore>()(
           specials: data.specials ?? seedRoomInfo().specials,
           paraHideScored: data.paraHideScored ?? true,
           appTheme: data.appTheme ?? null,
+          planSort: data.planSort ?? "week-asc",
           scheduleHistory: [],
           courseHistory: [],
         }),
@@ -966,6 +973,13 @@ export const usePlanStore = create<PlanStore>()(
       setSpecials: (specials) => set({ specials }),
       setParaHideScored: (on) => set({ paraHideScored: on }),
       setAppTheme: (t) => set({ appTheme: t }),
+      setPlanSort: (sort) => set({ planSort: sort }),
+      setPlanArchived: (id, archived) =>
+        set((state) => ({
+          plans: state.plans.map((p) =>
+            p.id === id ? { ...p, archived } : p,
+          ),
+        })),
     }),
     {
       name: "lesson-plan-app",
@@ -989,6 +1003,7 @@ export const usePlanStore = create<PlanStore>()(
         specials: state.specials,
         paraHideScored: state.paraHideScored,
         appTheme: state.appTheme,
+        planSort: state.planSort,
       }),
       migrate: (persisted: unknown) => {
         const state = persisted as Partial<PersistedState>;
@@ -1034,6 +1049,7 @@ export const usePlanStore = create<PlanStore>()(
           specials: state.specials ?? seedRoomInfo().specials,
           paraHideScored: state.paraHideScored ?? true,
           appTheme: state.appTheme ?? null,
+          planSort: state.planSort ?? "week-asc",
           calendar: {
             ...(state.calendar ?? seedCalendar()),
             quarterEnds: state.calendar?.quarterEnds ?? [],

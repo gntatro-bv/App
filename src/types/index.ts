@@ -37,8 +37,10 @@ export interface GoalDef {
   directions?: string;
   /** Video model (Google Drive/YouTube link) behind the ⓘ button. */
   videoUrl?: string;
-  /** Example photos (small data URLs) placed in the text via [photo N]. */
+  /** Example photos (small data URLs) placed in the text via "Photo N:". */
   photos?: string[];
+  /** Hidden on the para page until this date (pause after over-practice). */
+  pausedUntil?: string;
 }
 
 /** A PT routine task (stander, floor, peanut…) checked off once per day. */

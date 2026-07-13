@@ -8,6 +8,10 @@ const MAX_BG_BYTES = 350_000;
 export function SettingsView() {
   const appTheme = usePlanStore((s) => s.appTheme);
   const setAppTheme = usePlanStore((s) => s.setAppTheme);
+  const weekInfoEnabled = usePlanStore((s) => s.weekInfoEnabled);
+  const setWeekInfoEnabled = usePlanStore((s) => s.setWeekInfoEnabled);
+  const weekInfoFields = usePlanStore((s) => s.weekInfoFields);
+  const setWeekInfoFields = usePlanStore((s) => s.setWeekInfoFields);
   const activePreset = appTheme?.imageData
     ? null
     : appTheme?.preset ?? "default";
@@ -108,6 +112,72 @@ export function SettingsView() {
             read. It's shrunk automatically before saving.
           </p>
         </div>
+      </section>
+
+      <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="mb-1 text-lg font-semibold">
+          Weekly info column (Calendar)
+        </h2>
+        <p className="mb-3 text-sm text-slate-600">
+          Adds a column to the left of Monday on the Calendar for a core
+          word of the week, weekly theme, etc., plus a monthly theme box
+          in the header. You type the values on the Calendar itself.
+        </p>
+        <label className="mb-2 flex items-center gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={weekInfoEnabled}
+            onChange={(e) => setWeekInfoEnabled(e.target.checked)}
+            className="h-4 w-4 accent-indigo-600"
+          />
+          Show the weekly info column
+        </label>
+        {weekInfoEnabled && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">
+              Sections in each week's cell ({weekInfoFields.length})
+            </span>
+            {weekInfoFields.map((f, i) => (
+              <div key={i} className="flex items-center gap-1.5">
+                <input
+                  value={f}
+                  onChange={(e) =>
+                    setWeekInfoFields(
+                      weekInfoFields.map((x, j) =>
+                        j === i ? e.target.value : x,
+                      ),
+                    )
+                  }
+                  className="w-52 rounded border border-slate-300 px-2 py-1 text-sm"
+                />
+                {weekInfoFields.length > 1 && (
+                  <button
+                    onClick={() =>
+                      setWeekInfoFields(
+                        weekInfoFields.filter((_, j) => j !== i),
+                      )
+                    }
+                    className="px-1 text-rose-600"
+                    title="Remove section"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+            <button
+              onClick={() =>
+                setWeekInfoFields([
+                  ...weekInfoFields,
+                  `Section ${weekInfoFields.length + 1}`,
+                ])
+              }
+              className="self-start rounded bg-slate-100 px-2 py-1 text-xs hover:bg-slate-200"
+            >
+              + Add section
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );

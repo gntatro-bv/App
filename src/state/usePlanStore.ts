@@ -74,6 +74,14 @@ export interface PersistedState {
   appTheme: AppTheme | null;
   /** Saved-plans list ordering (remembered). */
   planSort: PlanSort;
+  /** Show the weekly-info column on the Calendar. */
+  weekInfoEnabled: boolean;
+  /** Names of the split cells (e.g. Core word, Weekly theme). */
+  weekInfoFields: string[];
+  /** week's Monday ISO → values aligned to weekInfoFields. */
+  weekThemes: Record<string, string[]>;
+  /** "YYYY-MM" → overarching monthly theme. */
+  monthThemes: Record<string, string>;
 }
 
 /** Bus riders + specials from the Morse schedule footer. */
@@ -272,6 +280,10 @@ interface PlanStore extends PersistedState {
   setAppTheme: (t: AppTheme | null) => void;
   setPlanSort: (s: PlanSort) => void;
   setPlanArchived: (id: string, archived: boolean) => void;
+  setWeekInfoEnabled: (on: boolean) => void;
+  setWeekInfoFields: (fields: string[]) => void;
+  setWeekTheme: (monday: string, idx: number, value: string) => void;
+  setMonthTheme: (ym: string, value: string) => void;
 }
 
 /** Deep-copy a lesson with fresh ids (for extend/duplicate). */
@@ -369,6 +381,10 @@ export const usePlanStore = create<PlanStore>()(
       paraHideScored: true,
       appTheme: null,
       planSort: "week-asc" as PlanSort,
+      weekInfoEnabled: false,
+      weekInfoFields: ["Core word", "Weekly theme"],
+      weekThemes: {},
+      monthThemes: {},
       scheduleHistory: [],
       courseHistory: [],
 
@@ -714,6 +730,10 @@ export const usePlanStore = create<PlanStore>()(
           paraHideScored: data.paraHideScored ?? true,
           appTheme: data.appTheme ?? null,
           planSort: data.planSort ?? "week-asc",
+          weekInfoEnabled: data.weekInfoEnabled ?? false,
+          weekInfoFields: data.weekInfoFields?.length ? data.weekInfoFields : ["Core word", "Weekly theme"],
+          weekThemes: data.weekThemes ?? {},
+          monthThemes: data.monthThemes ?? {},
           scheduleHistory: [],
           courseHistory: [],
         }),
@@ -980,6 +1000,18 @@ export const usePlanStore = create<PlanStore>()(
             p.id === id ? { ...p, archived } : p,
           ),
         })),
+      setWeekInfoEnabled: (on) => set({ weekInfoEnabled: on }),
+      setWeekInfoFields: (fields) => set({ weekInfoFields: fields }),
+      setWeekTheme: (monday, idx, value) =>
+        set((state) => {
+          const row = [...(state.weekThemes[monday] ?? [])];
+          row[idx] = value;
+          return { weekThemes: { ...state.weekThemes, [monday]: row } };
+        }),
+      setMonthTheme: (ym, value) =>
+        set((state) => ({
+          monthThemes: { ...state.monthThemes, [ym]: value },
+        })),
     }),
     {
       name: "lesson-plan-app",
@@ -1004,6 +1036,10 @@ export const usePlanStore = create<PlanStore>()(
         paraHideScored: state.paraHideScored,
         appTheme: state.appTheme,
         planSort: state.planSort,
+        weekInfoEnabled: state.weekInfoEnabled,
+        weekInfoFields: state.weekInfoFields,
+        weekThemes: state.weekThemes,
+        monthThemes: state.monthThemes,
       }),
       migrate: (persisted: unknown) => {
         const state = persisted as Partial<PersistedState>;
@@ -1050,6 +1086,10 @@ export const usePlanStore = create<PlanStore>()(
           paraHideScored: state.paraHideScored ?? true,
           appTheme: state.appTheme ?? null,
           planSort: state.planSort ?? "week-asc",
+          weekInfoEnabled: state.weekInfoEnabled ?? false,
+          weekInfoFields: state.weekInfoFields?.length ? state.weekInfoFields : ["Core word", "Weekly theme"],
+          weekThemes: state.weekThemes ?? {},
+          monthThemes: state.monthThemes ?? {},
           calendar: {
             ...(state.calendar ?? seedCalendar()),
             quarterEnds: state.calendar?.quarterEnds ?? [],

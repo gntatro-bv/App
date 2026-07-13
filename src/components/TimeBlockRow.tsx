@@ -1,4 +1,10 @@
-import { DAYS, SESSION_TYPES, type SessionRow, type TimeBlock } from "../types";
+import {
+  DAYS,
+  SESSION_TYPES,
+  type DayKey,
+  type SessionRow,
+  type TimeBlock,
+} from "../types";
 import { usePlanStore } from "../state/usePlanStore";
 import { sessionColor } from "../lib/colors";
 import { materialsToText, textToMaterials } from "../lib/materials";
@@ -7,9 +13,11 @@ import { DayCellEditor } from "./DayCellEditor";
 interface Props {
   planId: string;
   block: TimeBlock;
+  /** Day → reason it's blocked (no school / outside the school year). */
+  blockedDays?: Partial<Record<DayKey, string>>;
 }
 
-export function TimeBlockRow({ planId, block }: Props) {
+export function TimeBlockRow({ planId, block, blockedDays }: Props) {
   const {
     addRow,
     removeRow,
@@ -80,16 +88,24 @@ export function TimeBlockRow({ planId, block }: Props) {
             />
           </td>
 
-          {DAYS.map((d) => (
-            <td key={d.key} className="border-r border-slate-300 p-0">
-              <DayCellEditor
-                value={row.days[d.key]}
-                onChange={(patch) =>
-                  updateDayCell(planId, block.id, row.id, d.key, patch)
-                }
+          {DAYS.map((d) =>
+            blockedDays?.[d.key] ? (
+              <td
+                key={d.key}
+                title={`No school — ${blockedDays[d.key]}`}
+                className="border-r border-slate-300 bg-slate-200 p-0"
               />
-            </td>
-          ))}
+            ) : (
+              <td key={d.key} className="border-r border-slate-300 p-0">
+                <DayCellEditor
+                  value={row.days[d.key]}
+                  onChange={(patch) =>
+                    updateDayCell(planId, block.id, row.id, d.key, patch)
+                  }
+                />
+              </td>
+            ),
+          )}
 
           <td className="border-r border-slate-300 p-0">
             <textarea

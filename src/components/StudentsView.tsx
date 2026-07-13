@@ -3,6 +3,7 @@ import { usePlanStore } from "../state/usePlanStore";
 import type { GoalDef, PtItem, Student } from "../types";
 import { SERVICES } from "../types";
 import { uid } from "../lib/defaults";
+import { downscaleToDataUrl } from "../lib/images";
 import { MinutesDashboard } from "./ScheduleView";
 
 export function StudentsView() {
@@ -100,8 +101,11 @@ function StudentCard({ student }: { student: Student }) {
 
   /** Which goal/PT row's directions+video editor is expanded. */
   const [helpOpen, setHelpOpen] = useState<string | null>(null);
-  const hasHelp = (x: { directions?: string; videoUrl?: string }) =>
-    !!(x.directions?.trim() || x.videoUrl?.trim());
+  const hasHelp = (x: {
+    directions?: string;
+    videoUrl?: string;
+    photos?: string[];
+  }) => !!(x.directions?.trim() || x.videoUrl?.trim() || x.photos?.length);
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
@@ -263,6 +267,7 @@ function StudentCard({ student }: { student: Student }) {
               <HelpFields
                 directions={g.directions ?? ""}
                 videoUrl={g.videoUrl ?? ""}
+                photos={g.photos ?? []}
                 onChange={(patch) => setGoal(g.id, patch)}
               />
             )}
@@ -363,6 +368,7 @@ function StudentCard({ student }: { student: Student }) {
               <HelpFields
                 directions={p.directions ?? ""}
                 videoUrl={p.videoUrl ?? ""}
+                photos={p.photos ?? []}
                 onChange={(patch) => setPt(p.id, patch)}
               />
             )}
@@ -391,12 +397,52 @@ function StudentCard({ student }: { student: Student }) {
 function HelpFields({
   directions,
   videoUrl,
+  photos,
   onChange,
 }: {
   directions: string;
   videoUrl: string;
-  onChange: (patch: { directions?: string; videoUrl?: string }) => void;
+  photos: string[];
+  onChange: (patch: {
+    directions?: string;
+    videoUrl?: string;
+    photos?: string[];
+  }) => void;
 }) {
+  const addPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const url = await downscaleToDataUrl(file);
+      const n = photos.length + 1;
+      const sep =
+        directions.trim() === "" || directions.endsWith("\n") ? "" : "\n";
+      onChange({
+        photos: [...photos, url],
+        directions: `${directions}${sep}[photo ${n}]`,
+      });
+    } catch {
+      alert("Couldn't read that image — try a different photo.");
+    }
+  };
+
+  const removePhoto = (idx: number) => {
+    const next = photos.filter((_, i) => i !== idx);
+    // Drop this photo's marker, then renumber the later ones.
+    let text = directions.replace(
+      new RegExp(`[ ]?\\[photo ${idx + 1}\\]`, "g"),
+      "",
+    );
+    for (let n = idx + 2; n <= photos.length; n++) {
+      text = text.replace(
+        new RegExp(`\\[photo ${n}\\]`, "g"),
+        `[photo ${n - 1}]`,
+      );
+    }
+    onChange({ photos: next, directions: text });
+  };
+
   return (
     <div className="mb-1 ml-2 flex flex-col gap-1 rounded border border-indigo-100 bg-indigo-50/50 p-2 text-xs">
       <label className="flex flex-col gap-0.5">
@@ -411,6 +457,51 @@ function HelpFields({
           className="rounded border border-slate-200 p-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-400"
         />
       </label>
+      <div className="flex flex-col gap-0.5">
+        <span className="font-semibold text-slate-600">
+          Example photos — shown in the text where the [photo N] tag sits
+        </span>
+        <div className="flex flex-wrap items-center gap-2 py-0.5">
+          {photos.map((ph, i) => (
+            <span key={i} className="relative">
+              <img
+                src={ph}
+                alt={`photo ${i + 1}`}
+                className="h-14 w-14 rounded border border-slate-200 object-cover"
+              />
+              <span className="absolute left-0.5 top-0.5 rounded bg-black/60 px-1 text-[9px] font-bold text-white">
+                {i + 1}
+              </span>
+              <button
+                onClick={() => removePhoto(i)}
+                title="Remove photo"
+                className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-[10px] font-bold leading-none text-white"
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          {photos.length < 4 && (
+            <label
+              title="Add an example photo (shrunk automatically)"
+              className="flex h-14 w-14 cursor-pointer items-center justify-center rounded border border-dashed border-slate-300 text-xl text-slate-400 hover:border-indigo-400 hover:text-indigo-500"
+            >
+              ＋
+              <input
+                type="file"
+                accept="image/*"
+                onChange={addPhoto}
+                className="hidden"
+              />
+            </label>
+          )}
+        </div>
+        <p className="text-[10px] text-slate-500">
+          Up to 4 photos, shrunk automatically so para phones load fast.
+          Move a [photo N] tag inside the directions to choose where it
+          appears.
+        </p>
+      </div>
       <label className="flex flex-col gap-0.5">
         <span className="font-semibold text-slate-600">
           Video model link — Google Drive or YouTube, shared as "Anyone

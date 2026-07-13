@@ -37,6 +37,8 @@ export interface GoalDef {
   directions?: string;
   /** Video model (Google Drive/YouTube link) behind the ⓘ button. */
   videoUrl?: string;
+  /** Example photos (small data URLs) placed in the text via [photo N]. */
+  photos?: string[];
 }
 
 /** A PT routine task (stander, floor, peanut…) checked off once per day. */
@@ -49,6 +51,8 @@ export interface PtItem {
   directions?: string;
   /** Video model (Google Drive/YouTube link) behind the ⓘ button. */
   videoUrl?: string;
+  /** Example photos (small data URLs) placed in the text via [photo N]. */
+  photos?: string[];
 }
 
 export interface Student {

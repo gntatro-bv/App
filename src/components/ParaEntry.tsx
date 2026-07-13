@@ -287,11 +287,12 @@ function EntryScreen({
     () => loadJSON<Entry[]>(OUTBOX_KEY) ?? [],
   );
   const [status, setStatus] = useState("");
-  /** ⓘ popup content: directions and/or a video model for one task. */
+  /** ⓘ popup content: directions, photos, and/or a video for one task. */
   const [help, setHelp] = useState<{
     title: string;
     directions?: string;
     videoUrl?: string;
+    photos?: string[];
   } | null>(null);
 
   const student = room.students.find((s) => s.id === studentId);
@@ -514,12 +515,13 @@ function EntryScreen({
                 }
                 onChange={(v) => setDrafts({ ...drafts, [g.id]: v })}
                 onHelp={
-                  g.directions?.trim() || g.videoUrl?.trim()
+                  g.directions?.trim() || g.videoUrl?.trim() || g.photos?.length
                     ? () =>
                         setHelp({
                           title: g.label,
                           directions: g.directions,
                           videoUrl: g.videoUrl,
+                          photos: g.photos,
                         })
                     : undefined
                 }
@@ -594,7 +596,9 @@ function EntryScreen({
                     className="h-5 w-5 accent-emerald-600"
                   />
                   <span className="text-sm font-semibold">{p.label}</span>
-                  {(p.directions?.trim() || p.videoUrl?.trim()) && (
+                  {(p.directions?.trim() ||
+                    p.videoUrl?.trim() ||
+                    p.photos?.length) && (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -604,6 +608,7 @@ function EntryScreen({
                           title: p.label,
                           directions: p.directions,
                           videoUrl: p.videoUrl,
+                          photos: p.photos,
                         });
                       }}
                       title="How to do this task"
@@ -672,19 +677,57 @@ function EntryScreen({
   );
 }
 
-/** The ⓘ popup: written directions and/or an embedded video model. */
+/** The ⓘ popup: directions with photos placed at their [photo N] tags,
+ * plus an embedded video model. */
 function HelpSheet({
   title,
   directions,
   videoUrl,
+  photos,
   onClose,
 }: {
   title: string;
   directions?: string;
   videoUrl?: string;
+  photos?: string[];
   onClose: () => void;
 }) {
   const embed = videoUrl?.trim() ? videoEmbedUrl(videoUrl.trim()) : null;
+  const pics = photos ?? [];
+
+  // Split the text on [photo N] tags → text blocks interleaved with the
+  // matching pictures; photos never referenced render after the text.
+  const used = new Set<number>();
+  const blocks: React.ReactNode[] = [];
+  const parts = (directions ?? "").split(/\[photo (\d+)\]/g);
+  parts.forEach((part, i) => {
+    if (i % 2 === 1) {
+      const idx = Number(part) - 1;
+      const src = pics[idx];
+      if (src) {
+        used.add(idx);
+        blocks.push(
+          <img
+            key={`p${i}`}
+            src={src}
+            alt={`${title} example ${idx + 1}`}
+            className="w-full rounded border border-slate-200 object-contain"
+          />,
+        );
+      }
+    } else if (part.trim()) {
+      blocks.push(
+        <p
+          key={`t${i}`}
+          className="whitespace-pre-line rounded bg-slate-50 p-3 text-sm text-slate-700"
+        >
+          {part.replace(/^\n+|\n+$/g, "")}
+        </p>,
+      );
+    }
+  });
+  const extras = pics.filter((_, i) => !used.has(i));
+
   return (
     <div
       onClick={onClose}
@@ -695,10 +738,18 @@ function HelpSheet({
         className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-4 shadow-xl"
       >
         <h2 className="mb-2 text-base font-bold">{title} — how to</h2>
-        {directions?.trim() && (
-          <p className="mb-3 whitespace-pre-line rounded bg-slate-50 p-3 text-sm text-slate-700">
-            {directions}
-          </p>
+        {(blocks.length > 0 || extras.length > 0) && (
+          <div className="mb-3 flex flex-col gap-2">
+            {blocks}
+            {extras.map((src, i) => (
+              <img
+                key={`x${i}`}
+                src={src}
+                alt={`${title} example`}
+                className="w-full rounded border border-slate-200 object-contain"
+              />
+            ))}
+          </div>
         )}
         {embed && (
           <div className="mb-2 aspect-video w-full overflow-hidden rounded border border-slate-200">

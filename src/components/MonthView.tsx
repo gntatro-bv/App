@@ -103,6 +103,12 @@ export function MonthView() {
   const beginCourseStroke = usePlanStore((s) => s.beginCourseStroke);
   const undoCourses = usePlanStore((s) => s.undoCourses);
   const canUndo = usePlanStore((s) => s.courseHistory.length > 0);
+  const weekInfoEnabled = usePlanStore((s) => s.weekInfoEnabled);
+  const weekInfoFields = usePlanStore((s) => s.weekInfoFields);
+  const weekThemes = usePlanStore((s) => s.weekThemes);
+  const monthThemes = usePlanStore((s) => s.monthThemes);
+  const setWeekTheme = usePlanStore((s) => s.setWeekTheme);
+  const setMonthTheme = usePlanStore((s) => s.setMonthTheme);
 
   const today = todayISO();
   const anchor =
@@ -316,6 +322,25 @@ export function MonthView() {
           <span className="text-lg font-semibold text-slate-600">
             {periodLabel}
           </span>
+          {weekInfoEnabled && (() => {
+            const themeYm = view === "month" ? month : weekStart.slice(0, 7);
+            const label = parseISO(`${themeYm}-01`).toLocaleDateString(
+              undefined,
+              { month: "long" },
+            );
+            return (
+              <label className="flex items-center gap-1.5 text-sm text-slate-600">
+                📌
+                <span className="font-semibold">{label} theme:</span>
+                <input
+                  value={monthThemes[themeYm] ?? ""}
+                  onChange={(e) => setMonthTheme(themeYm, e.target.value)}
+                  placeholder="e.g. Community helpers"
+                  className="w-44 rounded border border-slate-300 px-2 py-1"
+                />
+              </label>
+            );
+          })()}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="mr-1 flex overflow-hidden rounded border border-slate-300">
@@ -377,6 +402,11 @@ export function MonthView() {
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr className="bg-slate-800 text-white">
+              {weekInfoEnabled && (
+                <th className="w-36 border border-slate-700 p-1.5 text-sm">
+                  Weekly
+                </th>
+              )}
               {DAYS.map((d) => (
                 <th key={d.key} className="border border-slate-700 p-1.5 text-sm">
                   {d.label}
@@ -387,6 +417,37 @@ export function MonthView() {
           <tbody>
             {weeks.map((week, wi) => (
               <tr key={wi}>
+                {weekInfoEnabled &&
+                  (() => {
+                    const first = week.find((d) => d !== null);
+                    if (!first)
+                      return (
+                        <td className="border border-slate-200 bg-slate-50" />
+                      );
+                    const monday = mondayOf(first);
+                    const vals = weekThemes[monday] ?? [];
+                    return (
+                      <td className="w-36 border border-slate-300 bg-indigo-50/40 p-1 align-top">
+                        <div className="flex flex-col gap-1">
+                          {weekInfoFields.map((f, i) => (
+                            <label key={i} className="flex flex-col">
+                              <span className="text-[9px] font-bold uppercase tracking-wide text-indigo-700">
+                                {f}
+                              </span>
+                              <textarea
+                                value={vals[i] ?? ""}
+                                onChange={(e) =>
+                                  setWeekTheme(monday, i, e.target.value)
+                                }
+                                rows={view === "week" ? 3 : 1}
+                                className="w-full resize-none rounded border border-indigo-100 bg-white/70 p-1 text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      </td>
+                    );
+                  })()}
                 {week.map((date, di) => renderCell(date, di, view === "week"))}
               </tr>
             ))}

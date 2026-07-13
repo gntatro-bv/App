@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import { mondayOfISO, parseISO } from "../lib/scheduling";
+import { mondayOfISO, parseISO, schoolWeeks } from "../lib/scheduling";
 import { dateForDay } from "../lib/days";
 import { DAYS } from "../types";
 import { TimeBlockRow } from "./TimeBlockRow";
@@ -12,9 +12,11 @@ interface Props {
 
 export function WeeklyGrid({ planId }: Props) {
   const plan = usePlanStore((s) => s.plans.find((p) => p.id === planId));
+  const plans = usePlanStore((s) => s.plans);
   const calendar = usePlanStore((s) => s.calendar);
   const addTimeBlock = usePlanStore((s) => s.addTimeBlock);
   const updateWeekOf = usePlanStore((s) => s.updateWeekOf);
+  const createPlan = usePlanStore((s) => s.createPlan);
   const [newTime, setNewTime] = useState("");
 
   if (!plan) {
@@ -46,6 +48,35 @@ export function WeeklyGrid({ planId }: Props) {
     dayInfo.filter((d) => d.noSchool).map((d) => [d.key, d.noSchool!]),
   );
 
+  // Last/Next week stepping: walk the school-year's week list (skips
+  // break weeks); outside the year, fall back to plain ±7 days.
+  const weeks = schoolWeeks(calendar);
+  const curMonday = plan.weekOf ? mondayOfISO(plan.weekOf) : null;
+  const wi = curMonday ? weeks.findIndex((w) => w.monday === curMonday) : -1;
+  const neighborMonday = (delta: 1 | -1): string | null => {
+    if (wi >= 0) return weeks[wi + delta]?.monday ?? null;
+    if (!curMonday) return null;
+    const d = parseISO(curMonday);
+    d.setDate(d.getDate() + delta * 7);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  };
+  const planFor = (m: string | null) =>
+    m ? plans.find((p) => p.weekOf && mondayOfISO(p.weekOf) === m) : undefined;
+  const goWeek = (delta: 1 | -1) => {
+    const m = neighborMonday(delta);
+    if (!m) return;
+    const existing = planFor(m);
+    window.location.hash = `#/plan/${existing ? existing.id : createPlan(m, false)}`;
+  };
+  const weekNavTitle = (delta: 1 | -1) => {
+    const m = neighborMonday(delta);
+    if (!m) return "No more school weeks that way";
+    return planFor(m)
+      ? `Open the plan for the week of ${m}`
+      : `Start a blank plan for the week of ${m}`;
+  };
+
   return (
     <div className="mx-auto max-w-[1400px] p-4">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3 no-print">
@@ -69,6 +100,22 @@ export function WeeklyGrid({ planId }: Props) {
               className="rounded border border-slate-300 px-2 py-1"
             />
           </label>
+          <button
+            onClick={() => goWeek(-1)}
+            disabled={!neighborMonday(-1)}
+            title={weekNavTitle(-1)}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-300"
+          >
+            ← Last week
+          </button>
+          <button
+            onClick={() => goWeek(1)}
+            disabled={!neighborMonday(1)}
+            title={weekNavTitle(1)}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-300"
+          >
+            Next week →
+          </button>
         </div>
         <div className="flex items-center gap-2">
           <a

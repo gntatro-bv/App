@@ -29,6 +29,14 @@ export function PrintView({ planId }: Props) {
 
   return (
     <div className="p-4 print:p-0">
+      {/* Fill the whole landscape page: the grid stretches to take all
+          height left over after the session key, rows sharing the space. */}
+      <style>{`@media print {
+        @page { size: letter landscape; margin: 0.3in; }
+        .plan-fit { display: flex; flex-direction: column; height: 7.7in; }
+        .plan-fit table { flex: 1 1 auto; }
+        .plan-fit tbody td { vertical-align: top; }
+      }`}</style>
       <div className="mb-3 flex items-center justify-between no-print">
         <a
           href={`#/plan/${plan.id}`}
@@ -44,6 +52,7 @@ export function PrintView({ planId }: Props) {
         </button>
       </div>
 
+      <div className="plan-fit">
       <table className="w-full border-collapse text-[10px]">
         <thead>
           <tr className="bg-slate-900 text-white">
@@ -136,6 +145,7 @@ export function PrintView({ planId }: Props) {
             </div>
           ))}
         </div>
+      </div>
       </div>
     </div>
   );

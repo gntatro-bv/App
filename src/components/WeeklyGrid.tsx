@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
+import { mondayOfISO } from "../lib/scheduling";
 import { DAYS } from "../types";
 import { TimeBlockRow } from "./TimeBlockRow";
 import { SessionKey } from "./SessionKey";
@@ -40,7 +41,11 @@ export function WeeklyGrid({ planId }: Props) {
             <input
               type="date"
               value={plan.weekOf}
-              onChange={(e) => updateWeekOf(plan.id, e.target.value)}
+              onChange={(e) =>
+                e.target.value &&
+                updateWeekOf(plan.id, mondayOfISO(e.target.value))
+              }
+              title="Snaps to the Monday of the picked week"
               className="rounded border border-slate-300 px-2 py-1"
             />
           </label>

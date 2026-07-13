@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
+import { formatDate, mondayOfISO, schoolWeeks } from "../lib/scheduling";
 import { BackupControls } from "./BackupControls";
 
 function todayISO(): string {
@@ -18,13 +19,23 @@ function formatWeek(iso: string): string {
 
 export function PlanList() {
   const plans = usePlanStore((s) => s.plans);
+  const calendar = usePlanStore((s) => s.calendar);
   const createPlan = usePlanStore((s) => s.createPlan);
   const deletePlan = usePlanStore((s) => s.deletePlan);
   const duplicatePlan = usePlanStore((s) => s.duplicatePlan);
-  const [newDate, setNewDate] = useState(todayISO());
+
+  // Only real school weeks are offered: every option is a Monday, and
+  // weeks outside the term or entirely no-school (breaks) are skipped.
+  const weeks = schoolWeeks(calendar);
+  const thisMonday = mondayOfISO(todayISO());
+  const defaultWeek =
+    weeks.find((w) => w.monday >= thisMonday)?.monday ??
+    weeks[weeks.length - 1]?.monday ??
+    thisMonday;
+  const [newDate, setNewDate] = useState(defaultWeek);
 
   const handleCreate = (useSample: boolean) => {
-    const id = createPlan(newDate, useSample);
+    const id = createPlan(mondayOfISO(newDate), useSample);
     window.location.hash = `#/plan/${id}`;
   };
 
@@ -73,13 +84,30 @@ export function PlanList() {
         <h2 className="mb-3 text-lg font-semibold">Create a new plan</h2>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col text-sm">
-            <span className="mb-1 text-slate-700">Week of</span>
-            <input
-              type="date"
-              value={newDate}
-              onChange={(e) => setNewDate(e.target.value)}
-              className="rounded border border-slate-300 px-3 py-2"
-            />
+            <span className="mb-1 text-slate-700">Week of (Mondays only)</span>
+            {weeks.length > 0 ? (
+              <select
+                value={newDate}
+                onChange={(e) => setNewDate(e.target.value)}
+                className="rounded border border-slate-300 px-3 py-2"
+              >
+                {weeks.map((w) => (
+                  <option key={w.monday} value={w.monday}>
+                    Week of {formatDate(w.monday)}
+                    {w.classDayCount < 5
+                      ? ` · ${w.classDayCount} school day${w.classDayCount === 1 ? "" : "s"}`
+                      : ""}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="date"
+                value={newDate}
+                onChange={(e) => setNewDate(mondayOfISO(e.target.value))}
+                className="rounded border border-slate-300 px-3 py-2"
+              />
+            )}
           </label>
           <button
             onClick={() => handleCreate(false)}

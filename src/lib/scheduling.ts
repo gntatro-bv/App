@@ -149,6 +149,31 @@ export function overflowCount(
   ).length;
 }
 
+/** Monday of the week containing this date. */
+export function mondayOfISO(iso: string): string {
+  const d = parseISO(iso);
+  const wd = d.getDay();
+  d.setDate(d.getDate() - (wd === 0 ? 6 : wd - 1));
+  return toISO(d);
+}
+
+/**
+ * Mondays of every school-year week that has at least one class day.
+ * Weeks outside the term or entirely no-school (breaks) don't appear.
+ */
+export function schoolWeeks(
+  calendar: SchoolCalendar,
+): { monday: string; classDayCount: number }[] {
+  const byMonday = new Map<string, number>();
+  for (const d of classDays(calendar)) {
+    const m = mondayOfISO(d);
+    byMonday.set(m, (byMonday.get(m) ?? 0) + 1);
+  }
+  return [...byMonday.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([monday, classDayCount]) => ({ monday, classDayCount }));
+}
+
 export function formatDate(iso: string): string {
   return parseISO(iso).toLocaleDateString(undefined, {
     weekday: "short",

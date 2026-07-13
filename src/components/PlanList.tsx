@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { formatDate, mondayOfISO, schoolWeeks } from "../lib/scheduling";
+import type { PlanSort, WeeklyPlan } from "../types";
 import { BackupControls } from "./BackupControls";
 
 function todayISO(): string {
@@ -38,6 +39,32 @@ export function PlanList() {
     const id = createPlan(mondayOfISO(newDate), useSample);
     window.location.hash = `#/plan/${id}`;
   };
+
+  const planSort = usePlanStore((s) => s.planSort);
+  const setPlanSort = usePlanStore((s) => s.setPlanSort);
+  const setPlanArchived = usePlanStore((s) => s.setPlanArchived);
+
+  const sortPlans = (list: WeeklyPlan[]) => {
+    const arr = [...list];
+    if (planSort === "week-asc") {
+      // Current/next week first, future below it, past weeks at the
+      // bottom (most recent past first).
+      const upcoming = arr
+        .filter((p) => p.weekOf && mondayOfISO(p.weekOf) >= thisMonday)
+        .sort((a, b) => (a.weekOf < b.weekOf ? -1 : 1));
+      const past = arr
+        .filter((p) => !p.weekOf || mondayOfISO(p.weekOf) < thisMonday)
+        .sort((a, b) => (a.weekOf > b.weekOf ? -1 : 1));
+      return [...upcoming, ...past];
+    }
+    if (planSort === "week-desc")
+      return arr.sort((a, b) => (a.weekOf > b.weekOf ? -1 : 1));
+    if (planSort === "modified")
+      return arr.sort((a, b) => (a.updatedAt > b.updatedAt ? -1 : 1));
+    return arr.sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
+  };
+  const activePlans = sortPlans(plans.filter((p) => !p.archived));
+  const archivedPlans = sortPlans(plans.filter((p) => p.archived));
 
   return (
     <div className="mx-auto max-w-4xl p-6">
@@ -128,12 +155,31 @@ export function PlanList() {
       </section>
 
       <section>
-        <h2 className="mb-3 text-lg font-semibold">Saved plans</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Saved plans</h2>
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            Sort
+            <select
+              value={planSort}
+              onChange={(e) => setPlanSort(e.target.value as PlanSort)}
+              className="rounded border border-slate-300 px-2 py-1 text-sm"
+            >
+              <option value="week-asc">Soonest week first</option>
+              <option value="week-desc">Latest week first</option>
+              <option value="modified">Last modified</option>
+              <option value="created">Date created</option>
+            </select>
+          </label>
+        </div>
         {plans.length === 0 ? (
           <p className="text-slate-500">No plans yet. Create one above.</p>
+        ) : activePlans.length === 0 ? (
+          <p className="text-slate-500">
+            All plans are archived — see the archive below.
+          </p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
-            {plans.map((p) => (
+            {activePlans.map((p) => (
               <li
                 key={p.id}
                 className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
@@ -197,6 +243,13 @@ export function PlanList() {
                     Duplicate
                   </button>
                   <button
+                    onClick={() => setPlanArchived(p.id, true)}
+                    title="Hide from this list (kept in the archive below)"
+                    className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+                  >
+                    📦 Archive
+                  </button>
+                  <button
                     onClick={() => {
                       if (confirm("Delete this plan?")) deletePlan(p.id);
                     }}
@@ -208,6 +261,43 @@ export function PlanList() {
               </li>
             ))}
           </ul>
+        )}
+
+        {archivedPlans.length > 0 && (
+          <details className="mt-6">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-600 hover:text-slate-800">
+              📦 Archived plans ({archivedPlans.length})
+            </summary>
+            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+              {archivedPlans.map((p) => (
+                <li
+                  key={p.id}
+                  className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-2"
+                >
+                  <span className="text-sm text-slate-600">
+                    Week of{" "}
+                    <span className="font-semibold">
+                      {formatWeek(p.weekOf)}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 gap-1.5">
+                    <a
+                      href={`#/plan/${p.id}`}
+                      className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-slate-100"
+                    >
+                      Open
+                    </a>
+                    <button
+                      onClick={() => setPlanArchived(p.id, false)}
+                      className="rounded border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                    >
+                      Unarchive
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </section>
     </div>

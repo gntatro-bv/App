@@ -204,6 +204,9 @@ export interface SchoolCalendar {
   rotationLabels: string[];
   /** Last day of each grading quarter, in order (up to 4 dates). */
   quarterEnds: string[];
+  /** Extended School Year (summer session) window — optional. */
+  esyStart?: string;
+  esyEnd?: string;
 }
 
 export interface LessonSection {

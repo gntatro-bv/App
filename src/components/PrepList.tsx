@@ -29,14 +29,10 @@ export function PrepList({ planId }: Props) {
     );
   }
 
-  // Sessions that actually happen this day (not unavailable) with materials.
+  // Sessions this day that have materials listed.
   const groups = plan.timeBlocks.flatMap((block) =>
     block.rows
-      .filter(
-        (row) =>
-          row.days[day].style !== "unavailable" &&
-          row.materials.some((m) => m.text.trim() !== ""),
-      )
+      .filter((row) => row.materials.some((m) => m.text.trim() !== ""))
       .map((row) => ({ block, row })),
   );
   const total = groups.reduce(

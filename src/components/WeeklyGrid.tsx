@@ -200,11 +200,6 @@ export function WeeklyGrid({ planId }: Props) {
       </div>
 
       <SessionKey />
-
-      <p className="mt-4 text-xs text-slate-500 no-print">
-        Tip: hover over a day cell and click the small dot in the corner to
-        cycle Normal → Pull-out (orange) → Unavailable (gray).
-      </p>
     </div>
   );
 }

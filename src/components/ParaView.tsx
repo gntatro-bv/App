@@ -31,12 +31,7 @@ export function ParaView({ planId }: Props) {
   }
 
   const visible = plan.timeBlocks
-    .map((block) => ({
-      block,
-      rows: block.rows.filter(
-        (r) => r.days[day].style !== "unavailable",
-      ),
-    }))
+    .map((block) => ({ block, rows: block.rows }))
     .filter((b) => b.rows.length > 0);
 
   return (
@@ -152,11 +147,6 @@ function ParaCard({
       </div>
 
       <div className="flex flex-col gap-2 px-4 py-3">
-        {cell.style === "pullout" && (
-          <span className="w-fit rounded bg-orange-400 px-2 py-0.5 text-xs font-semibold text-white">
-            Pull-out service
-          </span>
-        )}
         {cell.text && (
           <p className="whitespace-pre-line text-sm text-slate-800">
             {cell.text}

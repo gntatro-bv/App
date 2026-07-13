@@ -1,5 +1,4 @@
 import type {
-  CellStyle,
   Course,
   ScheduleCell,
   Service,
@@ -93,8 +92,3 @@ export function courseLook(
   return { className: sessionColor[course.type] };
 }
 
-export const cellStyleClass: Record<CellStyle, string> = {
-  normal: "bg-white",
-  pullout: "bg-orange-300",
-  unavailable: "bg-slate-300",
-};

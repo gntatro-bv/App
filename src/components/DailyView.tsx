@@ -134,13 +134,12 @@ function SessionCard({
   const updateRow = usePlanStore((s) => s.updateRow);
   const updateDayCell = usePlanStore((s) => s.updateDayCell);
   const cell = row.days[day];
-  const unavailable = cell.style === "unavailable";
 
   return (
     <div
       className={`overflow-hidden rounded-lg border bg-white shadow-sm ${
         cell.completed ? "border-green-400" : "border-slate-200"
-      } ${unavailable ? "opacity-50" : ""}`}
+      }`}
     >
       <div
         className={`flex items-center justify-between gap-2 px-3 py-2 ${sessionColor[row.type]}`}
@@ -152,11 +151,6 @@ function SessionCard({
           <span className="text-sm font-bold">
             {row.name || "(untitled session)"}
           </span>
-          {cell.style === "pullout" && (
-            <span className="rounded bg-orange-400 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-              Pull-out
-            </span>
-          )}
         </div>
         <button
           onClick={() =>
@@ -174,12 +168,7 @@ function SessionCard({
         </button>
       </div>
 
-      {unavailable ? (
-        <div className="px-3 py-2 text-sm italic text-slate-500">
-          Unavailable this day
-        </div>
-      ) : (
-        <div className="grid gap-3 px-3 py-3 sm:grid-cols-2">
+      <div className="grid gap-3 px-3 py-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-xs sm:col-span-2">
             <span className="font-semibold uppercase tracking-wide text-slate-500">
               Today's plan
@@ -261,8 +250,7 @@ function SessionCard({
             rowId={row.id}
             day={day}
           />
-        </div>
-      )}
+      </div>
     </div>
   );
 }

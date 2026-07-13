@@ -123,6 +123,8 @@ export type ScheduleOverrides = Record<string, DaySchedule>;
 
 export interface DayCell {
   text: string;
+  /** Legacy per-cell style — no longer shown anywhere; kept so plans
+   * saved before its removal still load. */
   style: CellStyle;
   /** Checked off (by teacher or para) once the session happened that day. */
   completed?: boolean;

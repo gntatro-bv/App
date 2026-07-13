@@ -146,6 +146,50 @@ export function CalendarSetup() {
             ))}
           </div>
         </div>
+
+        <div className="mt-4 border-t border-slate-100 pt-3">
+          <span className="mb-1 block text-sm font-semibold text-slate-700">
+            ESY — Extended School Year (optional)
+          </span>
+          <p className="mb-2 text-xs text-slate-500">
+            Set the summer session dates and "ESY" appears as a period in
+            the parent report dropdown. Leave blank if not running ESY.
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col text-xs text-slate-600">
+              ESY first day
+              <input
+                type="date"
+                value={calendar.esyStart ?? ""}
+                onChange={(e) =>
+                  updateCalendar({ esyStart: e.target.value || undefined })
+                }
+                className="rounded border border-slate-300 px-2 py-1.5 text-sm"
+              />
+            </label>
+            <label className="flex flex-col text-xs text-slate-600">
+              ESY last day
+              <input
+                type="date"
+                value={calendar.esyEnd ?? ""}
+                onChange={(e) =>
+                  updateCalendar({ esyEnd: e.target.value || undefined })
+                }
+                className="rounded border border-slate-300 px-2 py-1.5 text-sm"
+              />
+            </label>
+            {(calendar.esyStart || calendar.esyEnd) && (
+              <button
+                onClick={() =>
+                  updateCalendar({ esyStart: undefined, esyEnd: undefined })
+                }
+                className="rounded border border-slate-300 px-2.5 py-1.5 text-xs font-medium hover:bg-slate-50"
+              >
+                Clear ESY
+              </button>
+            )}
+          </div>
+        </div>
       </section>
 
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">

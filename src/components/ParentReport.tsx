@@ -45,11 +45,13 @@ export function ParentReport({ studentId }: { studentId: string }) {
   );
   const calendar = usePlanStore((s) => s.calendar);
   const staff = usePlanStore((s) => s.staff);
-  const quarters = quartersOf(
-    calendar.termStart,
-    calendar.termEnd,
-    calendar.quarterEnds,
-  );
+  const quarters = [
+    ...quartersOf(calendar.termStart, calendar.termEnd, calendar.quarterEnds),
+    // ESY shows up as its own period once its dates are set in Date Input.
+    ...(calendar.esyStart && calendar.esyEnd
+      ? [{ label: "ESY", start: calendar.esyStart, end: calendar.esyEnd }]
+      : []),
+  ];
   const today = todayISO();
   const [qi, setQi] = useState(() => {
     const i = quarters.findIndex((q) => today >= q.start && today <= q.end);

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
+  AppTheme,
   BreakKind,
   BreakLogEntry,
   BusRoute,
@@ -68,6 +69,8 @@ export interface PersistedState {
   specials: SpecialSlot[];
   /** When true, paras see already-scored goals in a separate section. */
   paraHideScored: boolean;
+  /** Background theme: preset color or uploaded image. */
+  appTheme: AppTheme | null;
 }
 
 /** Bus riders + specials from the Morse schedule footer. */
@@ -263,6 +266,7 @@ interface PlanStore extends PersistedState {
   setBuses: (buses: BusRoute[]) => void;
   setSpecials: (specials: SpecialSlot[]) => void;
   setParaHideScored: (on: boolean) => void;
+  setAppTheme: (t: AppTheme | null) => void;
 }
 
 /** Deep-copy a lesson with fresh ids (for extend/duplicate). */
@@ -358,6 +362,7 @@ export const usePlanStore = create<PlanStore>()(
       breakLog: {},
       ...seedRoomInfo(),
       paraHideScored: true,
+      appTheme: null,
       scheduleHistory: [],
       courseHistory: [],
 
@@ -701,6 +706,7 @@ export const usePlanStore = create<PlanStore>()(
           buses: data.buses ?? seedRoomInfo().buses,
           specials: data.specials ?? seedRoomInfo().specials,
           paraHideScored: data.paraHideScored ?? true,
+          appTheme: data.appTheme ?? null,
           scheduleHistory: [],
           courseHistory: [],
         }),
@@ -959,6 +965,7 @@ export const usePlanStore = create<PlanStore>()(
       setBuses: (buses) => set({ buses }),
       setSpecials: (specials) => set({ specials }),
       setParaHideScored: (on) => set({ paraHideScored: on }),
+      setAppTheme: (t) => set({ appTheme: t }),
     }),
     {
       name: "lesson-plan-app",
@@ -981,6 +988,7 @@ export const usePlanStore = create<PlanStore>()(
         buses: state.buses,
         specials: state.specials,
         paraHideScored: state.paraHideScored,
+        appTheme: state.appTheme,
       }),
       migrate: (persisted: unknown) => {
         const state = persisted as Partial<PersistedState>;
@@ -1025,6 +1033,7 @@ export const usePlanStore = create<PlanStore>()(
           buses: state.buses ?? seedRoomInfo().buses,
           specials: state.specials ?? seedRoomInfo().specials,
           paraHideScored: state.paraHideScored ?? true,
+          appTheme: state.appTheme ?? null,
           calendar: {
             ...(state.calendar ?? seedCalendar()),
             quarterEnds: state.calendar?.quarterEnds ?? [],

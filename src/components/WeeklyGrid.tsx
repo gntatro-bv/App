@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import { mondayOfISO } from "../lib/scheduling";
+import { mondayOfISO, parseISO } from "../lib/scheduling";
+import { dateForDay } from "../lib/days";
 import { DAYS } from "../types";
 import { TimeBlockRow } from "./TimeBlockRow";
 import { SessionKey } from "./SessionKey";
@@ -11,6 +12,7 @@ interface Props {
 
 export function WeeklyGrid({ planId }: Props) {
   const plan = usePlanStore((s) => s.plans.find((p) => p.id === planId));
+  const calendar = usePlanStore((s) => s.calendar);
   const addTimeBlock = usePlanStore((s) => s.addTimeBlock);
   const updateWeekOf = usePlanStore((s) => s.updateWeekOf);
   const [newTime, setNewTime] = useState("");
@@ -25,6 +27,24 @@ export function WeeklyGrid({ planId }: Props) {
       </div>
     );
   }
+
+  // Each weekday's real date, plus why it's blocked (holiday from Date
+  // Input, or the date falls outside the school year).
+  const dayInfo = DAYS.map((d) => {
+    const date = plan.weekOf ? dateForDay(plan.weekOf, d.key) : null;
+    const noSchool = date
+      ? calendar.noSchoolDays[date] ??
+        (calendar.termStart &&
+        calendar.termEnd &&
+        (date < calendar.termStart || date > calendar.termEnd)
+          ? "Not in school year"
+          : null)
+      : null;
+    return { key: d.key, label: d.label, date, noSchool };
+  });
+  const blockedDays = Object.fromEntries(
+    dayInfo.filter((d) => d.noSchool).map((d) => [d.key, d.noSchool!]),
+  );
 
   return (
     <div className="mx-auto max-w-[1400px] p-4">
@@ -111,9 +131,33 @@ export function WeeklyGrid({ planId }: Props) {
                 Session / Prep
               </th>
               <th className="w-16 border border-slate-700 p-1.5">Status</th>
-              {DAYS.map((d) => (
-                <th key={d.key} className="border border-slate-700 p-1.5">
-                  {d.label}
+              {dayInfo.map((d) => (
+                <th
+                  key={d.key}
+                  className={`border border-slate-700 p-1.5 ${
+                    d.noSchool ? "bg-slate-600" : ""
+                  }`}
+                >
+                  <div className="text-[15px] font-bold leading-tight">
+                    {d.label}
+                  </div>
+                  {d.date && (
+                    <div
+                      className={`text-[11px] font-normal ${
+                        d.noSchool ? "text-slate-400" : "text-slate-300"
+                      }`}
+                    >
+                      {parseISO(d.date).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </div>
+                  )}
+                  {d.noSchool && (
+                    <div className="text-[9px] font-semibold uppercase tracking-wide text-amber-300">
+                      {d.noSchool}
+                    </div>
+                  )}
                 </th>
               ))}
               <th className="w-28 border border-slate-700 p-1.5">Materials</th>
@@ -122,7 +166,12 @@ export function WeeklyGrid({ planId }: Props) {
           </thead>
           <tbody>
             {plan.timeBlocks.map((block) => (
-              <TimeBlockRow key={block.id} planId={plan.id} block={block} />
+              <TimeBlockRow
+                key={block.id}
+                planId={plan.id}
+                block={block}
+                blockedDays={blockedDays}
+              />
             ))}
           </tbody>
         </table>

@@ -951,9 +951,7 @@ function GoalRow({
             value={draft}
             onChange={(e) => onChange(e.target.value)}
             placeholder="—"
-            className={`${
-              showTally ? "w-16" : "w-20"
-            } rounded border border-slate-300 px-2 py-2.5 text-center text-lg tabular-nums`}
+            className="w-20 rounded border border-slate-300 px-2 py-2.5 text-center text-lg tabular-nums"
           />
           <span className="text-sm text-slate-500">{unit}</span>
         </span>

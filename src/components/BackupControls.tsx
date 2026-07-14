@@ -8,32 +8,17 @@ export function BackupControls() {
   const [message, setMessage] = useState("");
 
   const download = () => {
-    const {
-      plans,
-      students,
-      masterSchedule,
-      classInfo,
-      calendar,
-      courses,
-      templates,
-      staff,
-      scheduleOverrides,
-    } = usePlanStore.getState();
+    // The complete persisted snapshot — every plan, student, score, and
+    // setting — exactly as the app stores it, so a restore is lossless.
+    const raw = localStorage.getItem("lesson-plan-app");
+    if (!raw) {
+      setMessage("Nothing to save yet.");
+      return;
+    }
     const payload = {
       app: "sped-lesson-planner",
-      version: 6,
       exportedAt: new Date().toISOString(),
-      state: {
-        plans,
-        students,
-        masterSchedule,
-        classInfo,
-        calendar,
-        courses,
-        templates,
-        staff,
-        scheduleOverrides,
-      },
+      ...JSON.parse(raw),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",
@@ -41,10 +26,29 @@ export function BackupControls() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `sped-planner-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `sped-planner-all-data-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setMessage("Backup downloaded.");
+    setMessage("All data saved to a file. Keep it somewhere safe!");
+  };
+
+  const deleteAll = () => {
+    if (
+      !confirm(
+        "Delete ALL data from this device? Every plan, student, score, " +
+          "schedule, and setting will be wiped for the new school year.\n\n" +
+          "Save all data to a file FIRST — this cannot be undone.",
+      )
+    )
+      return;
+    const typed = prompt('Last check — type DELETE to wipe everything:');
+    if (typed !== "DELETE") {
+      setMessage("Delete cancelled — nothing was changed.");
+      return;
+    }
+    localStorage.removeItem("lesson-plan-app");
+    window.location.hash = "#/";
+    window.location.reload();
   };
 
   const restore = async (file: File) => {
@@ -77,7 +81,7 @@ export function BackupControls() {
         onClick={download}
         className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
       >
-        ⬇ Download backup
+        ⬇ Save all data
       </button>
       <button
         onClick={() => fileRef.current?.click()}
@@ -96,7 +100,16 @@ export function BackupControls() {
           e.target.value = "";
         }}
       />
-      {message && <span className="text-xs text-slate-500">{message}</span>}
+      <button
+        onClick={deleteAll}
+        title="Wipe everything on this device — for resetting before a new school year"
+        className="ml-auto rounded border border-rose-300 bg-rose-50 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-100"
+      >
+        🗑 Delete all data
+      </button>
+      {message && (
+        <span className="w-full text-xs text-slate-500">{message}</span>
+      )}
     </div>
   );
 }

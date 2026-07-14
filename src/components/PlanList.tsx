@@ -146,10 +146,12 @@ export function PlanList() {
       </section>
 
       <section className="mb-8 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="mb-1 text-lg font-semibold">Backup</h2>
+        <h2 className="mb-1 text-lg font-semibold">Backup & end of year</h2>
         <p className="mb-3 text-sm text-slate-500">
-          Everything lives in this browser only. Download a backup regularly —
-          restoring it brings back all plans, students, and schedules.
+          Everything lives in this browser only. Save all data regularly (and
+          at the end of the year) — restoring the file brings everything back.
+          Delete all data only when you're resetting for a new school year,
+          after saving.
         </p>
         <BackupControls />
       </section>

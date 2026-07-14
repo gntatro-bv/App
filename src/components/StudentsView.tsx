@@ -163,6 +163,20 @@ function StudentCard({ student }: { student: Student }) {
               className="w-36 rounded border border-transparent px-1 hover:border-slate-300 focus:border-slate-300 focus:outline-none"
             />
           </label>
+          <label className="flex items-center gap-1 text-xs text-slate-500">
+            IEP date:
+            <input
+              type="date"
+              value={student.iepDate ?? ""}
+              onChange={(e) =>
+                updateStudent(student.id, {
+                  iepDate: e.target.value || undefined,
+                })
+              }
+              title="Annual IEP date — adds a 'Since IEP' period to the parent report"
+              className="rounded border border-transparent px-1 hover:border-slate-300 focus:border-slate-300 focus:outline-none"
+            />
+          </label>
         </div>
         <button
           onClick={() => {

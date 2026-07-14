@@ -202,6 +202,13 @@ interface PlanStore extends PersistedState {
   updateStudent: (id: string, patch: Partial<Omit<Student, "id">>) => void;
   addStudent: (name: string) => void;
   removeStudent: (id: string) => void;
+  setStudentArchived: (id: string, archived: boolean) => void;
+  /** End-of-year: wipe the roster + their schedule columns. Data kept in
+   * any saved backup file only. */
+  clearAllStudents: () => void;
+  /** End-of-year: blank the program schedule (all cells) and per-date
+   * overrides, keeping the roster. */
+  resetSchedule: () => void;
   toggleAbsent: (planId: string, day: DayKey, studentId: string) => void;
   setClassInfo: (text: string) => void;
   restoreBackup: (data: PersistedState) => void;
@@ -690,6 +697,27 @@ export const usePlanStore = create<PlanStore>()(
             students: state.students.filter((s) => s.id !== id),
             masterSchedule,
           };
+        }),
+
+      setStudentArchived: (id, archived) =>
+        set((state) => ({
+          students: state.students.map((s) =>
+            s.id === id ? { ...s, archived } : s,
+          ),
+        })),
+
+      clearAllStudents: () =>
+        set(() => {
+          const masterSchedule = {} as MasterSchedule;
+          for (const d of DAYS) masterSchedule[d.key] = {};
+          return { students: [], masterSchedule, scheduleOverrides: {} };
+        }),
+
+      resetSchedule: () =>
+        set(() => {
+          const masterSchedule = {} as MasterSchedule;
+          for (const d of DAYS) masterSchedule[d.key] = {};
+          return { masterSchedule, scheduleOverrides: {} };
         }),
 
       toggleAbsent: (planId, day, studentId) =>

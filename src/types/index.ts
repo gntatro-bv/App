@@ -68,6 +68,8 @@ export interface Student {
   teacher?: string;
   /** Annual IEP date — the parent report can pull IEP-date-to-today. */
   iepDate?: string;
+  /** Hidden from the active roster, schedule, and para page; data kept. */
+  archived?: boolean;
   /** Required IEP service minutes per week. */
   targets: Record<Service, number>;
   /** IEP goal definitions — used by data logging. */

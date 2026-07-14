@@ -14,6 +14,8 @@ export function StudentsView() {
   const classInfo = usePlanStore((s) => s.classInfo);
   const setClassInfo = usePlanStore((s) => s.setClassInfo);
   const [newName, setNewName] = useState("");
+  const active = students.filter((s) => !s.archived);
+  const archived = students.filter((s) => s.archived);
 
   return (
     <div className="mx-auto max-w-5xl p-4">
@@ -40,7 +42,7 @@ export function StudentsView() {
       <section className="mt-6">
         <h2 className="mb-2 text-lg font-semibold">Roster</h2>
         <div className="grid gap-3 md:grid-cols-2">
-          {students.map((st) => (
+          {active.map((st) => (
             <StudentCard key={st.id} student={st} />
           ))}
         </div>
@@ -63,6 +65,19 @@ export function StudentsView() {
             + Add student
           </button>
         </form>
+
+        {archived.length > 0 && (
+          <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50">
+            <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-slate-600">
+              Archived students ({archived.length})
+            </summary>
+            <div className="grid gap-3 p-3 md:grid-cols-2">
+              {archived.map((st) => (
+                <StudentCard key={st.id} student={st} />
+              ))}
+            </div>
+          </details>
+        )}
       </section>
 
       <section className="mt-6">
@@ -86,6 +101,7 @@ function StudentCard({ student }: { student: Student }) {
   const updateStudent = usePlanStore((s) => s.updateStudent);
   const calendar = usePlanStore((s) => s.calendar);
   const removeStudent = usePlanStore((s) => s.removeStudent);
+  const setStudentArchived = usePlanStore((s) => s.setStudentArchived);
   const [showGoals, setShowGoals] = useState(false);
 
   const setGoal = (goalId: string, patch: Partial<GoalDef>) =>
@@ -178,19 +194,34 @@ function StudentCard({ student }: { student: Student }) {
             />
           </label>
         </div>
-        <button
-          onClick={() => {
-            if (
-              confirm(
-                `Remove ${student.name}? Their schedule column is deleted too.`,
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            onClick={() =>
+              setStudentArchived(student.id, !student.archived)
+            }
+            title={
+              student.archived
+                ? "Unarchive — back to the active roster"
+                : "Archive — hide from the roster, schedule, and para page (data kept)"
+            }
+            className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100"
+          >
+            {student.archived ? "Unarchive" : "Archive"}
+          </button>
+          <button
+            onClick={() => {
+              if (
+                confirm(
+                  `Remove ${student.name}? Their schedule column is deleted too.`,
+                )
               )
-            )
-              removeStudent(student.id);
-          }}
-          className="rounded px-1.5 text-sm text-rose-600 hover:bg-rose-50"
-        >
-          ×
-        </button>
+                removeStudent(student.id);
+            }}
+            className="rounded px-1.5 text-sm text-rose-600 hover:bg-rose-50"
+          >
+            ×
+          </button>
+        </div>
       </div>
 
       <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">

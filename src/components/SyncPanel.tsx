@@ -52,7 +52,9 @@ export function SyncPanel() {
         .filter((s) => s.pin?.trim())
         .map((s) => [s.name, s.pin!.trim()]),
     ),
-    students: students.map((st) => ({
+    students: students
+      .filter((st) => !st.archived)
+      .map((st) => ({
       id: st.id,
       name: st.name,
       // Drop teacher-only goals; tag each with when it was last assessed so

@@ -480,18 +480,6 @@ function TodayInput({
         <span className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            title="Incorrect — counts the attempt"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              e.preventDefault();
-              tap(false);
-            }}
-            className="h-9 w-9 rounded-lg border border-rose-300 bg-rose-50 text-lg font-bold text-rose-700 active:bg-rose-100"
-          >
-            −
-          </button>
-          <button
-            type="button"
             title="Correct"
             onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => {
@@ -501,6 +489,18 @@ function TodayInput({
             className="h-9 w-9 rounded-lg border border-emerald-300 bg-emerald-50 text-lg font-bold text-emerald-700 active:bg-emerald-100"
           >
             +
+          </button>
+          <button
+            type="button"
+            title="Incorrect — counts the attempt"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.preventDefault();
+              tap(false);
+            }}
+            className="h-9 w-9 rounded-lg border border-rose-300 bg-rose-50 text-lg font-bold text-rose-700 active:bg-rose-100"
+          >
+            −
           </button>
           <button
             type="button"
@@ -515,20 +515,23 @@ function TodayInput({
           >
             ↩
           </button>
-          {attempts > 0 && (
-            <button
-              type="button"
-              title="Save this score"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => {
-                e.preventDefault();
-                commit();
-              }}
-              className="h-9 rounded-lg bg-emerald-600 px-2.5 text-sm font-bold text-white hover:bg-emerald-700"
-            >
-              ✓
-            </button>
-          )}
+          <button
+            type="button"
+            title="Save this score"
+            disabled={attempts === 0}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.preventDefault();
+              commit();
+            }}
+            // Kept in the layout (invisible) so the row doesn't shift
+            // left when the first tap makes it appear.
+            className={`h-9 w-9 rounded-lg bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700 ${
+              attempts > 0 ? "" : "invisible"
+            }`}
+          >
+            ✓
+          </button>
         </span>
       )}
       <span className="flex shrink-0 flex-col items-center gap-0.5">
@@ -556,9 +559,14 @@ function TodayInput({
           placeholder="—"
           className="w-20 rounded border border-slate-300 px-2 py-1.5 text-center text-lg tabular-nums focus:outline-none focus:ring-1 focus:ring-indigo-400"
         />
-        {attempts > 0 && (
-          <span className="text-[11px] font-semibold tabular-nums text-indigo-600">
-            {correct}/{attempts}
+        {showTally && (
+          // Always in the layout so the row doesn't jump on the first tap.
+          <span
+            className={`text-[11px] font-semibold leading-none tabular-nums text-indigo-600 ${
+              attempts > 0 ? "" : "invisible"
+            }`}
+          >
+            {attempts > 0 ? `${correct}/${attempts}` : "0/0"}
           </span>
         )}
       </span>

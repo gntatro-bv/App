@@ -908,17 +908,6 @@ function GoalRow({
         <span className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            title="Incorrect — counts the attempt"
-            onClick={(e) => {
-              e.preventDefault();
-              onTally(false);
-            }}
-            className="h-10 w-10 rounded-lg border border-rose-300 bg-rose-50 text-xl font-bold text-rose-700 active:bg-rose-100"
-          >
-            −
-          </button>
-          <button
-            type="button"
             title="Correct"
             onClick={(e) => {
               e.preventDefault();
@@ -927,6 +916,17 @@ function GoalRow({
             className="h-10 w-10 rounded-lg border border-emerald-300 bg-emerald-50 text-xl font-bold text-emerald-700 active:bg-emerald-100"
           >
             +
+          </button>
+          <button
+            type="button"
+            title="Incorrect — counts the attempt"
+            onClick={(e) => {
+              e.preventDefault();
+              onTally(false);
+            }}
+            className="h-10 w-10 rounded-lg border border-rose-300 bg-rose-50 text-xl font-bold text-rose-700 active:bg-rose-100"
+          >
+            −
           </button>
           <button
             type="button"
@@ -957,9 +957,14 @@ function GoalRow({
           />
           <span className="text-sm text-slate-500">{unit}</span>
         </span>
-        {attempts > 0 && (
-          <span className="text-[11px] font-semibold tabular-nums text-indigo-600">
-            {correct}/{attempts}
+        {showTally && (
+          // Always in the layout so the row doesn't jump on the first tap.
+          <span
+            className={`text-[11px] font-semibold leading-none tabular-nums text-indigo-600 ${
+              attempts > 0 ? "" : "invisible"
+            }`}
+          >
+            {attempts > 0 ? `${correct}/${attempts}` : "0/0"}
           </span>
         )}
       </span>

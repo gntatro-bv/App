@@ -1,9 +1,12 @@
 import { useRef, useState } from "react";
 import { usePlanStore, type PersistedState } from "../state/usePlanStore";
 
-/** Download / restore the entire app state as a JSON file. */
+/** Download / restore the entire app state as a JSON file, plus the
+ * end-of-year resets: clear the roster or blank the program schedule. */
 export function BackupControls() {
   const restoreBackup = usePlanStore((s) => s.restoreBackup);
+  const clearAllStudents = usePlanStore((s) => s.clearAllStudents);
+  const resetSchedule = usePlanStore((s) => s.resetSchedule);
   const fileRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState("");
 
@@ -32,23 +35,37 @@ export function BackupControls() {
     setMessage("All data saved to a file. Keep it somewhere safe!");
   };
 
-  const deleteAll = () => {
+  const deleteStudents = () => {
     if (
       !confirm(
-        "Delete ALL data from this device? Every plan, student, score, " +
-          "schedule, and setting will be wiped for the new school year.\n\n" +
-          "Save all data to a file FIRST — this cannot be undone.",
+        "Delete ALL students — the whole roster, their goals, scores, and " +
+          "IEP dates, plus their schedule columns?\n\n" +
+          "Lesson plans and staff are kept. Save all data to a file FIRST — " +
+          "this cannot be undone.",
       )
     )
       return;
-    const typed = prompt('Last check — type DELETE to wipe everything:');
+    const typed = prompt("Last check — type DELETE to clear the roster:");
     if (typed !== "DELETE") {
-      setMessage("Delete cancelled — nothing was changed.");
+      setMessage("Cancelled — nothing was changed.");
       return;
     }
-    localStorage.removeItem("lesson-plan-app");
-    window.location.hash = "#/";
-    window.location.reload();
+    clearAllStudents();
+    setMessage("Roster cleared. Add next year's students when you're ready.");
+  };
+
+  const blankSchedule = () => {
+    if (
+      !confirm(
+        "Reset the program schedule back to blank? Every painted block and " +
+          "per-date change is cleared.\n\n" +
+          "Your students, goals, scores, and lesson plans are kept. Save all " +
+          "data to a file first if you want a copy.",
+      )
+    )
+      return;
+    resetSchedule();
+    setMessage("Program schedule reset to blank.");
   };
 
   const restore = async (file: File) => {
@@ -101,11 +118,18 @@ export function BackupControls() {
         }}
       />
       <button
-        onClick={deleteAll}
-        title="Wipe everything on this device — for resetting before a new school year"
-        className="ml-auto rounded border border-rose-300 bg-rose-50 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-100"
+        onClick={blankSchedule}
+        title="Blank the program schedule grid, keeping your students"
+        className="ml-auto rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-800 hover:bg-amber-100"
       >
-        🗑 Delete all data
+        ↺ Reset schedule
+      </button>
+      <button
+        onClick={deleteStudents}
+        title="Clear the whole roster — for a new school year"
+        className="rounded border border-rose-300 bg-rose-50 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-100"
+      >
+        🗑 Delete all student data
       </button>
       {message && (
         <span className="w-full text-xs text-slate-500">{message}</span>

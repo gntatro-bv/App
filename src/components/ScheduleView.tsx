@@ -38,7 +38,7 @@ interface Editing {
  * as an override that can be reset back to the default.
  */
 export function ScheduleView() {
-  const students = usePlanStore((s) => s.students);
+  const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
   const schedule = usePlanStore((s) => s.masterSchedule);
   const overrides = usePlanStore((s) => s.scheduleOverrides);
   const staff = usePlanStore((s) => s.staff);
@@ -739,7 +739,7 @@ function StaffPanel() {
 }
 
 export function MinutesDashboard() {
-  const students = usePlanStore((s) => s.students);
+  const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
   const schedule = usePlanStore((s) => s.masterSchedule);
   const rows = minutesDashboard(students, schedule);
 

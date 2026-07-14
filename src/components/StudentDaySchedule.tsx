@@ -45,7 +45,7 @@ interface Props {
 
 /** Every student's day at a glance, from the default week + overrides. */
 export function StudentDaySchedule({ day, date, absentIds = [], compact }: Props) {
-  const students = usePlanStore((s) => s.students);
+  const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
   const schedule = usePlanStore((s) => s.masterSchedule);
   const overrides = usePlanStore((s) => s.scheduleOverrides);
   const staff = usePlanStore((s) => s.staff);

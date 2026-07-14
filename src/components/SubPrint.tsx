@@ -17,7 +17,7 @@ interface Props {
  */
 export function SubPrint({ planId }: Props) {
   const plan = usePlanStore((s) => s.plans.find((p) => p.id === planId));
-  const students = usePlanStore((s) => s.students);
+  const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
   const classInfo = usePlanStore((s) => s.classInfo);
   const buses = usePlanStore((s) => s.buses);
   const specials = usePlanStore((s) => s.specials);

@@ -12,7 +12,7 @@ import { formatDate } from "../lib/scheduling";
  */
 export function DayPrint({ planId, day }: { planId: string; day: DayKey }) {
   const plan = usePlanStore((s) => s.plans.find((p) => p.id === planId));
-  const students = usePlanStore((s) => s.students);
+  const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
 
   useEffect(() => {
     const t = setTimeout(() => window.print(), 400);

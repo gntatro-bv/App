@@ -68,6 +68,8 @@ export function SyncPanel() {
           return { ...g, lastAssessed };
         }),
       pt: st.ptEnabled && st.ptItems?.length ? st.ptItems : undefined,
+      ot: st.otEnabled && st.otItems?.length ? st.otItems : undefined,
+      slp: st.slpEnabled && st.slpItems?.length ? st.slpItems : undefined,
     })),
     pushedAt: new Date().toISOString(),
     hideScored: paraHideScored,

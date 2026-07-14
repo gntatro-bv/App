@@ -36,8 +36,16 @@ export interface RoomState {
   paras: string[];
   /** Para name → personal PIN. Absent name = no personal gate for them. */
   paraPins?: Record<string, string>;
-  /** PT check-offs sync as entries with goal_id "pt:<itemId>", value 1. */
-  students: { id: string; name: string; goals: PushedGoal[]; pt?: PtItem[] }[];
+  /** Routine check-offs sync as entries with goal_id "<therapy>:<itemId>"
+   * (pt/ot/slp), value 1. */
+  students: {
+    id: string;
+    name: string;
+    goals: PushedGoal[];
+    pt?: PtItem[];
+    ot?: PtItem[];
+    slp?: PtItem[];
+  }[];
   pushedAt: string;
   /** Move already-scored goals to a separate section on the para page. */
   hideScored?: boolean;

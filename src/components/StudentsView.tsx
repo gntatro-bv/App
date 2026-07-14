@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import type { GoalDef, PtItem, Student } from "../types";
-import { SERVICES } from "../types";
+import type { GoalDef, PtItem, Student, TherapyKey } from "../types";
+import { SERVICES, THERAPIES, therapyOf, therapyPatch } from "../types";
 import { uid } from "../lib/defaults";
 import { downscaleToDataUrl } from "../lib/images";
 import { classDays, formatDate } from "../lib/scheduling";
@@ -111,12 +111,20 @@ function StudentCard({ student }: { student: Student }) {
       ),
     });
 
-  const setPt = (itemId: string, patch: Partial<PtItem>) =>
-    updateStudent(student.id, {
-      ptItems: (student.ptItems ?? []).map((x) =>
+  const setRoutineItems = (therapy: TherapyKey, items: PtItem[]) =>
+    updateStudent(student.id, therapyPatch(therapy, { items }));
+
+  const setRoutineItem = (
+    therapy: TherapyKey,
+    itemId: string,
+    patch: Partial<PtItem>,
+  ) =>
+    setRoutineItems(
+      therapy,
+      (therapyOf(student, therapy).items ?? []).map((x) =>
         x.id === itemId ? { ...x, ...patch } : x,
       ),
-    });
+    );
 
   /** Which goal/PT row's directions+video editor is expanded. */
   const [helpOpen, setHelpOpen] = useState<string | null>(null);
@@ -397,106 +405,104 @@ function StudentCard({ student }: { student: Student }) {
         </div>
       )}
 
-      <label className="mt-2 flex items-center gap-2 text-xs font-medium">
-        <input
-          type="checkbox"
-          checked={!!student.ptEnabled}
-          onChange={(e) =>
-            updateStudent(student.id, { ptEnabled: e.target.checked })
-          }
-          className="h-4 w-4 accent-indigo-600"
-        />
-        PT routine — paras check tasks off on their page (stander, floor…)
-      </label>
-      {student.ptEnabled && (
-        <div className="mt-1 flex flex-col gap-1">
-          {(student.ptItems ?? []).map((p) => (
-            <Fragment key={p.id}>
-            <div className="flex items-center gap-1 text-xs">
+      {THERAPIES.map(({ key, label, icon }) => {
+        const { enabled, items = [] } = therapyOf(student, key);
+        return (
+          <Fragment key={key}>
+            <label className="mt-2 flex items-center gap-2 text-xs font-medium">
               <input
-                value={p.label}
+                type="checkbox"
+                checked={!!enabled}
                 onChange={(e) =>
-                  updateStudent(student.id, {
-                    ptItems: (student.ptItems ?? []).map((x) =>
-                      x.id === p.id ? { ...x, label: e.target.value } : x,
-                    ),
-                  })
+                  updateStudent(
+                    student.id,
+                    therapyPatch(key, { enabled: e.target.checked }),
+                  )
                 }
-                className="w-full rounded border border-slate-200 px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                className="h-4 w-4 accent-indigo-600"
               />
-              <span className="shrink-0 text-slate-500">target</span>
-              <input
-                type="number"
-                min={1}
-                max={5}
-                value={p.weeklyTarget ?? ""}
-                onChange={(e) => {
-                  const t = e.target.value.trim();
-                  updateStudent(student.id, {
-                    ptItems: (student.ptItems ?? []).map((x) =>
-                      x.id === p.id
-                        ? {
-                            ...x,
+              {icon} {label} routine — paras check tasks off on their page
+            </label>
+            {enabled && (
+              <div className="mt-1 flex flex-col gap-1">
+                {items.map((p) => (
+                  <Fragment key={p.id}>
+                    <div className="flex items-center gap-1 text-xs">
+                      <input
+                        value={p.label}
+                        onChange={(e) =>
+                          setRoutineItem(key, p.id, { label: e.target.value })
+                        }
+                        className="w-full rounded border border-slate-200 px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                      />
+                      <span className="shrink-0 text-slate-500">target</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={5}
+                        value={p.weeklyTarget ?? ""}
+                        onChange={(e) => {
+                          const t = e.target.value.trim();
+                          setRoutineItem(key, p.id, {
                             weeklyTarget:
                               t === "" ? undefined : Math.max(1, Number(t) || 1),
-                          }
-                        : x,
-                    ),
-                  });
-                }}
-                placeholder="—"
-                title="Prescribed times per week (optional), e.g. 3 for 3×/week"
-                className="w-12 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
-              />
-              <span className="shrink-0 text-slate-400">/wk</span>
-              <button
-                onClick={() => setHelpOpen(helpOpen === p.id ? null : p.id)}
-                title="Directions & video model shown behind ⓘ on the para page"
-                className={`px-1 font-bold ${
-                  hasHelp(p) ? "text-indigo-600" : "text-slate-300"
-                }`}
-              >
-                ⓘ
-              </button>
-              <button
-                onClick={() =>
-                  updateStudent(student.id, {
-                    ptItems: (student.ptItems ?? []).filter(
-                      (x) => x.id !== p.id,
-                    ),
-                  })
-                }
-                className="px-1 text-rose-600"
-                title="Remove PT task"
-              >
-                ×
-              </button>
-            </div>
-            {helpOpen === p.id && (
-              <HelpFields
-                directions={p.directions ?? ""}
-                videoUrl={p.videoUrl ?? ""}
-                photos={p.photos ?? []}
-                onChange={(patch) => setPt(p.id, patch)}
-              />
+                          });
+                        }}
+                        placeholder="—"
+                        title="Prescribed times per week (optional), e.g. 3 for 3×/week"
+                        className="w-12 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
+                      />
+                      <span className="shrink-0 text-slate-400">/wk</span>
+                      <button
+                        onClick={() =>
+                          setHelpOpen(helpOpen === p.id ? null : p.id)
+                        }
+                        title="Directions & video model shown behind ⓘ on the para page"
+                        className={`px-1 font-bold ${
+                          hasHelp(p) ? "text-indigo-600" : "text-slate-300"
+                        }`}
+                      >
+                        ⓘ
+                      </button>
+                      <button
+                        onClick={() =>
+                          setRoutineItems(
+                            key,
+                            items.filter((x) => x.id !== p.id),
+                          )
+                        }
+                        className="px-1 text-rose-600"
+                        title={`Remove ${label} task`}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    {helpOpen === p.id && (
+                      <HelpFields
+                        directions={p.directions ?? ""}
+                        videoUrl={p.videoUrl ?? ""}
+                        photos={p.photos ?? []}
+                        onChange={(patch) => setRoutineItem(key, p.id, patch)}
+                      />
+                    )}
+                  </Fragment>
+                ))}
+                <button
+                  onClick={() =>
+                    setRoutineItems(key, [
+                      ...items,
+                      { id: uid(), label: `New ${label} task` },
+                    ])
+                  }
+                  className="self-start rounded bg-slate-100 px-2 py-1 text-xs hover:bg-slate-200"
+                >
+                  + Add {label} task
+                </button>
+              </div>
             )}
-            </Fragment>
-          ))}
-          <button
-            onClick={() =>
-              updateStudent(student.id, {
-                ptItems: [
-                  ...(student.ptItems ?? []),
-                  { id: uid(), label: "New PT task" },
-                ],
-              })
-            }
-            className="self-start rounded bg-slate-100 px-2 py-1 text-xs hover:bg-slate-200"
-          >
-            + Add PT task
-          </button>
-        </div>
-      )}
+          </Fragment>
+        );
+      })}
     </div>
   );
 }

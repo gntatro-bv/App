@@ -45,14 +45,24 @@ export function ParentReport({ studentId }: { studentId: string }) {
   );
   const calendar = usePlanStore((s) => s.calendar);
   const staff = usePlanStore((s) => s.staff);
+  const today = todayISO();
   const quarters = [
     ...quartersOf(calendar.termStart, calendar.termEnd, calendar.quarterEnds),
     // ESY shows up as its own period once its dates are set in Date Input.
     ...(calendar.esyStart && calendar.esyEnd
       ? [{ label: "ESY", start: calendar.esyStart, end: calendar.esyEnd }]
       : []),
+    // Annual-review scope: everything from the student's IEP date to today.
+    ...(student?.iepDate
+      ? [
+          {
+            label: `Since IEP (${formatDate(student.iepDate)})`,
+            start: student.iepDate,
+            end: today,
+          },
+        ]
+      : []),
   ];
-  const today = todayISO();
   const [qi, setQi] = useState(() => {
     const i = quarters.findIndex((q) => today >= q.start && today <= q.end);
     return i >= 0 ? i : 0;
@@ -175,7 +185,7 @@ function GoalReport({
       <h2 className="text-base font-bold">{goal.label}</h2>
       <p className="mb-2 text-sm text-slate-600">
         {values.length === 0 ? (
-          <>No practice data collected this quarter yet.</>
+          <>No practice data collected in this period yet.</>
         ) : (
           <>
             {studentName} practiced this {values.length} time

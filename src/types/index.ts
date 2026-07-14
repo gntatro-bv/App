@@ -66,6 +66,8 @@ export interface Student {
   color?: string;
   /** Gen-ed/homeroom teacher — shown under the name on the schedule. */
   teacher?: string;
+  /** Annual IEP date — the parent report can pull IEP-date-to-today. */
+  iepDate?: string;
   /** Required IEP service minutes per week. */
   targets: Record<Service, number>;
   /** IEP goal definitions — used by data logging. */

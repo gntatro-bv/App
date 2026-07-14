@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { GoalDef } from "../types";
+import { THERAPIES } from "../types";
 import { fmtWhen, todayISO } from "../lib/days";
 import { videoEmbedUrl } from "../lib/video";
 import {
@@ -369,12 +370,12 @@ function EntryScreen({
     return () => window.removeEventListener("online", onOnline);
   }, [flush]);
 
-  /** One tap: mark a PT task done today and send it right away. */
-  const checkPt = (itemId: string) => {
+  /** One tap: mark a routine (PT/OT/Speech) task done today and send it. */
+  const checkRoutine = (therapy: string, itemId: string) => {
     if (!student) return;
     setSubmitted({
       ...submitted,
-      [`${student.id}:pt:${itemId}`]: {
+      [`${student.id}:${therapy}:${itemId}`]: {
         value: 1,
         by: name,
         at: new Date().toISOString(),
@@ -385,7 +386,7 @@ function EntryScreen({
       {
         room_id: cfg.roomId,
         student_id: student.id,
-        goal_id: `pt:${itemId}`,
+        goal_id: `${therapy}:${itemId}`,
         date: today,
         value: 1,
         para_name: name,
@@ -623,96 +624,104 @@ function EntryScreen({
         );
       })()}
 
-      {student && (student.pt?.length ?? 0) > 0 && (() => {
-        const ptKey = (id: string) => `${student.id}:pt:${id}`;
-        const ptToDo = student.pt!.filter((p) => !submitted[ptKey(p.id)]);
-        const ptDone = student.pt!.filter((p) => submitted[ptKey(p.id)]);
-        return (
-          <section className="mt-5">
-            <h2 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
-              🦵 PT — tap when done
-            </h2>
-            <div className="flex flex-col gap-1.5">
-              {ptToDo.map((p) => (
-                <label
-                  key={p.id}
-                  className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white p-3"
-                >
-                  <input
-                    type="checkbox"
-                    checked={false}
-                    onChange={() => checkPt(p.id)}
-                    className="h-5 w-5 accent-emerald-600"
-                  />
-                  <span className="text-sm font-semibold">{p.label}</span>
-                  {(p.directions?.trim() ||
-                    p.videoUrl?.trim() ||
-                    p.photos?.length) && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setHelp({
-                          title: p.label,
-                          directions: p.directions,
-                          videoUrl: p.videoUrl,
-                          photos: p.photos,
-                        });
-                      }}
-                      title="Directions"
-                      className="ml-auto rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-sm font-bold text-indigo-600"
-                    >
-                      ⓘ
-                    </button>
-                  )}
-                </label>
-              ))}
-              {ptToDo.length === 0 && (
-                <p className="rounded border border-emerald-200 bg-emerald-50 p-3 text-center text-sm font-medium text-emerald-800">
-                  All of {student.name}'s PT is done today. 💪
-                </p>
-              )}
-              {ptDone.length > 0 && ptToDo.length > 0 && (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
-                  <div className="flex flex-col gap-1">
-                    {ptDone.map((p) => {
-                      const s = submitted[ptKey(p.id)]!;
+      {student &&
+        THERAPIES.map(({ key, label, icon }) => {
+          const items =
+            key === "pt"
+              ? student.pt
+              : key === "ot"
+                ? student.ot
+                : student.slp;
+          if (!items?.length) return null;
+          const rowKey = (id: string) => `${student.id}:${key}:${id}`;
+          const toDo = items.filter((p) => !submitted[rowKey(p.id)]);
+          const done = items.filter((p) => submitted[rowKey(p.id)]);
+          return (
+            <section key={key} className="mt-5">
+              <h2 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
+                {icon} {label} — tap when done
+              </h2>
+              <div className="flex flex-col gap-1.5">
+                {toDo.map((p) => (
+                  <label
+                    key={p.id}
+                    className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white p-3"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={false}
+                      onChange={() => checkRoutine(key, p.id)}
+                      className="h-5 w-5 accent-emerald-600"
+                    />
+                    <span className="text-sm font-semibold">{p.label}</span>
+                    {(p.directions?.trim() ||
+                      p.videoUrl?.trim() ||
+                      p.photos?.length) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setHelp({
+                            title: p.label,
+                            directions: p.directions,
+                            videoUrl: p.videoUrl,
+                            photos: p.photos,
+                          });
+                        }}
+                        title="Directions"
+                        className="ml-auto rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-sm font-bold text-indigo-600"
+                      >
+                        ⓘ
+                      </button>
+                    )}
+                  </label>
+                ))}
+                {toDo.length === 0 && (
+                  <p className="rounded border border-emerald-200 bg-emerald-50 p-3 text-center text-sm font-medium text-emerald-800">
+                    All of {student.name}'s {label} is done today. 💪
+                  </p>
+                )}
+                {done.length > 0 && toDo.length > 0 && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
+                    <div className="flex flex-col gap-1">
+                      {done.map((p) => {
+                        const s = submitted[rowKey(p.id)]!;
+                        return (
+                          <div
+                            key={p.id}
+                            className="flex items-baseline justify-between gap-2 text-sm"
+                          >
+                            <span className="min-w-0 truncate text-slate-700">
+                              ✓ {p.label}
+                            </span>
+                            <span className="shrink-0 text-xs text-slate-500">
+                              {s.by}
+                              {s.at ? ` · ${fmtWhen(s.at)}` : ""}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {done.length > 0 && toDo.length === 0 && (
+                  <div className="flex flex-col gap-1 px-1 text-xs text-slate-500">
+                    {done.map((p) => {
+                      const s = submitted[rowKey(p.id)]!;
                       return (
-                        <div
-                          key={p.id}
-                          className="flex items-baseline justify-between gap-2 text-sm"
-                        >
-                          <span className="min-w-0 truncate text-slate-700">
-                            ✓ {p.label}
-                          </span>
-                          <span className="shrink-0 text-xs text-slate-500">
-                            {s.by}
-                            {s.at ? ` · ${fmtWhen(s.at)}` : ""}
-                          </span>
-                        </div>
+                        <span key={p.id}>
+                          ✓ {p.label} — {s.by}
+                          {s.at ? ` · ${fmtWhen(s.at)}` : ""}
+                        </span>
                       );
                     })}
                   </div>
-                </div>
-              )}
-              {ptDone.length > 0 && ptToDo.length === 0 && (
-                <div className="flex flex-col gap-1 px-1 text-xs text-slate-500">
-                  {ptDone.map((p) => {
-                    const s = submitted[ptKey(p.id)]!;
-                    return (
-                      <span key={p.id}>
-                        ✓ {p.label} — {s.by}
-                        {s.at ? ` · ${fmtWhen(s.at)}` : ""}
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </section>
-        );
-      })()}
+                )}
+              </div>
+            </section>
+          );
+        })}
 
       <p className="mt-4 text-center text-xs text-slate-400">
         Today only ({today}).{" "}

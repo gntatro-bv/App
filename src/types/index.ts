@@ -43,7 +43,7 @@ export interface GoalDef {
   pausedUntil?: string;
 }
 
-/** A PT routine task (stander, floor, peanut…) checked off once per day. */
+/** A therapy routine task (stander, floor, peanut…) checked off once per day. */
 export interface PtItem {
   id: string;
   label: string;
@@ -56,6 +56,22 @@ export interface PtItem {
   /** Example photos (small data URLs) placed in the text via [photo N]. */
   photos?: string[];
 }
+
+/** itemId → dateISO → who did it + when (once per day). */
+export type RoutineLog = Record<
+  string,
+  Record<string, { by: string; at?: string }>
+>;
+
+/** The check-off routines (PT/OT/Speech) a student can have on the para
+ * page. Each has its own enable flag, item list, and log on Student, named
+ * `${key}Enabled` / `${key}Items` / `${key}Log`. */
+export type TherapyKey = "pt" | "ot" | "slp";
+export const THERAPIES: { key: TherapyKey; label: string; icon: string }[] = [
+  { key: "pt", label: "PT", icon: "🦵" },
+  { key: "ot", label: "OT", icon: "✋" },
+  { key: "slp", label: "Speech", icon: "💬" },
+];
 
 export interface Student {
   id: string;
@@ -78,11 +94,57 @@ export interface Student {
   data: Record<string, Record<string, number>>;
   /** Who logged a point (para name), when it came in via sync. */
   dataBy?: Record<string, Record<string, string>>;
-  /** Show the PT section for this student on the para page. */
+  /** Show the PT/OT/Speech routine sections on the para page (per therapy). */
   ptEnabled?: boolean;
   ptItems?: PtItem[];
-  /** itemId → dateISO → who did it + when (once per day). */
-  ptLog?: Record<string, Record<string, { by: string; at?: string }>>;
+  ptLog?: RoutineLog;
+  otEnabled?: boolean;
+  otItems?: PtItem[];
+  otLog?: RoutineLog;
+  slpEnabled?: boolean;
+  slpItems?: PtItem[];
+  slpLog?: RoutineLog;
+}
+
+/** Typed accessor for a student's per-therapy routine fields. */
+export function therapyOf(
+  s: Student,
+  key: TherapyKey,
+): { enabled?: boolean; items?: PtItem[]; log?: RoutineLog } {
+  if (key === "ot")
+    return { enabled: s.otEnabled, items: s.otItems, log: s.otLog };
+  if (key === "slp")
+    return { enabled: s.slpEnabled, items: s.slpItems, log: s.slpLog };
+  return { enabled: s.ptEnabled, items: s.ptItems, log: s.ptLog };
+}
+
+/** Build a Student patch setting one therapy's enable flag and/or items. */
+export function therapyPatch(
+  key: TherapyKey,
+  patch: { enabled?: boolean; items?: PtItem[] },
+): Partial<Student> {
+  const out: Partial<Student> = {};
+  if (patch.enabled !== undefined) {
+    if (key === "pt") out.ptEnabled = patch.enabled;
+    else if (key === "ot") out.otEnabled = patch.enabled;
+    else out.slpEnabled = patch.enabled;
+  }
+  if (patch.items !== undefined) {
+    if (key === "pt") out.ptItems = patch.items;
+    else if (key === "ot") out.otItems = patch.items;
+    else out.slpItems = patch.items;
+  }
+  return out;
+}
+
+/** Build a Student patch replacing one therapy's whole log map. */
+export function therapyLogPatch(
+  key: TherapyKey,
+  log: RoutineLog,
+): Partial<Student> {
+  if (key === "pt") return { ptLog: log };
+  if (key === "ot") return { otLog: log };
+  return { slpLog: log };
 }
 
 /** A staff member who can cover schedule blocks (teacher or para). */

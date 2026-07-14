@@ -22,10 +22,18 @@ import type {
   StaffMember,
   StaffTime,
   Student,
+  TherapyKey,
   TimeBlock,
   WeeklyPlan,
 } from "../types";
-import { DAYS, MAX_PARAS, emptyAbsences, emptyStaffTime } from "../types";
+import {
+  DAYS,
+  MAX_PARAS,
+  emptyAbsences,
+  emptyStaffTime,
+  therapyLogPatch,
+  therapyOf,
+} from "../types";
 import {
   buildBlankPlan,
   buildDefaultPlan,
@@ -251,16 +259,22 @@ interface PlanStore extends PersistedState {
     date: string,
     value: number | null,
   ) => void;
-  /** Mark a PT task done for a date (once per day). */
-  setPtDone: (
+  /** Mark a therapy routine task (PT/OT/Speech) done for a date. */
+  setRoutineDone: (
     studentId: string,
+    therapy: TherapyKey,
     itemId: string,
     date: string,
     by: string,
   ) => void;
-  /** Un-mark a PT task locally (para screens that already synced may
+  /** Un-mark a therapy task locally (para screens that already synced may
    * still show it done for the rest of the day). */
-  clearPtDone: (studentId: string, itemId: string, date: string) => void;
+  clearRoutineDone: (
+    studentId: string,
+    therapy: TherapyKey,
+    itemId: string,
+    date: string,
+  ) => void;
   setSyncConfig: (cfg: SyncConfig | null) => void;
   setLastCloudBackupAt: (t: string) => void;
   /** Merge pulled para entries into student data with attribution.
@@ -618,23 +632,31 @@ export const usePlanStore = create<PlanStore>()(
           }),
         })),
 
-      setPtDone: (studentId, itemId, date, by) =>
+      setRoutineDone: (studentId, therapy, itemId, date, by) =>
         set((state) => ({
           students: state.students.map((st) => {
             if (st.id !== studentId) return st;
-            const log = { ...(st.ptLog?.[itemId] ?? {}) };
-            log[date] = { by, at: new Date().toISOString() };
-            return { ...st, ptLog: { ...st.ptLog, [itemId]: log } };
+            const base = therapyOf(st, therapy).log ?? {};
+            const item = { ...(base[itemId] ?? {}) };
+            item[date] = { by, at: new Date().toISOString() };
+            return {
+              ...st,
+              ...therapyLogPatch(therapy, { ...base, [itemId]: item }),
+            };
           }),
         })),
 
-      clearPtDone: (studentId, itemId, date) =>
+      clearRoutineDone: (studentId, therapy, itemId, date) =>
         set((state) => ({
           students: state.students.map((st) => {
             if (st.id !== studentId) return st;
-            const log = { ...(st.ptLog?.[itemId] ?? {}) };
-            delete log[date];
-            return { ...st, ptLog: { ...st.ptLog, [itemId]: log } };
+            const base = therapyOf(st, therapy).log ?? {};
+            const item = { ...(base[itemId] ?? {}) };
+            delete item[date];
+            return {
+              ...st,
+              ...therapyLogPatch(therapy, { ...base, [itemId]: item }),
+            };
           }),
         })),
 
@@ -650,15 +672,23 @@ export const usePlanStore = create<PlanStore>()(
           for (const e of entries) {
             if (e.created_at && e.created_at > newest) newest = e.created_at;
             if (skipName && e.para_name === skipName) continue;
-            // PT check-offs travel as goal_id "pt:<itemId>" → ptLog.
-            if (e.goal_id.startsWith("pt:")) {
-              const itemId = e.goal_id.slice(3);
+            // Routine check-offs travel as goal_id "<therapy>:<itemId>"
+            // (pt/ot/slp) → the matching therapy log.
+            const routine = /^(pt|ot|slp):(.+)$/.exec(e.goal_id);
+            if (routine) {
+              const therapy = routine[1] as TherapyKey;
+              const itemId = routine[2];
               students = students.map((st) => {
                 if (st.id !== e.student_id) return st;
-                if (!(st.ptItems ?? []).some((p) => p.id === itemId)) return st;
-                const log = { ...(st.ptLog?.[itemId] ?? {}) };
-                log[e.date] = { by: e.para_name, at: e.created_at };
-                return { ...st, ptLog: { ...st.ptLog, [itemId]: log } };
+                const items = therapyOf(st, therapy).items ?? [];
+                if (!items.some((p) => p.id === itemId)) return st;
+                const base = therapyOf(st, therapy).log ?? {};
+                const item = { ...(base[itemId] ?? {}) };
+                item[e.date] = { by: e.para_name, at: e.created_at };
+                return {
+                  ...st,
+                  ...therapyLogPatch(therapy, { ...base, [itemId]: item }),
+                };
               });
               continue;
             }

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import type { GoalDef, Student } from "../types";
+import type { GoalDef, Student, TherapyKey } from "../types";
+import { THERAPIES, therapyOf } from "../types";
 import { absentMapFromPlans } from "../lib/absences";
 import { fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
 import { classDays, formatDate } from "../lib/scheduling";
@@ -160,28 +161,58 @@ function mirrorEntry(studentId: string, goalId: string, date: string, value: num
   ]).catch(() => {});
 }
 
+/** All enabled therapy routines (PT/OT/Speech) for the selected student. */
+function PtPanel({ student, today }: { student: Student; today: string }) {
+  return (
+    <>
+      {THERAPIES.map(({ key, label, icon }) => (
+        <RoutinePanel
+          key={key}
+          student={student}
+          today={today}
+          therapy={key}
+          label={label}
+          icon={icon}
+        />
+      ))}
+    </>
+  );
+}
+
 /**
- * PT routine for the selected student: teacher check-off (mirrors to
- * para screens), times done this school week vs the prescribed target,
+ * One therapy routine for the selected student: teacher check-off (mirrors
+ * to para screens), times done this school week vs the prescribed target,
  * and when/by whom it was last done.
  */
-function PtPanel({ student, today }: { student: Student; today: string }) {
-  const setPtDone = usePlanStore((s) => s.setPtDone);
-  const clearPtDone = usePlanStore((s) => s.clearPtDone);
+function RoutinePanel({
+  student,
+  today,
+  therapy,
+  label,
+  icon,
+}: {
+  student: Student;
+  today: string;
+  therapy: TherapyKey;
+  label: string;
+  icon: string;
+}) {
+  const setRoutineDone = usePlanStore((s) => s.setRoutineDone);
+  const clearRoutineDone = usePlanStore((s) => s.clearRoutineDone);
   const staff = usePlanStore((s) => s.staff);
   const teacherName = staff.find((s) => s.isTeacher)?.name ?? "Teacher";
   const week = schoolWeekOf(today);
-  const items = student.ptItems ?? [];
-  if (!student.ptEnabled || items.length === 0) return null;
+  const { enabled, items = [], log: logMap } = therapyOf(student, therapy);
+  if (!enabled || items.length === 0) return null;
 
   return (
     <section className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
       <h2 className="mb-2 text-sm font-bold text-slate-800">
-        🦵 {student.name}'s PT — this week
+        {icon} {student.name}'s {label} — this week
       </h2>
       <div className="flex flex-col gap-1.5">
         {items.map((p) => {
-          const log = student.ptLog?.[p.id] ?? {};
+          const log = logMap?.[p.id] ?? {};
           const doneToday = !!log[today];
           const weekCount = week.filter((d) => log[d]).length;
           const doneDates = Object.keys(log).sort();
@@ -199,10 +230,10 @@ function PtPanel({ student, today }: { student: Student; today: string }) {
                   checked={doneToday}
                   onChange={(e) => {
                     if (e.target.checked) {
-                      setPtDone(student.id, p.id, today, teacherName);
-                      mirrorEntry(student.id, `pt:${p.id}`, today, 1);
+                      setRoutineDone(student.id, therapy, p.id, today, teacherName);
+                      mirrorEntry(student.id, `${therapy}:${p.id}`, today, 1);
                     } else {
-                      clearPtDone(student.id, p.id, today);
+                      clearRoutineDone(student.id, therapy, p.id, today);
                     }
                   }}
                   title={

@@ -440,7 +440,14 @@ function TodayInput({
   onSave: (value: number) => void;
 }) {
   const [draft, setDraft] = useState("");
+  /** Run of +/− taps (true = correct) driving the % box live. */
+  const [tally, setTally] = useState<boolean[]>([]);
   const unit = goal.type === "percent" ? "%" : ` / ${goal.max}`;
+  const showTally = goal.type === "percent";
+  const attempts = tally.length;
+  const correct = tally.filter(Boolean).length;
+  const pctOf = (t: boolean[]) =>
+    Math.round((100 * t.filter(Boolean).length) / t.length);
 
   const commit = () => {
     const t = draft.trim();
@@ -448,26 +455,113 @@ function TodayInput({
     const n = Number(t);
     if (!Number.isNaN(n)) onSave(Math.max(0, Math.min(goal.max, n)));
     setDraft("");
+    setTally([]);
+  };
+
+  const tap = (ok: boolean) => {
+    const next = [...tally, ok];
+    setTally(next);
+    setDraft(String(pctOf(next)));
+  };
+
+  const undo = () => {
+    if (tally.length === 0) return;
+    const next = tally.slice(0, -1);
+    setTally(next);
+    setDraft(next.length > 0 ? String(pctOf(next)) : "");
   };
 
   return (
-    <label className="flex items-center gap-3 rounded border border-slate-200 bg-white p-2">
+    <label className="flex items-center gap-2 rounded border border-slate-200 bg-white p-2">
       <span className="min-w-0 flex-1 truncate text-sm font-medium">
         {goal.label}
       </span>
-      <input
-        type="number"
-        min={0}
-        max={goal.max}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        }}
-        placeholder="—"
-        className="w-20 rounded border border-slate-300 px-2 py-1.5 text-center text-lg tabular-nums focus:outline-none focus:ring-1 focus:ring-indigo-400"
-      />
+      {showTally && (
+        <span className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            title="Incorrect — counts the attempt"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.preventDefault();
+              tap(false);
+            }}
+            className="h-9 w-9 rounded-lg border border-rose-300 bg-rose-50 text-lg font-bold text-rose-700 active:bg-rose-100"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            title="Correct"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.preventDefault();
+              tap(true);
+            }}
+            className="h-9 w-9 rounded-lg border border-emerald-300 bg-emerald-50 text-lg font-bold text-emerald-700 active:bg-emerald-100"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            title="Undo last tap"
+            disabled={attempts === 0}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.preventDefault();
+              undo();
+            }}
+            className="h-9 w-7 rounded-lg border border-slate-300 bg-white text-sm text-slate-600 active:bg-slate-100 disabled:opacity-30"
+          >
+            ↩
+          </button>
+          {attempts > 0 && (
+            <button
+              type="button"
+              title="Save this score"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.preventDefault();
+                commit();
+              }}
+              className="h-9 rounded-lg bg-emerald-600 px-2.5 text-sm font-bold text-white hover:bg-emerald-700"
+            >
+              ✓
+            </button>
+          )}
+        </span>
+      )}
+      <span className="flex shrink-0 flex-col items-center gap-0.5">
+        <input
+          type="number"
+          min={0}
+          max={goal.max}
+          value={draft}
+          onChange={(e) => {
+            // Typing a score by hand takes over from the tally.
+            setDraft(e.target.value);
+            if (tally.length) setTally([]);
+          }}
+          onBlur={() => {
+            // Mid-tally the score isn't final — only the ✓ button (or an
+            // empty tally + typed value) commits.
+            if (tally.length === 0) commit();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              if (tally.length > 0) commit();
+              else (e.target as HTMLInputElement).blur();
+            }
+          }}
+          placeholder="—"
+          className="w-20 rounded border border-slate-300 px-2 py-1.5 text-center text-lg tabular-nums focus:outline-none focus:ring-1 focus:ring-indigo-400"
+        />
+        {attempts > 0 && (
+          <span className="text-[11px] font-semibold tabular-nums text-indigo-600">
+            {correct}/{attempts}
+          </span>
+        )}
+      </span>
       <span className="w-12 shrink-0 text-sm text-slate-500">{unit}</span>
     </label>
   );

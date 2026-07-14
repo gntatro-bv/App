@@ -11,6 +11,11 @@ import {
   type RoomState,
 } from "../lib/sync";
 
+/** Percent shown for a run of +/− taps: round(100 · correct / attempts). */
+function tallyPct(t: boolean[]): number {
+  return Math.round((100 * t.filter(Boolean).length) / t.length);
+}
+
 const CFG_KEY = "para-entry-config";
 const NAME_KEY = "para-entry-name";
 const PIN_KEY = "para-entry-pin";
@@ -279,6 +284,8 @@ function EntryScreen({
   const today = todayISO();
   const [studentId, setStudentId] = useState(room.students[0]?.id ?? "");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  /** Per-goal run of +/− taps (true = correct) feeding the % box live. */
+  const [tallies, setTallies] = useState<Record<string, boolean[]>>({});
   /** key `${studentId}:${goalId}` → latest score today, who logged it, when. */
   const [submitted, setSubmitted] = useState<
     Record<string, { value: number; by: string; at?: string }>
@@ -386,6 +393,24 @@ function EntryScreen({
     ]);
   };
 
+  const tapTally = (goalId: string, correct: boolean) => {
+    const next = [...(tallies[goalId] ?? []), correct];
+    setTallies({ ...tallies, [goalId]: next });
+    setDrafts({ ...drafts, [goalId]: String(tallyPct(next)) });
+  };
+
+  /** Take back the last tap; an empty tally clears the score box too. */
+  const undoTally = (goalId: string) => {
+    const cur = tallies[goalId] ?? [];
+    if (cur.length === 0) return;
+    const next = cur.slice(0, -1);
+    setTallies({ ...tallies, [goalId]: next });
+    setDrafts({
+      ...drafts,
+      [goalId]: next.length > 0 ? String(tallyPct(next)) : "",
+    });
+  };
+
   const save = () => {
     if (!student) return;
     const queue = [...outbox];
@@ -416,6 +441,7 @@ function EntryScreen({
     }
     setSubmitted(newSubmitted);
     setDrafts({});
+    setTallies({});
     flush(queue);
   };
 
@@ -455,6 +481,7 @@ function EntryScreen({
               onClick={() => {
                 setStudentId(st.id);
                 setDrafts({});
+                setTallies({});
               }}
               title={abs ? "Marked absent today" : undefined}
               className={`rounded-full border px-3.5 py-2 text-sm font-semibold ${
@@ -519,12 +546,23 @@ function EntryScreen({
                 key={g.id}
                 goal={g}
                 draft={drafts[g.id] ?? ""}
+                tally={tallies[g.id] ?? []}
                 submitted={
                   hideScored
                     ? undefined
                     : submitted[`${student.id}:${g.id}`]
                 }
-                onChange={(v) => setDrafts({ ...drafts, [g.id]: v })}
+                onChange={(v) => {
+                  // Typing a score by hand takes over from the tally.
+                  setDrafts({ ...drafts, [g.id]: v });
+                  if (tallies[g.id]?.length) {
+                    const rest = { ...tallies };
+                    delete rest[g.id];
+                    setTallies(rest);
+                  }
+                }}
+                onTally={(correct) => tapTally(g.id, correct)}
+                onUndoTally={() => undoTally(g.id)}
                 onHelp={
                   g.directions?.trim() || g.videoUrl?.trim() || g.photos?.length
                     ? () =>
@@ -816,19 +854,30 @@ function HelpSheet({
 function GoalRow({
   goal,
   draft,
+  tally,
   submitted,
   onChange,
+  onTally,
+  onUndoTally,
   onHelp,
 }: {
   goal: GoalDef;
   draft: string;
+  tally: boolean[];
   submitted: { value: number; by: string; at?: string } | undefined;
   onChange: (v: string) => void;
+  onTally: (correct: boolean) => void;
+  onUndoTally: () => void;
   onHelp?: () => void;
 }) {
   const unit = goal.type === "percent" ? "%" : ` / ${goal.max}`;
+  // Live trial counting only makes sense for % goals — numeric goals
+  // (raw counts) keep the plain type-in box.
+  const showTally = goal.type === "percent";
+  const attempts = tally.length;
+  const correct = tally.filter(Boolean).length;
   return (
-    <label className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3">
+    <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-3">
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold leading-tight">
           {goal.label}
@@ -855,17 +904,64 @@ function GoalRow({
           </span>
         )}
       </span>
-      <span className="flex items-center gap-1">
-        <input
-          type="number"
-          min={0}
-          max={goal.max}
-          value={draft}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="—"
-          className="w-20 rounded border border-slate-300 px-2 py-2.5 text-center text-lg tabular-nums"
-        />
-        <span className="text-sm text-slate-500">{unit}</span>
+      {showTally && (
+        <span className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            title="Incorrect — counts the attempt"
+            onClick={(e) => {
+              e.preventDefault();
+              onTally(false);
+            }}
+            className="h-10 w-10 rounded-lg border border-rose-300 bg-rose-50 text-xl font-bold text-rose-700 active:bg-rose-100"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            title="Correct"
+            onClick={(e) => {
+              e.preventDefault();
+              onTally(true);
+            }}
+            className="h-10 w-10 rounded-lg border border-emerald-300 bg-emerald-50 text-xl font-bold text-emerald-700 active:bg-emerald-100"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            title="Undo last tap"
+            disabled={attempts === 0}
+            onClick={(e) => {
+              e.preventDefault();
+              onUndoTally();
+            }}
+            className="h-10 w-8 rounded-lg border border-slate-300 bg-white text-base text-slate-600 active:bg-slate-100 disabled:opacity-30"
+          >
+            ↩
+          </button>
+        </span>
+      )}
+      <span className="flex shrink-0 flex-col items-center gap-0.5">
+        <span className="flex items-center gap-1">
+          <input
+            type="number"
+            min={0}
+            max={goal.max}
+            value={draft}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder="—"
+            className={`${
+              showTally ? "w-16" : "w-20"
+            } rounded border border-slate-300 px-2 py-2.5 text-center text-lg tabular-nums`}
+          />
+          <span className="text-sm text-slate-500">{unit}</span>
+        </span>
+        {attempts > 0 && (
+          <span className="text-[11px] font-semibold tabular-nums text-indigo-600">
+            {correct}/{attempts}
+          </span>
+        )}
       </span>
     </label>
   );

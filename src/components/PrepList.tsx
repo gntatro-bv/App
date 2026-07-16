@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { DayKey } from "../types";
-import { sessionColor } from "../lib/colors";
+import { sessionHex } from "../lib/colors";
 import { dayLabel, todayDayKey } from "../lib/days";
 import { DayTabs } from "./DailyView";
 
@@ -16,6 +16,7 @@ interface Props {
 export function PrepList({ planId }: Props) {
   const plan = usePlanStore((s) => s.plans.find((p) => p.id === planId));
   const updateRow = usePlanStore((s) => s.updateRow);
+  const sessionTypes = usePlanStore((s) => s.sessionTypes);
   const [day, setDay] = useState<DayKey>(todayDayKey());
 
   if (!plan) {
@@ -82,7 +83,8 @@ export function PrepList({ planId }: Props) {
             className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm"
           >
             <div
-              className={`flex items-baseline gap-2 px-3 py-1.5 ${sessionColor[row.type]}`}
+              className="flex items-baseline gap-2 px-3 py-1.5 text-slate-900"
+              style={{ background: sessionHex(row.type, sessionTypes) }}
             >
               <span className="text-xs font-semibold text-slate-600">
                 {block.time}

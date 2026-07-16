@@ -1,8 +1,7 @@
 import { useEffect } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { DAYS } from "../types";
-import { sessionColor, sessionSwatch } from "../lib/colors";
-import { SESSION_TYPES } from "../types";
+import { sessionHex } from "../lib/colors";
 
 interface Props {
   planId: string;
@@ -10,6 +9,7 @@ interface Props {
 
 export function PrintView({ planId }: Props) {
   const plan = usePlanStore((s) => s.plans.find((p) => p.id === planId));
+  const sessionTypes = usePlanStore((s) => s.sessionTypes);
 
   useEffect(() => {
     const t = setTimeout(() => window.print(), 300);
@@ -88,7 +88,9 @@ export function PrintView({ planId }: Props) {
         </thead>
         <tbody>
           {plan.timeBlocks.map((block) =>
-            block.rows.map((row, idx) => (
+            block.rows.map((row, idx) => {
+              const tint = { background: sessionHex(row.type, sessionTypes) };
+              return (
               <tr key={row.id} className="border border-slate-300">
                 {idx === 0 && (
                   <td
@@ -99,11 +101,12 @@ export function PrintView({ planId }: Props) {
                   </td>
                 )}
                 <td
-                  className={`border border-slate-300 p-1 text-[10px] font-medium ${sessionColor[row.type]}`}
+                  className="border border-slate-300 p-1 text-[10px] font-medium"
+                  style={tint}
                 >
                   {row.name}
                 </td>
-                <td className="border border-slate-300 p-1 text-center">
+                <td className="border border-slate-300 p-1 text-center" style={tint}>
                   {row.status}
                 </td>
                 {DAYS.map((d) => {
@@ -112,21 +115,25 @@ export function PrintView({ planId }: Props) {
                     <td
                       key={d.key}
                       className="border border-slate-300 p-1 text-center"
+                      style={tint}
                     >
                       {cell.completed ? "✓ " : ""}
                       {cell.text}
                     </td>
                   );
                 })}
-                <td className="border border-slate-300 p-1">
+                <td className="border border-slate-300 p-1" style={tint}>
                   {row.materials
                     .filter((m) => m.text.trim() !== "")
                     .map((m) => m.text)
                     .join(", ")}
                 </td>
-                <td className="border border-slate-300 p-1">{row.notes}</td>
+                <td className="border border-slate-300 p-1" style={tint}>
+                  {row.notes}
+                </td>
               </tr>
-            )),
+              );
+            }),
           )}
         </tbody>
       </table>
@@ -136,10 +143,11 @@ export function PrintView({ planId }: Props) {
           Session Key
         </div>
         <div className="flex flex-wrap gap-3">
-          {SESSION_TYPES.map((t) => (
-            <div key={t.value} className="flex items-center gap-1.5">
+          {sessionTypes.map((t) => (
+            <div key={t.id} className="flex items-center gap-1.5">
               <span
-                className={`inline-block h-3 w-5 rounded ${sessionSwatch[t.value]}`}
+                className="inline-block h-3 w-5 rounded border border-slate-300"
+                style={{ background: t.color }}
               />
               <span>{t.label}</span>
             </div>

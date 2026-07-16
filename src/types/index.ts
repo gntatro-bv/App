@@ -1,11 +1,6 @@
-export type SessionType =
-  | "reading"
-  | "writing"
-  | "math"
-  | "sel"
-  | "transition"
-  | "para"
-  | "independent";
+/** A session-type id. Built-ins ("reading", "math"…) plus any custom
+ * subjects the teacher adds in the Session Key editor. */
+export type SessionType = string;
 
 export type CellStyle = "normal" | "pullout" | "unavailable";
 
@@ -257,15 +252,25 @@ export const DAYS: { key: DayKey; label: string }[] = [
   { key: "fri", label: "Friday" },
 ];
 
-export const SESSION_TYPES: { value: SessionType; label: string }[] = [
-  { value: "reading", label: "Reading" },
-  { value: "writing", label: "Writing" },
-  { value: "math", label: "Math" },
-  { value: "sel", label: "SEL" },
-  { value: "transition", label: "Transition" },
-  { value: "para", label: "Para" },
-  { value: "independent", label: "Independent" },
-];
+/** One entry in the (editable) Session Key: dropdown label + row tint. */
+export interface SessionTypeDef {
+  id: SessionType;
+  label: string;
+  color: string;
+}
+
+/** The built-in subjects; teachers rename/recolor/add via the Session Key. */
+export function seedSessionTypes(): SessionTypeDef[] {
+  return [
+    { id: "reading", label: "Reading", color: "#bfdbfe" },
+    { id: "writing", label: "Writing", color: "#e9d5ff" },
+    { id: "math", label: "Math", color: "#fecdd3" },
+    { id: "sel", label: "SEL", color: "#fef9c3" },
+    { id: "transition", label: "Transition", color: "#ede9fe" },
+    { id: "para", label: "Para", color: "#bbf7d0" },
+    { id: "independent", label: "Independent", color: "#ffffff" },
+  ];
+}
 
 export function emptyAbsences(): Record<DayKey, string[]> {
   return { mon: [], tue: [], wed: [], thu: [], fri: [] };

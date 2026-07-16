@@ -12,6 +12,7 @@ export function YearHub() {
   const calendar = usePlanStore((s) => s.calendar);
   const courses = usePlanStore((s) => s.courses);
   const students = usePlanStore((s) => s.students);
+  const sessionTypes = usePlanStore((s) => s.sessionTypes);
   const addCourse = usePlanStore((s) => s.addCourse);
   const [newName, setNewName] = useState("");
 
@@ -103,7 +104,7 @@ export function YearHub() {
               .map((id) => students.find((st) => st.id === id)?.name)
               .filter(Boolean)
               .join(", ");
-            const look = courseLook(course, students);
+            const look = courseLook(course, students, sessionTypes);
             return (
               <a
                 key={course.id}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { DAYS, type DayKey, type SessionRow, type TimeBlock } from "../types";
-import { sessionColor } from "../lib/colors";
+import { sessionHex } from "../lib/colors";
 import { dateForDay, todayDayKey } from "../lib/days";
 import { uid } from "../lib/defaults";
 import { AbsenceChips } from "./AbsenceChips";
@@ -133,6 +133,7 @@ function SessionCard({
 }) {
   const updateRow = usePlanStore((s) => s.updateRow);
   const updateDayCell = usePlanStore((s) => s.updateDayCell);
+  const sessionTypes = usePlanStore((s) => s.sessionTypes);
   const cell = row.days[day];
 
   return (
@@ -142,7 +143,8 @@ function SessionCard({
       }`}
     >
       <div
-        className={`flex items-center justify-between gap-2 px-3 py-2 ${sessionColor[row.type]}`}
+        className="flex items-center justify-between gap-2 px-3 py-2 text-slate-900"
+        style={{ background: sessionHex(row.type, sessionTypes) }}
       >
         <div className="flex items-baseline gap-2">
           <span className="text-xs font-semibold text-slate-600">

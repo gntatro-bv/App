@@ -17,7 +17,9 @@ export function WeeklyGrid({ planId }: Props) {
   const addTimeBlock = usePlanStore((s) => s.addTimeBlock);
   const updateWeekOf = usePlanStore((s) => s.updateWeekOf);
   const createPlan = usePlanStore((s) => s.createPlan);
+  const setDefaultWeekFromPlan = usePlanStore((s) => s.setDefaultWeekFromPlan);
   const [newTime, setNewTime] = useState("");
+  const [starSaved, setStarSaved] = useState(false);
 
   if (!plan) {
     return (
@@ -118,6 +120,21 @@ export function WeeklyGrid({ planId }: Props) {
           </button>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              setDefaultWeekFromPlan(plan.id);
+              setStarSaved(true);
+              setTimeout(() => setStarSaved(false), 2500);
+            }}
+            title="Save this week's time blocks and groups as the starting point for every new week"
+            className={`rounded border px-3 py-1.5 text-sm font-medium ${
+              starSaved
+                ? "border-amber-400 bg-amber-100 text-amber-800"
+                : "border-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            {starSaved ? "⭐ Saved as default!" : "⭐ Set as default week"}
+          </button>
           <a
             href={`#/day/${plan.id}`}
             className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"

@@ -1,6 +1,7 @@
 import type {
   DayCell,
   DayKey,
+  DefaultWeek,
   SessionRow,
   SessionType,
   TimeBlock,
@@ -232,6 +233,30 @@ export function buildBlankPlan(weekOf: string): WeeklyPlan {
     weekOf,
     timeBlocks: TIME_SLOTS.map((t) =>
       makeBlock(t, [makeRow("", "independent")]),
+    ),
+    absences: emptyAbsences(),
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** A new week pre-filled from the teacher's ⭐ default week: same block
+ * times and group names/types, all content empty. */
+export function buildPlanFromDefault(
+  weekOf: string,
+  dw: DefaultWeek,
+): WeeklyPlan {
+  const now = new Date().toISOString();
+  return {
+    id: uid(),
+    weekOf,
+    timeBlocks: dw.blocks.map((b) =>
+      makeBlock(
+        b.time,
+        b.rows.length > 0
+          ? b.rows.map((r) => makeRow(r.name, r.type))
+          : [makeRow("", "independent")],
+      ),
     ),
     absences: emptyAbsences(),
     createdAt: now,

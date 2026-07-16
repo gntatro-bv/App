@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { formatDate, mondayOfISO, schoolWeeks } from "../lib/scheduling";
+import { fmtWhen } from "../lib/days";
 import type { PlanSort, WeeklyPlan } from "../types";
 import { BackupControls } from "./BackupControls";
 
@@ -24,6 +25,8 @@ export function PlanList() {
   const createPlan = usePlanStore((s) => s.createPlan);
   const deletePlan = usePlanStore((s) => s.deletePlan);
   const duplicatePlan = usePlanStore((s) => s.duplicatePlan);
+  const weekTemplate = usePlanStore((s) => s.defaultWeek);
+  const clearDefaultWeek = usePlanStore((s) => s.clearDefaultWeek);
 
   // Only real school weeks are offered: every option is a Monday, and
   // weeks outside the term or entirely no-school (breaks) are skipped.
@@ -143,6 +146,23 @@ export function PlanList() {
             + New week plan
           </button>
         </div>
+        {weekTemplate ? (
+          <p className="mt-2 text-xs text-slate-500">
+            ⭐ New weeks start from your default week (saved{" "}
+            {fmtWhen(weekTemplate.savedAt)}).{" "}
+            <button
+              onClick={() => clearDefaultWeek()}
+              className="underline hover:text-slate-700"
+            >
+              Clear default
+            </button>
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-slate-400">
+            Tip: open any weekly plan and press ⭐ Set as default week — new
+            weeks will start with those groups and blocks pre-filled.
+          </p>
+        )}
       </section>
 
       <section className="mb-8 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">

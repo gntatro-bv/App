@@ -239,6 +239,16 @@ export interface WeeklyPlan {
 /** Ordering of the Saved plans list on the home page. */
 export type PlanSort = "week-asc" | "week-desc" | "modified" | "created";
 
+/**
+ * Snapshot of the week structure every new plan starts from: block times
+ * plus each group's name and subject type. Content (objectives, materials,
+ * daily text, notes) starts fresh each week by design.
+ */
+export interface DefaultWeek {
+  blocks: { time: string; rows: { name: string; type: SessionType }[] }[];
+  savedAt: string;
+}
+
 export const DAYS: { key: DayKey; label: string }[] = [
   { key: "mon", label: "Monday" },
   { key: "tue", label: "Tuesday" },

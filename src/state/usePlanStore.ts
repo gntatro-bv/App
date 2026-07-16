@@ -9,6 +9,7 @@ import type {
   CourseItem,
   DayCell,
   DayKey,
+  DefaultWeek,
   Lesson,
   LessonTemplate,
   PlanSort,
@@ -37,6 +38,7 @@ import {
 import {
   buildBlankPlan,
   buildDefaultPlan,
+  buildPlanFromDefault,
   defaultTemplates,
   emptySteps,
   makeRow,
@@ -90,6 +92,8 @@ export interface PersistedState {
   weekThemes: Record<string, string[]>;
   /** "YYYY-MM" → overarching monthly theme. */
   monthThemes: Record<string, string>;
+  /** ⭐ Week structure new plans start from (null = start blank). */
+  defaultWeek: DefaultWeek | null;
 }
 
 /** Bus riders + specials from the Morse schedule footer. */
@@ -301,6 +305,9 @@ interface PlanStore extends PersistedState {
   setAppTheme: (t: AppTheme | null) => void;
   setPlanSort: (s: PlanSort) => void;
   setPlanArchived: (id: string, archived: boolean) => void;
+  /** Snapshot a plan's blocks + group names/types as the ⭐ default week. */
+  setDefaultWeekFromPlan: (planId: string) => void;
+  clearDefaultWeek: () => void;
   setWeekInfoEnabled: (on: boolean) => void;
   setWeekInfoFields: (fields: string[]) => void;
   setWeekTheme: (monday: string, idx: number, value: string) => void;
@@ -406,15 +413,22 @@ export const usePlanStore = create<PlanStore>()(
       weekInfoFields: ["Core word", "Weekly theme"],
       weekThemes: {},
       monthThemes: {},
+      defaultWeek: null,
       scheduleHistory: [],
       courseHistory: [],
 
       createPlan: (weekOf, useSample) => {
-        const plan = useSample
-          ? buildDefaultPlan(weekOf)
-          : buildBlankPlan(weekOf);
-        set((state) => ({ plans: [plan, ...state.plans] }));
-        return plan.id;
+        let id = "";
+        set((state) => {
+          const plan = useSample
+            ? buildDefaultPlan(weekOf)
+            : state.defaultWeek
+              ? buildPlanFromDefault(weekOf, state.defaultWeek)
+              : buildBlankPlan(weekOf);
+          id = plan.id;
+          return { plans: [plan, ...state.plans] };
+        });
+        return id;
       },
 
       deletePlan: (id) =>
@@ -788,6 +802,7 @@ export const usePlanStore = create<PlanStore>()(
           paraHideScored: data.paraHideScored ?? true,
           appTheme: data.appTheme ?? null,
           planSort: data.planSort ?? "week-asc",
+          defaultWeek: data.defaultWeek ?? null,
           weekInfoEnabled: data.weekInfoEnabled ?? false,
           weekInfoFields: data.weekInfoFields?.length ? data.weekInfoFields : ["Core word", "Weekly theme"],
           weekThemes: data.weekThemes ?? {},
@@ -1052,6 +1067,21 @@ export const usePlanStore = create<PlanStore>()(
       setParaHideScored: (on) => set({ paraHideScored: on }),
       setAppTheme: (t) => set({ appTheme: t }),
       setPlanSort: (sort) => set({ planSort: sort }),
+      setDefaultWeekFromPlan: (planId) =>
+        set((state) => {
+          const p = state.plans.find((x) => x.id === planId);
+          if (!p) return state;
+          return {
+            defaultWeek: {
+              savedAt: new Date().toISOString(),
+              blocks: p.timeBlocks.map((b) => ({
+                time: b.time,
+                rows: b.rows.map((r) => ({ name: r.name, type: r.type })),
+              })),
+            },
+          };
+        }),
+      clearDefaultWeek: () => set({ defaultWeek: null }),
       setPlanArchived: (id, archived) =>
         set((state) => ({
           plans: state.plans.map((p) =>
@@ -1094,6 +1124,7 @@ export const usePlanStore = create<PlanStore>()(
         paraHideScored: state.paraHideScored,
         appTheme: state.appTheme,
         planSort: state.planSort,
+        defaultWeek: state.defaultWeek,
         weekInfoEnabled: state.weekInfoEnabled,
         weekInfoFields: state.weekInfoFields,
         weekThemes: state.weekThemes,
@@ -1144,6 +1175,7 @@ export const usePlanStore = create<PlanStore>()(
           paraHideScored: state.paraHideScored ?? true,
           appTheme: state.appTheme ?? null,
           planSort: state.planSort ?? "week-asc",
+          defaultWeek: state.defaultWeek ?? null,
           weekInfoEnabled: state.weekInfoEnabled ?? false,
           weekInfoFields: state.weekInfoFields?.length ? state.weekInfoFields : ["Core word", "Weekly theme"],
           weekThemes: state.weekThemes ?? {},

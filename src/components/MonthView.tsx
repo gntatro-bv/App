@@ -97,6 +97,7 @@ export function MonthView() {
   const calendar = usePlanStore((s) => s.calendar);
   const courses = usePlanStore((s) => s.courses);
   const students = usePlanStore((s) => s.students);
+  const sessionTypes = usePlanStore((s) => s.sessionTypes);
   const overrides = usePlanStore((s) => s.scheduleOverrides);
   const setPinned = usePlanStore((s) => s.setPinned);
   const addLesson = usePlanStore((s) => s.addLesson);
@@ -136,7 +137,7 @@ export function MonthView() {
   }, [courses, calendar]);
 
   /** Chip look: one kid → their color; several kids → grey; else type color. */
-  const chipStyle = (course: Course) => courseLook(course, students);
+  const chipStyle = (course: Course) => courseLook(course, students, sessionTypes);
 
   const onDrop = (date: string, e: React.DragEvent) => {
     e.preventDefault();

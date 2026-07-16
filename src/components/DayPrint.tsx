@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { DayKey } from "../types";
 import { DAYS } from "../types";
-import { sessionColor } from "../lib/colors";
+import { sessionHex } from "../lib/colors";
 import { dateForDay, dayLabel } from "../lib/days";
 import { formatDate } from "../lib/scheduling";
 
@@ -13,6 +13,7 @@ import { formatDate } from "../lib/scheduling";
 export function DayPrint({ planId, day }: { planId: string; day: DayKey }) {
   const plan = usePlanStore((s) => s.plans.find((p) => p.id === planId));
   const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
+  const sessionTypes = usePlanStore((s) => s.sessionTypes);
 
   useEffect(() => {
     const t = setTimeout(() => window.print(), 400);
@@ -106,7 +107,8 @@ export function DayPrint({ planId, day }: { planId: string; day: DayKey }) {
               className="rounded border border-slate-300 text-[11px] leading-snug"
             >
               <div
-                className={`flex items-baseline gap-1.5 rounded-t px-1.5 py-0.5 ${sessionColor[row.type]}`}
+                className="flex items-baseline gap-1.5 rounded-t px-1.5 py-0.5 text-slate-900"
+                style={{ background: sessionHex(row.type, sessionTypes) }}
               >
                 <span className="font-semibold">{block.time}</span>
                 <span className="font-bold">

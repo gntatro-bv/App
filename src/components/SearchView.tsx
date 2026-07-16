@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { Course, Lesson } from "../types";
-import { sessionColor } from "../lib/colors";
+import { sessionHex } from "../lib/colors";
 import { assignDates, formatDate } from "../lib/scheduling";
 
 interface Hit {
@@ -14,6 +14,7 @@ interface Hit {
 /** Case-insensitive full-text search across every lesson in every course. */
 export function SearchView() {
   const courses = usePlanStore((s) => s.courses);
+  const sessionTypes = usePlanStore((s) => s.sessionTypes);
   const calendar = usePlanStore((s) => s.calendar);
   const duplicateLessonInto = usePlanStore((s) => s.duplicateLessonInto);
   const beginCourseStroke = usePlanStore((s) => s.beginCourseStroke);
@@ -90,7 +91,8 @@ export function SearchView() {
           >
             <a
               href={`#/lesson/${course.id}/${lesson.id}`}
-              className={`min-w-0 flex-1 rounded px-2 py-1.5 hover:ring-1 hover:ring-indigo-300 ${sessionColor[course.type]}`}
+              className="min-w-0 flex-1 rounded px-2 py-1.5 text-slate-900 hover:ring-1 hover:ring-indigo-300"
+              style={{ background: sessionHex(course.type, sessionTypes) }}
             >
               <div className="truncate text-sm font-semibold">
                 {lesson.title || "(untitled lesson)"}

@@ -1,12 +1,12 @@
 import {
   DAYS,
-  SESSION_TYPES,
   type DayKey,
   type SessionRow,
+  type SessionTypeDef,
   type TimeBlock,
 } from "../types";
 import { usePlanStore } from "../state/usePlanStore";
-import { sessionColor } from "../lib/colors";
+import { sessionHex } from "../lib/colors";
 import { materialsToText, textToMaterials } from "../lib/materials";
 import { DayCellEditor } from "./DayCellEditor";
 
@@ -26,10 +26,15 @@ export function TimeBlockRow({ planId, block, blockedDays }: Props) {
     updateDayCell,
     updateTimeLabel,
   } = usePlanStore();
+  const sessionTypes = usePlanStore((s) => s.sessionTypes);
 
   return (
     <>
-      {block.rows.map((row, idx) => (
+      {block.rows.map((row, idx) => {
+        // The subject color runs across the whole row; blocked (no-school)
+        // day columns keep their grey.
+        const tint = { background: sessionHex(row.type, sessionTypes) };
+        return (
         <tr key={row.id} className="border-b border-slate-300">
           {idx === 0 && (
             <td
@@ -67,6 +72,8 @@ export function TimeBlockRow({ planId, block, blockedDays }: Props) {
 
           <SessionCell
             row={row}
+            types={sessionTypes}
+            tint={tint}
             onNameChange={(name) => updateRow(planId, block.id, row.id, { name })}
             onTypeChange={(type) =>
               updateRow(planId, block.id, row.id, { type })
@@ -78,7 +85,7 @@ export function TimeBlockRow({ planId, block, blockedDays }: Props) {
             }
           />
 
-          <td className="border-r border-slate-300 p-0">
+          <td className="border-r border-slate-300 p-0" style={tint}>
             <input
               value={row.status}
               onChange={(e) =>
@@ -96,7 +103,7 @@ export function TimeBlockRow({ planId, block, blockedDays }: Props) {
                 className="border-r border-slate-300 bg-slate-200 p-0"
               />
             ) : (
-              <td key={d.key} className="border-r border-slate-300 p-0">
+              <td key={d.key} className="border-r border-slate-300 p-0" style={tint}>
                 <DayCellEditor
                   value={row.days[d.key]}
                   onChange={(patch) =>
@@ -107,7 +114,7 @@ export function TimeBlockRow({ planId, block, blockedDays }: Props) {
             ),
           )}
 
-          <td className="border-r border-slate-300 p-0">
+          <td className="border-r border-slate-300 p-0" style={tint}>
             <textarea
               value={materialsToText(row.materials)}
               onChange={(e) =>
@@ -121,7 +128,7 @@ export function TimeBlockRow({ planId, block, blockedDays }: Props) {
             />
           </td>
 
-          <td className="p-0">
+          <td className="p-0" style={tint}>
             <textarea
               value={row.notes}
               onChange={(e) =>
@@ -132,13 +139,16 @@ export function TimeBlockRow({ planId, block, blockedDays }: Props) {
             />
           </td>
         </tr>
-      ))}
+        );
+      })}
     </>
   );
 }
 
 interface SessionCellProps {
   row: SessionRow;
+  types: SessionTypeDef[];
+  tint: { background: string };
   onNameChange: (name: string) => void;
   onTypeChange: (type: SessionRow["type"]) => void;
   onDelete?: () => void;
@@ -146,13 +156,16 @@ interface SessionCellProps {
 
 function SessionCell({
   row,
+  types,
+  tint,
   onNameChange,
   onTypeChange,
   onDelete,
 }: SessionCellProps) {
   return (
     <td
-      className={`group relative border-r border-slate-300 p-0 ${sessionColor[row.type]}`}
+      className="group relative border-r border-slate-300 p-0 text-slate-900"
+      style={tint}
     >
       <input
         value={row.name}
@@ -166,11 +179,14 @@ function SessionCell({
           onChange={(e) => onTypeChange(e.target.value as SessionRow["type"])}
           className="w-full rounded border border-white/60 bg-white/60 px-1 text-[10px]"
         >
-          {SESSION_TYPES.map((t) => (
-            <option key={t.value} value={t.value}>
+          {types.map((t) => (
+            <option key={t.id} value={t.id}>
               {t.label}
             </option>
           ))}
+          {!types.some((t) => t.id === row.type) && (
+            <option value={row.type}>(removed subject)</option>
+          )}
         </select>
         {onDelete && (
           <button

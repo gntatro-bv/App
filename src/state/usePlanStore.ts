@@ -19,6 +19,7 @@ import type {
   ScheduleOverrides,
   SchoolCalendar,
   SessionRow,
+  SessionTypeDef,
   SpecialSlot,
   StaffMember,
   StaffTime,
@@ -32,6 +33,7 @@ import {
   MAX_PARAS,
   emptyAbsences,
   emptyStaffTime,
+  seedSessionTypes,
   therapyLogPatch,
   therapyOf,
 } from "../types";
@@ -94,6 +96,8 @@ export interface PersistedState {
   monthThemes: Record<string, string>;
   /** ⭐ Week structure new plans start from (null = start blank). */
   defaultWeek: DefaultWeek | null;
+  /** Editable Session Key: the dropdown subjects + their row colors. */
+  sessionTypes: SessionTypeDef[];
 }
 
 /** Bus riders + specials from the Morse schedule footer. */
@@ -308,6 +312,9 @@ interface PlanStore extends PersistedState {
   /** Snapshot a plan's blocks + group names/types as the ⭐ default week. */
   setDefaultWeekFromPlan: (planId: string) => void;
   clearDefaultWeek: () => void;
+  addSessionType: () => void;
+  updateSessionType: (id: string, patch: Partial<Omit<SessionTypeDef, "id">>) => void;
+  removeSessionType: (id: string) => void;
   setWeekInfoEnabled: (on: boolean) => void;
   setWeekInfoFields: (fields: string[]) => void;
   setWeekTheme: (monday: string, idx: number, value: string) => void;
@@ -414,6 +421,7 @@ export const usePlanStore = create<PlanStore>()(
       weekThemes: {},
       monthThemes: {},
       defaultWeek: null,
+      sessionTypes: seedSessionTypes(),
       scheduleHistory: [],
       courseHistory: [],
 
@@ -803,6 +811,9 @@ export const usePlanStore = create<PlanStore>()(
           appTheme: data.appTheme ?? null,
           planSort: data.planSort ?? "week-asc",
           defaultWeek: data.defaultWeek ?? null,
+          sessionTypes: data.sessionTypes?.length
+            ? data.sessionTypes
+            : seedSessionTypes(),
           weekInfoEnabled: data.weekInfoEnabled ?? false,
           weekInfoFields: data.weekInfoFields?.length ? data.weekInfoFields : ["Core word", "Weekly theme"],
           weekThemes: data.weekThemes ?? {},
@@ -1082,6 +1093,23 @@ export const usePlanStore = create<PlanStore>()(
           };
         }),
       clearDefaultWeek: () => set({ defaultWeek: null }),
+      addSessionType: () =>
+        set((state) => ({
+          sessionTypes: [
+            ...state.sessionTypes,
+            { id: uid(), label: "New subject", color: "#e2e8f0" },
+          ],
+        })),
+      updateSessionType: (id, patch) =>
+        set((state) => ({
+          sessionTypes: state.sessionTypes.map((t) =>
+            t.id === id ? { ...t, ...patch } : t,
+          ),
+        })),
+      removeSessionType: (id) =>
+        set((state) => ({
+          sessionTypes: state.sessionTypes.filter((t) => t.id !== id),
+        })),
       setPlanArchived: (id, archived) =>
         set((state) => ({
           plans: state.plans.map((p) =>
@@ -1125,6 +1153,7 @@ export const usePlanStore = create<PlanStore>()(
         appTheme: state.appTheme,
         planSort: state.planSort,
         defaultWeek: state.defaultWeek,
+        sessionTypes: state.sessionTypes,
         weekInfoEnabled: state.weekInfoEnabled,
         weekInfoFields: state.weekInfoFields,
         weekThemes: state.weekThemes,
@@ -1176,6 +1205,9 @@ export const usePlanStore = create<PlanStore>()(
           appTheme: state.appTheme ?? null,
           planSort: state.planSort ?? "week-asc",
           defaultWeek: state.defaultWeek ?? null,
+          sessionTypes: state.sessionTypes?.length
+            ? state.sessionTypes
+            : seedSessionTypes(),
           weekInfoEnabled: state.weekInfoEnabled ?? false,
           weekInfoFields: state.weekInfoFields?.length ? state.weekInfoFields : ["Core word", "Weekly theme"],
           weekThemes: state.weekThemes ?? {},

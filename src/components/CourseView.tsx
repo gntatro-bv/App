@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { Course, DayKey } from "../types";
-import { DAYS, SESSION_TYPES } from "../types";
+import { DAYS } from "../types";
 import { courseLook } from "../lib/colors";
 import {
   assignDates,
@@ -42,7 +42,7 @@ export function CourseView({ courseId }: Props) {
 
   const sched = assignDates(calendar, course);
   const overflowNow = sched.filter((s) => s.date === null).length;
-  const look = courseLook(course, store.students);
+  const look = courseLook(course, store.students, store.sessionTypes);
 
   /** Bump with overflow warning when the shift pushes lessons off the end. */
   const doBump = (itemId: string, n: number) => {
@@ -374,6 +374,7 @@ function CourseSettings({ course }: { course: Course }) {
   const updateCourse = usePlanStore((s) => s.updateCourse);
   const removeCourse = usePlanStore((s) => s.removeCourse);
   const setCourseSkipDate = usePlanStore((s) => s.setCourseSkipDate);
+  const sessionTypes = usePlanStore((s) => s.sessionTypes);
   const [skipDate, setSkipDate] = useState("");
   const [skipReason, setSkipReason] = useState("");
 
@@ -402,8 +403,8 @@ function CourseSettings({ course }: { course: Course }) {
             }
             className="rounded border border-slate-300 px-2 py-1.5"
           >
-            {SESSION_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>
+            {sessionTypes.map((t) => (
+              <option key={t.id} value={t.id}>
                 {t.label}
               </option>
             ))}

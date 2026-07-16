@@ -2,7 +2,7 @@ import type {
   Course,
   ScheduleCell,
   Service,
-  SessionType,
+  SessionTypeDef,
   StaffMember,
   Student,
 } from "../types";
@@ -43,25 +43,27 @@ export const serviceLabel: Record<Service | "", string> = {
   "": "—",
 };
 
-export const sessionColor: Record<SessionType, string> = {
-  reading: "bg-blue-200 text-slate-900",
-  writing: "bg-purple-200 text-slate-900",
-  math: "bg-rose-200 text-slate-900",
-  sel: "bg-yellow-100 text-slate-900",
-  transition: "bg-violet-100 text-slate-900",
-  para: "bg-green-200 text-slate-900",
-  independent: "bg-white text-slate-900",
+/** Colors for the built-in subjects, used when a stored row references a
+ * type that's no longer in the editable Session Key. */
+const DEFAULT_SESSION_HEX: Record<string, string> = {
+  reading: "#bfdbfe",
+  writing: "#e9d5ff",
+  math: "#fecdd3",
+  sel: "#fef9c3",
+  transition: "#ede9fe",
+  para: "#bbf7d0",
+  independent: "#ffffff",
 };
 
-export const sessionSwatch: Record<SessionType, string> = {
-  reading: "bg-blue-200",
-  writing: "bg-purple-200",
-  math: "bg-rose-200",
-  sel: "bg-yellow-100",
-  transition: "bg-violet-100",
-  para: "bg-green-200",
-  independent: "bg-white border border-slate-300",
-};
+/** Row tint for a session type: the teacher's Session Key first, then the
+ * built-in defaults, then white. */
+export function sessionHex(type: string, defs: SessionTypeDef[]): string {
+  return (
+    defs.find((d) => d.id === type)?.color ??
+    DEFAULT_SESSION_HEX[type] ??
+    "#ffffff"
+  );
+}
 
 /**
  * Banner/chip look for a course: one kid → that kid's color; more than
@@ -71,6 +73,7 @@ export const sessionSwatch: Record<SessionType, string> = {
 export function courseLook(
   course: Course,
   students: Student[],
+  types: SessionTypeDef[],
 ): { className: string; style?: { background: string } } {
   if (course.studentIds.length > 1) {
     const colors = course.studentIds.map(
@@ -89,6 +92,9 @@ export function courseLook(
   if (st?.color) {
     return { className: "text-slate-900", style: { background: st.color } };
   }
-  return { className: sessionColor[course.type] };
+  return {
+    className: "text-slate-900",
+    style: { background: sessionHex(course.type, types) },
+  };
 }
 

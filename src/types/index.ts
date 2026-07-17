@@ -89,6 +89,11 @@ export interface Student {
   data: Record<string, Record<string, number>>;
   /** Who logged a point (para name), when it came in via sync. */
   dataBy?: Record<string, Record<string, string>>;
+  /** Raw tallies behind percent scores: goalId → dateISO → correct/attempts.
+   * Only present when the +/− trial buttons were used. */
+  dataTrials?: Record<string, Record<string, { c: number; a: number }>>;
+  /** Para note sent with a score: goalId → dateISO → text. */
+  dataNotes?: Record<string, Record<string, string>>;
   /** Show the PT/OT/Speech routine sections on the para page (per therapy). */
   ptEnabled?: boolean;
   ptItems?: PtItem[];

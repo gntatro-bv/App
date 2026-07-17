@@ -134,6 +134,7 @@ export function ParentReport({ studentId }: { studentId: string }) {
               key={g.id}
               goal={g}
               data={student.data?.[g.id] ?? {}}
+              trials={student.dataTrials?.[g.id] ?? {}}
               quarter={quarter}
               studentName={student.name}
             />
@@ -153,17 +154,27 @@ export function ParentReport({ studentId }: { studentId: string }) {
 function GoalReport({
   goal,
   data,
+  trials,
   quarter,
   studentName,
 }: {
   goal: GoalDef;
   data: Record<string, number>;
+  trials: Record<string, { c: number; a: number }>;
   quarter: Quarter;
   studentName: string;
 }) {
   const points = Object.entries(data)
     .filter(([d]) => d >= quarter.start && d <= quarter.end)
     .sort(([a], [b]) => (a < b ? -1 : 1));
+  // Sum the raw tallies behind the period's scores: "correct on 23 of 31
+  // trials" is stronger evidence than percentages alone.
+  const trialTotals = Object.entries(trials)
+    .filter(([d]) => d >= quarter.start && d <= quarter.end)
+    .reduce(
+      (acc, [, t]) => ({ c: acc.c + t.c, a: acc.a + t.a }),
+      { c: 0, a: 0 },
+    );
   const values = points.map(([, v]) => v);
   const unit = goal.type === "percent" ? "%" : "";
   const latest = values.length ? values[values.length - 1] : null;
@@ -196,6 +207,13 @@ function GoalReport({
             </b>{" "}
             · average {avg}
             {unit}
+            {trialTotals.a > 0 && (
+              <>
+                {" "}
+                · correct on <b>{trialTotals.c}</b> of{" "}
+                <b>{trialTotals.a}</b> counted trials
+              </>
+            )}
             {trend && <> · {trend}</>}
           </>
         )}

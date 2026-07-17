@@ -287,9 +287,15 @@ function EntryScreen({
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   /** Per-goal run of +/− taps (true = correct) feeding the % box live. */
   const [tallies, setTallies] = useState<Record<string, boolean[]>>({});
-  /** key `${studentId}:${goalId}` → latest score today, who logged it, when. */
+  /** Optional one-line note to the teacher, per goal, sent with the score. */
+  const [goalNotes, setGoalNotes] = useState<Record<string, string>>({});
+  /** key `${studentId}:${goalId}` → latest score today, who logged it, when,
+   * plus the raw tally (c/a) and note when the entry carried them. */
   const [submitted, setSubmitted] = useState<
-    Record<string, { value: number; by: string; at?: string }>
+    Record<
+      string,
+      { value: number; by: string; at?: string; c?: number; a?: number; note?: string }
+    >
   >({});
   const [outbox, setOutbox] = useState<Entry[]>(
     () => loadJSON<Entry[]>(OUTBOX_KEY) ?? [],
@@ -317,19 +323,22 @@ function EntryScreen({
   const refreshEntries = useCallback(async () => {
     try {
       const all = await fetchEntriesForDate(cfg, today);
-      const map: Record<string, { value: number; by: string; at?: string }> = {};
-      for (const e of all)
-        map[`${e.student_id}:${e.goal_id}`] = {
-          value: e.value,
-          by: e.para_name,
-          at: e.created_at,
-        };
+      const map: Record<
+        string,
+        { value: number; by: string; at?: string; c?: number; a?: number; note?: string }
+      > = {};
+      const toRow = (e: Entry) => ({
+        value: e.value,
+        by: e.para_name,
+        at: e.created_at,
+        ...(e.correct != null && e.attempts != null
+          ? { c: e.correct, a: e.attempts }
+          : {}),
+        ...(e.note ? { note: e.note } : {}),
+      });
+      for (const e of all) map[`${e.student_id}:${e.goal_id}`] = toRow(e);
       for (const e of loadJSON<Entry[]>(OUTBOX_KEY) ?? [])
-        map[`${e.student_id}:${e.goal_id}`] = {
-          value: e.value,
-          by: e.para_name,
-          at: e.created_at,
-        };
+        map[`${e.student_id}:${e.goal_id}`] = toRow(e);
       setSubmitted(map);
     } catch {
       /* offline is fine — outbox still shows */
@@ -422,6 +431,8 @@ function EntryScreen({
       const n = Number(raw);
       if (Number.isNaN(n)) continue;
       const value = Math.max(0, Math.min(g.max, n));
+      const tally = tallies[g.id];
+      const note = goalNotes[g.id]?.trim();
       queue.push({
         room_id: cfg.roomId,
         student_id: student.id,
@@ -429,11 +440,19 @@ function EntryScreen({
         date: today,
         value,
         para_name: name,
+        ...(tally?.length
+          ? { correct: tally.filter(Boolean).length, attempts: tally.length }
+          : {}),
+        ...(note ? { note } : {}),
       });
       newSubmitted[`${student.id}:${g.id}`] = {
         value,
         by: name,
         at: new Date().toISOString(),
+        ...(tally?.length
+          ? { c: tally.filter(Boolean).length, a: tally.length }
+          : {}),
+        ...(note ? { note } : {}),
       };
     }
     if (queue.length === outbox.length) {
@@ -443,6 +462,7 @@ function EntryScreen({
     setSubmitted(newSubmitted);
     setDrafts({});
     setTallies({});
+    setGoalNotes({});
     flush(queue);
   };
 
@@ -483,6 +503,7 @@ function EntryScreen({
                 setStudentId(st.id);
                 setDrafts({});
                 setTallies({});
+                setGoalNotes({});
               }}
               title={abs ? "Marked absent today" : undefined}
               className={`rounded-full border px-3.5 py-2 text-sm font-semibold ${
@@ -564,6 +585,8 @@ function EntryScreen({
                 }}
                 onTally={(correct) => tapTally(g.id, correct)}
                 onUndoTally={() => undoTally(g.id)}
+                note={goalNotes[g.id] ?? ""}
+                onNote={(v) => setGoalNotes({ ...goalNotes, [g.id]: v })}
                 onHelp={
                   g.directions?.trim() || g.videoUrl?.trim() || g.photos?.length
                     ? () =>
@@ -608,10 +631,14 @@ function EntryScreen({
                         </span>
                         <span className="shrink-0 font-semibold text-emerald-800 tabular-nums">
                           {s.value}
-                          {g.type === "percent" ? "%" : ""}{" "}
+                          {g.type === "percent" ? "%" : ""}
+                          {s.a ? ` (${s.c}/${s.a})` : ""}{" "}
                           <span className="font-normal text-slate-500">
                             · {s.by}
                             {s.at ? ` · ${fmtWhen(s.at)}` : ""}
+                            {s.note ? (
+                              <span title={s.note}> · 📝</span>
+                            ) : null}
                           </span>
                         </span>
                       </div>
@@ -865,18 +892,22 @@ function GoalRow({
   draft,
   tally,
   submitted,
+  note,
   onChange,
   onTally,
   onUndoTally,
+  onNote,
   onHelp,
 }: {
   goal: GoalDef;
   draft: string;
   tally: boolean[];
   submitted: { value: number; by: string; at?: string } | undefined;
+  note: string;
   onChange: (v: string) => void;
   onTally: (correct: boolean) => void;
   onUndoTally: () => void;
+  onNote: (v: string) => void;
   onHelp?: () => void;
 }) {
   const unit = goal.type === "percent" ? "%" : ` / ${goal.max}`;
@@ -885,8 +916,10 @@ function GoalRow({
   const showTally = goal.type === "percent";
   const attempts = tally.length;
   const correct = tally.filter(Boolean).length;
+  const [noteOpen, setNoteOpen] = useState(false);
   return (
-    <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-3">
+    <label className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-white p-3">
+      <span className="flex items-center gap-2">
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold leading-tight">
           {goal.label}
@@ -904,6 +937,22 @@ function GoalRow({
               ⓘ
             </button>
           )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setNoteOpen(!noteOpen);
+            }}
+            title="Add a note for the teacher (sent with the score)"
+            className={`ml-1.5 rounded-full border px-1.5 text-xs ${
+              note.trim() || noteOpen
+                ? "border-amber-300 bg-amber-50 text-amber-700"
+                : "border-slate-200 bg-slate-50 text-slate-400"
+            }`}
+          >
+            📝
+          </button>
         </span>
         {submitted !== undefined && (
           <span className="text-xs text-emerald-700">
@@ -975,6 +1024,16 @@ function GoalRow({
           </span>
         )}
       </span>
+      </span>
+      {(noteOpen || note.trim() !== "") && (
+        <input
+          value={note}
+          onChange={(e) => onNote(e.target.value)}
+          onClick={(e) => e.preventDefault()}
+          placeholder="Note for the teacher (optional) — sent with the score"
+          className="w-full rounded border border-amber-200 bg-amber-50/60 px-2 py-1.5 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
+        />
+      )}
     </label>
   );
 }

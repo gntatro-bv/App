@@ -63,6 +63,12 @@ export interface ParaEntry {
   value: number;
   para_name: string;
   created_at?: string;
+  /** Raw trial tally behind a percent score (e.g. 2 of 3 → 67). Only
+   * present when the +/− buttons were used. */
+  correct?: number | null;
+  attempts?: number | null;
+  /** Optional one-line note from the para ("refused twice, then 4/5"). */
+  note?: string | null;
 }
 
 export const SETUP_SQL = `-- SPED Planner para-sync setup (run once in Supabase SQL editor)
@@ -79,13 +85,22 @@ create table if not exists entries (
   date text not null,
   value double precision not null,
   para_name text not null,
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  correct double precision,
+  attempts double precision,
+  note text
 );
 alter table rooms enable row level security;
 alter table entries enable row level security;
 create policy "rooms_all" on rooms for all using (true) with check (true);
 create policy "entries_select" on entries for select using (true);
 create policy "entries_insert" on entries for insert with check (true);`;
+
+/** For rooms set up before trial counts + notes existed: adds the new
+ * nullable columns. Safe to run more than once. */
+export const UPGRADE_SQL = `alter table entries add column if not exists correct double precision;
+alter table entries add column if not exists attempts double precision;
+alter table entries add column if not exists note text;`;
 
 function headers(cfg: Pick<SyncConfig, "anonKey">): Record<string, string> {
   return {
@@ -136,11 +151,24 @@ export async function insertEntries(
   entries: ParaEntry[],
 ): Promise<void> {
   if (entries.length === 0) return;
-  const res = await fetch(rest(cfg, "entries"), {
-    method: "POST",
-    headers: headers(cfg),
-    body: JSON.stringify(entries),
-  });
+  const post = (body: ParaEntry[]) =>
+    fetch(rest(cfg, "entries"), {
+      method: "POST",
+      headers: headers(cfg),
+      body: JSON.stringify(body),
+    });
+  let res = await post(entries);
+  // A room whose entries table predates trial counts + notes rejects the
+  // new columns (PostgREST 400). Retry without them so scores still land;
+  // the teacher can run UPGRADE_SQL whenever.
+  const hasExtras = entries.some(
+    (e) => e.correct != null || e.attempts != null || e.note != null,
+  );
+  if (!res.ok && res.status === 400 && hasExtras) {
+    res = await post(
+      entries.map(({ correct, attempts, note, ...rest }) => rest),
+    );
+  }
   if (!res.ok) throw new Error(`Save failed (${res.status})`);
 }
 

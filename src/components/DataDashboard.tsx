@@ -8,6 +8,7 @@ import { classDays, formatDate } from "../lib/scheduling";
 import { insertEntries } from "../lib/sync";
 import { usePlanStore as store } from "../state/usePlanStore";
 import { SyncPanel } from "./SyncPanel";
+import { NoteBadge } from "./NoteBadge";
 
 const LINE = "#2563eb";
 
@@ -474,7 +475,16 @@ function TodayEntry({ student, today }: { student: Student; today: string }) {
                     {by ? (
                       <span className="font-normal text-slate-500"> · {by}</span>
                     ) : null}
-                    {note ? <span title={note}> 📝</span> : null}
+                    {note ? (
+                      <>
+                        {" "}
+                        <NoteBadge
+                          note={note}
+                          context={`${g.label}${by ? ` — ${by}` : ""}`}
+                          className="text-sm"
+                        />
+                      </>
+                    ) : null}
                     <button
                       onClick={() => setGoalValue(student.id, g.id, today, null)}
                       title="Clear (lets it be scored again)"
@@ -739,12 +749,11 @@ function ValueCell({
         </span>
       )}
       {note && (
-        <span
-          title={note}
-          className="absolute left-0.5 top-0.5 cursor-help text-[9px]"
-        >
-          📝
-        </span>
+        <NoteBadge
+          note={note}
+          context={`${goal.label}${by ? ` — ${by}` : ""}`}
+          className="absolute left-0.5 top-0.5 text-[11px] leading-none"
+        />
       )}
       {trials && (
         <span className="pointer-events-none absolute bottom-0 left-0 right-0 text-center text-[9px] leading-none tabular-nums text-indigo-500">

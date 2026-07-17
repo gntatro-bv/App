@@ -260,12 +260,14 @@ interface PlanStore extends PersistedState {
   updateTemplate: (id: string, patch: Partial<Omit<LessonTemplate, "id">>) => void;
   removeTemplate: (id: string) => void;
 
-  /** Record (or clear, with null) a goal data point for a date. */
+  /** Record (or clear, with null) a goal data point for a date, with the
+   * raw trial tally when the +/− buttons produced it. */
   setGoalValue: (
     studentId: string,
     goalId: string,
     date: string,
     value: number | null,
+    trials?: { c: number; a: number },
   ) => void;
   /** Mark a therapy routine task (PT/OT/Speech) done for a date. */
   setRoutineDone: (
@@ -637,19 +639,30 @@ export const usePlanStore = create<PlanStore>()(
           ],
         })),
 
-      setGoalValue: (studentId, goalId, date, value) =>
+      setGoalValue: (studentId, goalId, date, value, trials) =>
         set((state) => ({
           students: state.students.map((st) => {
             if (st.id !== studentId) return st;
             const goalData = { ...(st.data?.[goalId] ?? {}) };
             const by = { ...(st.dataBy?.[goalId] ?? {}) };
-            if (value === null) delete goalData[date];
-            else goalData[date] = value;
+            const tr = { ...(st.dataTrials?.[goalId] ?? {}) };
+            const notes = { ...(st.dataNotes?.[goalId] ?? {}) };
+            if (value === null) {
+              delete goalData[date];
+              delete tr[date];
+              delete notes[date]; // clearing the point clears its context
+            } else {
+              goalData[date] = value;
+              if (trials) tr[date] = trials;
+              else delete tr[date];
+            }
             delete by[date]; // teacher edit clears para attribution
             return {
               ...st,
               data: { ...st.data, [goalId]: goalData },
               dataBy: { ...st.dataBy, [goalId]: by },
+              dataTrials: { ...st.dataTrials, [goalId]: tr },
+              dataNotes: { ...st.dataNotes, [goalId]: notes },
             };
           }),
         })),
@@ -719,6 +732,12 @@ export const usePlanStore = create<PlanStore>()(
               const goal = st.goals.find((g) => g.id === e.goal_id);
               if (!goal) return st;
               const value = Math.max(0, Math.min(goal.max, e.value));
+              const trials = { ...(st.dataTrials?.[e.goal_id] ?? {}) };
+              if (e.correct != null && e.attempts != null && e.attempts > 0)
+                trials[e.date] = { c: e.correct, a: e.attempts };
+              else delete trials[e.date]; // typed score replaces old tally
+              const notes = { ...(st.dataNotes?.[e.goal_id] ?? {}) };
+              if (e.note?.trim()) notes[e.date] = e.note.trim();
               return {
                 ...st,
                 data: {
@@ -732,6 +751,8 @@ export const usePlanStore = create<PlanStore>()(
                     [e.date]: e.para_name,
                   },
                 },
+                dataTrials: { ...st.dataTrials, [e.goal_id]: trials },
+                dataNotes: { ...st.dataNotes, [e.goal_id]: notes },
               };
             });
           }

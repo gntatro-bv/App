@@ -2,6 +2,7 @@ import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import {
   SETUP_SQL,
+  UPGRADE_SQL,
   encodeParaLink,
   fetchEntriesSince,
   fetchTeacherBackup,
@@ -223,6 +224,21 @@ export function SyncPanel() {
             </li>
             <li>Push, then send paras the link + tell them the PIN.</li>
           </ol>
+
+          {syncConfig && (
+            <p className="mb-3 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-600">
+              Set up before July 2026? Run{" "}
+              <button
+                onClick={() => copy(UPGRADE_SQL, "Upgrade SQL")}
+                className="text-indigo-600 underline"
+              >
+                this one-line upgrade
+              </button>{" "}
+              once in the Supabase SQL editor so trial counts (2/3) and para
+              notes sync too. Until then scores still save — just without
+              those extras.
+            </p>
+          )}
 
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col text-xs text-slate-600">

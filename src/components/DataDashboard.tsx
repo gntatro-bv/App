@@ -152,12 +152,26 @@ function ParaActivity() {
 
 /** Mirror a teacher-entered score into the sync table (best effort) so
  * para screens can mark that goal as already done today. */
-function mirrorEntry(studentId: string, goalId: string, date: string, value: number) {
+function mirrorEntry(
+  studentId: string,
+  goalId: string,
+  date: string,
+  value: number,
+  trials?: { c: number; a: number },
+) {
   const { syncConfig, staff } = store.getState();
   if (!syncConfig) return;
   const teacherName = staff.find((s) => s.isTeacher)?.name ?? "Teacher";
   insertEntries(syncConfig, [
-    { room_id: syncConfig.roomId, student_id: studentId, goal_id: goalId, date, value, para_name: teacherName },
+    {
+      room_id: syncConfig.roomId,
+      student_id: studentId,
+      goal_id: goalId,
+      date,
+      value,
+      para_name: teacherName,
+      ...(trials ? { correct: trials.c, attempts: trials.a } : {}),
+    },
   ]).catch(() => {});
 }
 
@@ -322,6 +336,8 @@ function StudentData({ student }: { student: Student }) {
 
       <PtPanel student={student} today={today} />
 
+      <RecentNotes student={student} />
+
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {student.goals.map((g) => (
           <GoalSummary key={g.id} goal={g} data={student.data?.[g.id] ?? {}} />
@@ -360,6 +376,8 @@ function StudentData({ student }: { student: Student }) {
                     goal={g}
                     value={student.data?.[g.id]?.[date]}
                     by={student.dataBy?.[g.id]?.[date]}
+                    trials={student.dataTrials?.[g.id]?.[date]}
+                    note={student.dataNotes?.[g.id]?.[date]}
                     absent={absentMap[date]?.includes(student.id)}
                     onCommit={(v) => {
                       setGoalValue(student.id, g.id, date, v);
@@ -398,9 +416,13 @@ function TodayEntry({ student, today }: { student: Student; today: string }) {
     (g) => student.data?.[g.id]?.[today] !== undefined,
   );
 
-  const save = (goalId: string, value: number) => {
-    setGoalValue(student.id, goalId, today, value);
-    mirrorEntry(student.id, goalId, today, value);
+  const save = (
+    goalId: string,
+    value: number,
+    trials?: { c: number; a: number },
+  ) => {
+    setGoalValue(student.id, goalId, today, value, trials);
+    mirrorEntry(student.id, goalId, today, value, trials);
   };
 
   return (
@@ -416,7 +438,11 @@ function TodayEntry({ student, today }: { student: Student; today: string }) {
       ) : (
         <div className="flex flex-col gap-2">
           {todo.map((g) => (
-            <TodayInput key={g.id} goal={g} onSave={(v) => save(g.id, v)} />
+            <TodayInput
+              key={g.id}
+              goal={g}
+              onSave={(v, trials) => save(g.id, v, trials)}
+            />
           ))}
         </div>
       )}
@@ -430,6 +456,8 @@ function TodayEntry({ student, today }: { student: Student; today: string }) {
             {done.map((g) => {
               const v = student.data?.[g.id]?.[today];
               const by = student.dataBy?.[g.id]?.[today];
+              const tr = student.dataTrials?.[g.id]?.[today];
+              const note = student.dataNotes?.[g.id]?.[today];
               const unit = g.type === "percent" ? "%" : "";
               return (
                 <div
@@ -442,9 +470,11 @@ function TodayEntry({ student, today }: { student: Student; today: string }) {
                   <span className="shrink-0 font-semibold text-emerald-800 tabular-nums">
                     {v}
                     {unit}
+                    {tr ? ` (${tr.c}/${tr.a})` : ""}
                     {by ? (
                       <span className="font-normal text-slate-500"> · {by}</span>
                     ) : null}
+                    {note ? <span title={note}> 📝</span> : null}
                     <button
                       onClick={() => setGoalValue(student.id, g.id, today, null)}
                       title="Clear (lets it be scored again)"
@@ -463,12 +493,59 @@ function TodayEntry({ student, today }: { student: Student; today: string }) {
   );
 }
 
+/** The latest para notes for this student, newest first, so context
+ * ("refused twice, then 4/5") doesn't get lost in the grid. */
+function RecentNotes({ student }: { student: Student }) {
+  const notes: { date: string; goal: string; text: string; by?: string }[] = [];
+  for (const g of student.goals) {
+    const perDate = student.dataNotes?.[g.id] ?? {};
+    for (const date in perDate) {
+      notes.push({
+        date,
+        goal: g.label,
+        text: perDate[date],
+        by: student.dataBy?.[g.id]?.[date],
+      });
+    }
+  }
+  notes.sort((x, y) => (x.date < y.date ? 1 : -1));
+  if (notes.length === 0) return null;
+  return (
+    <section className="mb-4 rounded-lg border border-amber-200 bg-amber-50/50 p-3">
+      <h2 className="mb-1.5 text-sm font-bold text-slate-800">
+        📝 Notes from paras
+      </h2>
+      <div className="flex flex-col gap-1">
+        {notes.slice(0, 5).map((n, i) => (
+          <div key={i} className="flex flex-wrap items-baseline gap-x-2 text-sm">
+            <span className="shrink-0 text-xs tabular-nums text-slate-500">
+              {formatDate(n.date)}
+            </span>
+            <span className="shrink-0 text-xs font-semibold text-slate-600">
+              {n.goal}
+            </span>
+            <span className="min-w-0 text-slate-800">“{n.text}”</span>
+            {n.by && (
+              <span className="shrink-0 text-xs text-slate-500">— {n.by}</span>
+            )}
+          </div>
+        ))}
+        {notes.length > 5 && (
+          <p className="text-xs text-slate-500">
+            Older notes stay on their day in the grid (hover the 📝).
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function TodayInput({
   goal,
   onSave,
 }: {
   goal: GoalDef;
-  onSave: (value: number) => void;
+  onSave: (value: number, trials?: { c: number; a: number }) => void;
 }) {
   const [draft, setDraft] = useState("");
   /** Run of +/− taps (true = correct) driving the % box live. */
@@ -484,7 +561,13 @@ function TodayInput({
     const t = draft.trim();
     if (t === "") return;
     const n = Number(t);
-    if (!Number.isNaN(n)) onSave(Math.max(0, Math.min(goal.max, n)));
+    if (!Number.isNaN(n))
+      onSave(
+        Math.max(0, Math.min(goal.max, n)),
+        tally.length > 0
+          ? { c: tally.filter(Boolean).length, a: tally.length }
+          : undefined,
+      );
     setDraft("");
     setTally([]);
   };
@@ -610,12 +693,18 @@ function ValueCell({
   goal,
   value,
   by,
+  trials,
+  note,
   absent,
   onCommit,
 }: {
   goal: GoalDef;
   value: number | undefined;
   by?: string;
+  /** Raw tally behind the score (from the +/− buttons), if any. */
+  trials?: { c: number; a: number };
+  /** Para's one-line note sent with the score, if any. */
+  note?: string;
   /** Student was marked absent this date — blank means "wasn't here",
    * not "not collected". The cell stays editable (came in late, etc.). */
   absent?: boolean;
@@ -649,6 +738,19 @@ function ValueCell({
           {by[0]}
         </span>
       )}
+      {note && (
+        <span
+          title={note}
+          className="absolute left-0.5 top-0.5 cursor-help text-[9px]"
+        >
+          📝
+        </span>
+      )}
+      {trials && (
+        <span className="pointer-events-none absolute bottom-0 left-0 right-0 text-center text-[9px] leading-none tabular-nums text-indigo-500">
+          {trials.c}/{trials.a}
+        </span>
+      )}
       <input
         type="number"
         min={0}
@@ -660,8 +762,18 @@ function ValueCell({
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         }}
         placeholder={showAbs ? "abs" : undefined}
-        title={absent ? "Marked absent this day" : undefined}
-        className="w-full bg-transparent p-1.5 text-center tabular-nums placeholder:italic placeholder:text-amber-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-400"
+        title={
+          [
+            absent ? "Marked absent this day" : "",
+            trials ? `${trials.c} of ${trials.a} trials` : "",
+            note ? `📝 ${note}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ") || undefined
+        }
+        className={`w-full bg-transparent p-1.5 text-center tabular-nums placeholder:italic placeholder:text-amber-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-400 ${
+          trials ? "pb-3" : ""
+        }`}
       />
     </td>
   );

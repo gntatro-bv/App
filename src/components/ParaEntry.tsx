@@ -3,6 +3,7 @@ import type { GoalDef } from "../types";
 import { THERAPIES } from "../types";
 import { fmtWhen, todayISO } from "../lib/days";
 import { videoEmbedUrl } from "../lib/video";
+import { NoteBadge } from "./NoteBadge";
 import {
   decodeParaConfig,
   fetchEntriesForDate,
@@ -637,7 +638,14 @@ function EntryScreen({
                             · {s.by}
                             {s.at ? ` · ${fmtWhen(s.at)}` : ""}
                             {s.note ? (
-                              <span title={s.note}> · 📝</span>
+                              <>
+                                {" · "}
+                                <NoteBadge
+                                  note={s.note}
+                                  context={`${g.label} — ${s.by}`}
+                                  className="text-sm"
+                                />
+                              </>
                             ) : null}
                           </span>
                         </span>

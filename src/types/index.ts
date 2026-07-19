@@ -23,8 +23,12 @@ export const MINUTES_PER_SLOT = 15;
 export interface GoalDef {
   id: string;
   label: string;
-  type: "percent" | "numeric";
+  /** percent = % with +/− tally; numeric = raw 0–max; count = teacher-run
+   * timed window ("prompts in 10 minutes") where fewer is better. */
+  type: "percent" | "numeric" | "count";
   max: number;
+  /** Timed-count goals: the window length in minutes (default 10). */
+  windowMin?: number;
   /** When true, this goal is hidden from the para page — only the teacher
    * enters scores for it (e.g. executive functioning). */
   teacherOnly?: boolean;

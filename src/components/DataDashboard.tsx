@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { GoalDef, Student, TherapyKey } from "../types";
 import { THERAPIES, therapyOf } from "../types";
@@ -354,7 +354,11 @@ function StudentData({ student }: { student: Student }) {
                 <th key={g.id} className="border border-slate-700 p-2">
                   {g.label}
                   <div className="text-[10px] font-normal text-slate-300">
-                    {g.type === "percent" ? "%" : `0–${g.max}`}
+                    {g.type === "percent"
+                      ? "%"
+                      : g.type === "count"
+                        ? `⏱ ${g.windowMin ?? 10} min`
+                        : `0–${g.max}`}
                   </div>
                 </th>
               ))}
@@ -438,13 +442,21 @@ function TodayEntry({ student, today }: { student: Student; today: string }) {
         </p>
       ) : (
         <div className="flex flex-col gap-2">
-          {todo.map((g) => (
-            <TodayInput
-              key={g.id}
-              goal={g}
-              onSave={(v, trials) => save(g.id, v, trials)}
-            />
-          ))}
+          {todo.map((g) =>
+            g.type === "count" ? (
+              <TimedCountInput
+                key={g.id}
+                goal={g}
+                onSave={(v) => save(g.id, v)}
+              />
+            ) : (
+              <TodayInput
+                key={g.id}
+                goal={g}
+                onSave={(v, trials) => save(g.id, v, trials)}
+              />
+            ),
+          )}
         </div>
       )}
 
@@ -547,6 +559,152 @@ function RecentNotes({ student }: { student: Student }) {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * Teacher-run timed count ("prompts in 10 minutes"): Start runs a
+ * countdown (timestamps, so tab-switching can't drift it), + tallies a
+ * prompt, and when time's up it chimes and offers the total to save.
+ */
+function TimedCountInput({
+  goal,
+  onSave,
+}: {
+  goal: GoalDef;
+  onSave: (value: number) => void;
+}) {
+  const windowMin = goal.windowMin ?? 10;
+  const [endsAt, setEndsAt] = useState<number | null>(null);
+  const [count, setCount] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (endsAt === null) return;
+    const timer = setInterval(() => {
+      setTick((n) => n + 1);
+      if (Date.now() >= endsAt) {
+        setEndsAt(null);
+        setFinished(true);
+        try {
+          const ctx = new AudioContext();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.frequency.value = 880;
+          gain.gain.value = 0.25;
+          osc.start();
+          osc.stop(ctx.currentTime + 0.7);
+        } catch {
+          /* muted device — the red chip still shows */
+        }
+        navigator.vibrate?.(500);
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [endsAt]);
+
+  const running = endsAt !== null;
+  const remaining = running ? Math.max(0, endsAt - Date.now()) : 0;
+  const mm = Math.floor(remaining / 60_000);
+  const ss = Math.floor((remaining % 60_000) / 1000);
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-white p-2">
+      <span className="min-w-0 flex-1 text-sm font-medium">
+        {goal.label}
+        <span className="ml-1.5 whitespace-nowrap text-xs font-normal text-slate-500">
+          ⏱ {windowMin} min · count prompts
+        </span>
+      </span>
+      {!running && !finished && (
+        <button
+          type="button"
+          onClick={() => {
+            setCount(0);
+            setEndsAt(Date.now() + windowMin * 60_000);
+          }}
+          className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-bold text-white hover:bg-indigo-700"
+        >
+          ▶ Start {windowMin}:00
+        </button>
+      )}
+      {running && (
+        <>
+          <span
+            className={`w-14 text-center font-mono text-lg font-bold tabular-nums ${
+              remaining < 10_000 ? "text-rose-600" : "text-slate-700"
+            }`}
+          >
+            {mm}:{String(ss).padStart(2, "0")}
+          </span>
+          <button
+            type="button"
+            onClick={() => setCount(count + 1)}
+            className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-bold text-amber-800 active:bg-amber-100"
+          >
+            + Prompt
+          </button>
+          <button
+            type="button"
+            title="Undo last prompt"
+            disabled={count === 0}
+            onClick={() => setCount(Math.max(0, count - 1))}
+            className="h-9 w-8 rounded-lg border border-slate-300 bg-white text-sm text-slate-600 active:bg-slate-100 disabled:opacity-30"
+          >
+            ↩
+          </button>
+          <span className="text-sm font-semibold tabular-nums">
+            {count} so far
+          </span>
+          <button
+            type="button"
+            title="Cancel this timing — nothing saves"
+            onClick={() => {
+              setEndsAt(null);
+              setCount(0);
+            }}
+            className="px-1 text-xs text-rose-600 hover:bg-rose-50"
+          >
+            ✕
+          </button>
+        </>
+      )}
+      {finished && (
+        <>
+          <span className="rounded bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">
+            ⏰ time's up
+          </span>
+          <span className="text-sm font-semibold tabular-nums">
+            {count} prompt{count === 1 ? "" : "s"} in {windowMin} min
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              onSave(count);
+              setFinished(false);
+              setCount(0);
+            }}
+            className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700"
+          >
+            ✓ Save
+          </button>
+          <button
+            type="button"
+            title="Discard this timing"
+            onClick={() => {
+              setFinished(false);
+              setCount(0);
+            }}
+            className="px-1 text-xs text-rose-600 hover:bg-rose-50"
+          >
+            ✕
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -728,7 +886,14 @@ function ValueCell({
     if (trimmed === "") onCommit(null);
     else {
       const n = Number(trimmed);
-      if (!Number.isNaN(n)) onCommit(Math.max(0, Math.min(goal.max, n)));
+      // Timed counts aren't capped — 14 prompts is real data even if the
+      // chart top is 10; max only scales the graph for that type.
+      if (!Number.isNaN(n))
+        onCommit(
+          goal.type === "count"
+            ? Math.max(0, n)
+            : Math.max(0, Math.min(goal.max, n)),
+        );
     }
     setDraft(null);
   };

@@ -357,6 +357,8 @@ export interface Course {
   type: SessionType;
   /** Which weekdays this group meets. */
   meetingDays: DayKey[];
+  /** Lessons also flow into the ESY window (default: term only). */
+  includeEsy?: boolean;
   /** Meets only on these rotation labels. Empty = every class day. */
   meetingRotation: string[];
   /** Per-course skipped dates (assembly for this group only, etc.). */

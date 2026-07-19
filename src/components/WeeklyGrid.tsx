@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import { mondayOfISO, parseISO, schoolWeeks } from "../lib/scheduling";
+import { inSession, mondayOfISO, parseISO, schoolWeeks } from "../lib/scheduling";
 import { dateForDay } from "../lib/days";
 import { DAYS } from "../types";
 import { TimeBlockRow } from "./TimeBlockRow";
@@ -38,9 +38,7 @@ export function WeeklyGrid({ planId }: Props) {
     const date = plan.weekOf ? dateForDay(plan.weekOf, d.key) : null;
     const noSchool = date
       ? calendar.noSchoolDays[date] ??
-        (calendar.termStart &&
-        calendar.termEnd &&
-        (date < calendar.termStart || date > calendar.termEnd)
+        (calendar.termStart && calendar.termEnd && !inSession(calendar, date)
           ? "Not in school year"
           : null)
       : null;

@@ -4,7 +4,7 @@ import type { GoalDef, PtItem, Student, TherapyKey } from "../types";
 import { SERVICES, THERAPIES, therapyOf, therapyPatch } from "../types";
 import { uid } from "../lib/defaults";
 import { downscaleToDataUrl } from "../lib/images";
-import { classDays, formatDate } from "../lib/scheduling";
+import { formatDate, sessionDays } from "../lib/scheduling";
 import { todayISO } from "../lib/days";
 import { MinutesDashboard } from "./ScheduleView";
 
@@ -358,7 +358,7 @@ function StudentCard({ student }: { student: Student }) {
                       );
                       const n = raw ? parseInt(raw, 10) : 0;
                       if (!n || n < 1) return;
-                      const future = classDays(calendar).filter(
+                      const future = sessionDays(calendar).filter(
                         (d) => d > todayISO(),
                       );
                       setGoal(g.id, {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { BreakLogEntry } from "../types";
 import { todayISO } from "../lib/days";
-import { classDays, dayKeyOf, formatDate } from "../lib/scheduling";
+import { dayKeyOf, formatDate, sessionDays } from "../lib/scheduling";
 import { staffTimeMinutes } from "./StaffTimeStrip";
 
 type Tri = "got" | "missed" | undefined;
@@ -50,7 +50,7 @@ export function BreakLog() {
 
   const today = todayISO();
   const teacher = staff.find((s) => s.isTeacher);
-  const past = classDays(calendar)
+  const past = sessionDays(calendar)
     .filter((d) => d <= today)
     .reverse();
   const dates = showAll ? past : past.slice(0, 30);

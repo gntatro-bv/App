@@ -66,6 +66,48 @@ export function classDays(calendar: SchoolCalendar): string[] {
   return out;
 }
 
+/**
+ * Every date school is in session for THIS classroom: the term's class
+ * days plus ESY days (weekdays inside the ESY window, minus no-school
+ * dates). Drives weekly plans, the data grid, and pause math — but NOT
+ * Year Planner course flow, which stays inside the regular term.
+ */
+export function sessionDays(calendar: SchoolCalendar): string[] {
+  const days = new Set(classDays(calendar));
+  if (calendar.esyStart && calendar.esyEnd) {
+    const end = parseISO(calendar.esyEnd);
+    const d = parseISO(calendar.esyStart);
+    while (d <= end) {
+      const iso = toISO(d);
+      const dk = DAY_BY_WEEKDAY[d.getDay()];
+      if (
+        dk &&
+        calendar.schoolDays.includes(dk) &&
+        !(iso in calendar.noSchoolDays)
+      ) {
+        days.add(iso);
+      }
+      d.setDate(d.getDate() + 1);
+    }
+  }
+  return [...days].sort();
+}
+
+/** Inside the school year OR the ESY window (ESY days aren't "greyed"). */
+export function inSession(calendar: SchoolCalendar, date: string): boolean {
+  const inTerm =
+    !!calendar.termStart &&
+    !!calendar.termEnd &&
+    date >= calendar.termStart &&
+    date <= calendar.termEnd;
+  const inEsy =
+    !!calendar.esyStart &&
+    !!calendar.esyEnd &&
+    date >= calendar.esyStart &&
+    date <= calendar.esyEnd;
+  return inTerm || inEsy;
+}
+
 /** Rotation label for a class day (A/B/…), or "" when no rotation. */
 export function rotationOf(calendar: SchoolCalendar, date: string): string {
   if (calendar.rotationLabels.length === 0) return "";
@@ -165,7 +207,8 @@ export function schoolWeeks(
   calendar: SchoolCalendar,
 ): { monday: string; classDayCount: number }[] {
   const byMonday = new Map<string, number>();
-  for (const d of classDays(calendar)) {
+  // ESY weeks count too, so summer plans can be created and stepped to.
+  for (const d of sessionDays(calendar)) {
     const m = mondayOfISO(d);
     byMonday.set(m, (byMonday.get(m) ?? 0) + 1);
   }

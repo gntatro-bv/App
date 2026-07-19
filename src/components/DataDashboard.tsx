@@ -4,7 +4,7 @@ import type { GoalDef, Student, TherapyKey } from "../types";
 import { THERAPIES, therapyOf } from "../types";
 import { absentMapFromPlans } from "../lib/absences";
 import { fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
-import { classDays, formatDate } from "../lib/scheduling";
+import { formatDate, sessionDays } from "../lib/scheduling";
 import { insertEntries } from "../lib/sync";
 import { usePlanStore as store } from "../state/usePlanStore";
 import { SyncPanel } from "./SyncPanel";
@@ -304,7 +304,7 @@ function StudentData({ student }: { student: Student }) {
   // the grid is never empty — e.g. before the term starts, or on a
   // non-school day you still assessed.
   const dates = useMemo(() => {
-    const set = new Set(classDays(calendar).filter((d) => d <= today));
+    const set = new Set(sessionDays(calendar).filter((d) => d <= today));
     set.add(today);
     return [...set].sort().reverse();
   }, [calendar, today]);

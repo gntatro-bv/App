@@ -4,7 +4,7 @@ import type { Course, Lesson } from "../types";
 import { DAYS } from "../types";
 import { courseLook } from "../lib/colors";
 import { todayISO } from "../lib/days";
-import { assignDates, formatDate, parseISO, rotationOf } from "../lib/scheduling";
+import { inSession, assignDates, formatDate, parseISO, rotationOf } from "../lib/scheduling";
 
 interface DayLessons {
   course: Course;
@@ -112,10 +112,9 @@ export function MonthView() {
   const setMonthTheme = usePlanStore((s) => s.setMonthTheme);
 
   const today = todayISO();
-  const anchor =
-    today >= calendar.termStart && today <= calendar.termEnd
-      ? today
-      : calendar.termStart || today;
+  const anchor = inSession(calendar, today)
+    ? today
+    : calendar.termStart || today;
   const [view, setView] = useState<"month" | "week">("month");
   const [month, setMonth] = useState(ym(anchor));
   const [weekStart, setWeekStart] = useState(() => mondayOf(anchor));
@@ -174,7 +173,7 @@ export function MonthView() {
     if (date === null) {
       return <td key={di} className="border border-slate-200 bg-slate-50" />;
     }
-    const inTerm = date >= calendar.termStart && date <= calendar.termEnd;
+    const inTerm = inSession(calendar, date);
     const noSchool = calendar.noSchoolDays[date];
     const rotation = inTerm && !noSchool ? rotationOf(calendar, date) : "";
     const dayLessons = lessonsByDate.get(date) ?? [];

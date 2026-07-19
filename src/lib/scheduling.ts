@@ -122,7 +122,8 @@ export function courseMeetingDates(
   calendar: SchoolCalendar,
   course: Course,
 ): string[] {
-  const all = classDays(calendar);
+  // Courses stay inside the regular term unless they opt into ESY.
+  const all = course.includeEsy ? sessionDays(calendar) : classDays(calendar);
   const rot = calendar.rotationLabels;
   return all.filter((iso, i) => {
     const dk = dayKeyOf(iso);

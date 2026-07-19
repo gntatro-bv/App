@@ -464,6 +464,20 @@ function CourseSettings({ course }: { course: Course }) {
               );
             })}
           </div>
+          {calendar.esyStart && calendar.esyEnd && (
+            <label className="mt-2 flex items-center gap-2 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                checked={!!course.includeEsy}
+                onChange={(e) =>
+                  updateCourse(course.id, { includeEsy: e.target.checked })
+                }
+                className="h-4 w-4 accent-indigo-600"
+              />
+              ☀️ Meets during ESY too — lessons keep flowing into the ESY
+              window
+            </label>
+          )}
           {calendar.rotationLabels.length > 0 && (
             <div className="mt-2">
               <span className="mb-1 block text-slate-700">

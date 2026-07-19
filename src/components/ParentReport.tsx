@@ -176,19 +176,27 @@ function GoalReport({
       { c: 0, a: 0 },
     );
   const values = points.map(([, v]) => v);
-  const unit = goal.type === "percent" ? "%" : "";
+  const isCount = goal.type === "count";
+  const unit = goal.type === "percent" ? "%" : isCount ? " prompts" : "";
   const latest = values.length ? values[values.length - 1] : null;
   const first = values.length ? values[0] : null;
   const avg = values.length
     ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10
     : null;
+  // For timed prompt counts, DOWN is progress — flip the trend language.
   const trend =
     latest !== null && first !== null && values.length >= 3
-      ? latest > first
-        ? "moving up 📈"
-        : latest < first
-          ? "needs more practice"
-          : "holding steady"
+      ? isCount
+        ? latest < first
+          ? "needing fewer prompts — improving 📈"
+          : latest > first
+            ? "needing more support right now"
+            : "holding steady"
+        : latest > first
+          ? "moving up 📈"
+          : latest < first
+            ? "needs more practice"
+            : "holding steady"
       : null;
 
   return (
@@ -199,8 +207,17 @@ function GoalReport({
           <>No practice data collected in this period yet.</>
         ) : (
           <>
-            {studentName} practiced this {values.length} time
-            {values.length === 1 ? "" : "s"}. Latest score:{" "}
+            {isCount ? (
+              <>
+                Timed {values.length} time{values.length === 1 ? "" : "s"} (
+                {goal.windowMin ?? 10}-minute window). Latest:{" "}
+              </>
+            ) : (
+              <>
+                {studentName} practiced this {values.length} time
+                {values.length === 1 ? "" : "s"}. Latest score:{" "}
+              </>
+            )}
             <b>
               {latest}
               {unit}

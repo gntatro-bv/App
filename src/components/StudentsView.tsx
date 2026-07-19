@@ -285,7 +285,25 @@ function StudentCard({ student }: { student: Student }) {
               >
                 <option value="percent">%</option>
                 <option value="numeric">#</option>
+                <option value="count">⏱ count</option>
               </select>
+              {g.type === "count" && (
+                <label className="flex shrink-0 items-center gap-0.5 text-slate-500">
+                  <input
+                    type="number"
+                    min={1}
+                    value={g.windowMin ?? 10}
+                    onChange={(e) =>
+                      setGoal(g.id, {
+                        windowMin: Math.max(1, Number(e.target.value) || 10),
+                      })
+                    }
+                    title="Timed window in minutes — Start on the Data Tracker runs this long"
+                    className="w-12 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
+                  />
+                  min
+                </label>
+              )}
               <input
                 type="number"
                 min={1}
@@ -293,7 +311,11 @@ function StudentCard({ student }: { student: Student }) {
                 onChange={(e) =>
                   setGoal(g.id, { max: Math.max(1, Number(e.target.value) || 1) })
                 }
-                title="Max value — the upper bound of the graph and data entry"
+                title={
+                  g.type === "count"
+                    ? "Graph top — the most prompts you'd ever expect in a window"
+                    : "Max value — the upper bound of the graph and data entry"
+                }
                 className="w-16 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
               />
               <label

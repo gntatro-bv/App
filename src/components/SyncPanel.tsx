@@ -61,7 +61,9 @@ export function SyncPanel() {
       // Drop teacher-only goals; tag each with when it was last assessed so
       // the para page can float the least-recently-scored goal to the top.
       goals: st.goals
-        .filter((g) => !g.teacherOnly)
+        // Timed counts are teacher-run with the in-app timer; they never
+        // go to the para page even without the "me only" checkbox.
+        .filter((g) => !g.teacherOnly && g.type !== "count")
         .map((g) => {
           const dates = Object.keys(st.data?.[g.id] ?? {}).sort();
           const lastAssessed =

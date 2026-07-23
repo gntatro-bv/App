@@ -290,6 +290,12 @@ function EntryScreen({
   const [tallies, setTallies] = useState<Record<string, boolean[]>>({});
   /** Optional one-line note to the teacher, per goal, sent with the score. */
   const [goalNotes, setGoalNotes] = useState<Record<string, string>>({});
+  /** Scores staged for the "Are you sure?" confirmation before sending. */
+  const [pending, setPending] = useState<{
+    queue: Entry[];
+    newSubmitted: typeof submitted;
+    lines: { label: string; text: string; note?: string }[];
+  } | null>(null);
   /** key `${studentId}:${goalId}` → latest score today, who logged it, when,
    * plus the raw tally (c/a) and note when the entry carried them. */
   const [submitted, setSubmitted] = useState<
@@ -422,10 +428,13 @@ function EntryScreen({
     });
   };
 
+  /** Gather typed scores, then open the "Are you sure?" confirmation
+   * instead of sending straight away. */
   const save = () => {
     if (!student) return;
     const queue = [...outbox];
     const newSubmitted = { ...submitted };
+    const lines: { label: string; text: string; note?: string }[] = [];
     for (const g of student.goals) {
       const raw = drafts[g.id]?.trim();
       if (!raw) continue;
@@ -455,16 +464,30 @@ function EntryScreen({
           : {}),
         ...(note ? { note } : {}),
       };
+      lines.push({
+        label: g.label,
+        text: `${value}${g.type === "percent" ? "%" : ` / ${g.max}`}${
+          tally?.length ? ` (${tally.filter(Boolean).length}/${tally.length})` : ""
+        }`,
+        note: note || undefined,
+      });
     }
     if (queue.length === outbox.length) {
       setStatus("Nothing to save — type at least one score.");
       return;
     }
-    setSubmitted(newSubmitted);
+    setPending({ queue, newSubmitted, lines });
+  };
+
+  /** The para tapped "Yes, submit" — actually send it. */
+  const confirmSubmit = () => {
+    if (!pending) return;
+    setSubmitted(pending.newSubmitted);
     setDrafts({});
     setTallies({});
     setGoalNotes({});
-    flush(queue);
+    flush(pending.queue);
+    setPending(null);
   };
 
   return (
@@ -764,6 +787,56 @@ function EntryScreen({
           Refresh names & goals
         </button>
       </p>
+
+      {pending && (
+        <div
+          onClick={() => setPending(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
+          >
+            <h2 className="mb-1 text-center text-lg font-bold">
+              Are you sure you want to submit?
+            </h2>
+            <p className="mb-3 text-center text-sm text-slate-500">
+              {student?.name}'s scores for today:
+            </p>
+            <div className="mb-4 flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              {pending.lines.map((l, i) => (
+                <div key={i} className="text-sm">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="min-w-0 text-slate-700">{l.label}</span>
+                    <span className="shrink-0 font-bold tabular-nums text-slate-900">
+                      {l.text}
+                    </span>
+                  </div>
+                  {l.note && (
+                    <div className="text-xs italic text-slate-500">
+                      📝 {l.note}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setPending(null)}
+                className="flex-1 rounded-lg border border-slate-300 px-4 py-3 text-base font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Go back
+              </button>
+              <button
+                onClick={confirmSubmit}
+                className="flex-1 rounded-lg bg-emerald-600 px-4 py-3 text-base font-bold text-white hover:bg-emerald-700"
+              >
+                Yes, submit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {help && <HelpSheet {...help} onClose={() => setHelp(null)} />}
     </div>

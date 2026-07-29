@@ -65,6 +65,14 @@ export type RoutineLog = Record<
 /** The check-off routines (PT/OT/Speech) a student can have on the para
  * page. Each has its own enable flag, item list, and log on Student, named
  * `${key}Enabled` / `${key}Items` / `${key}Log`. */
+/** Services logged as "missed" on a kid's Data Tracker (minutes owed). */
+export type MissedServiceKey = "intr" | "genEd" | "para";
+export const MISSED_SERVICES: { key: MissedServiceKey; label: string }[] = [
+  { key: "intr", label: "INT-R" },
+  { key: "genEd", label: "Gen Ed" },
+  { key: "para", label: "Para Support" },
+];
+
 export type TherapyKey = "pt" | "ot" | "slp";
 export const THERAPIES: { key: TherapyKey; label: string; icon: string }[] = [
   { key: "pt", label: "PT", icon: "🦵" },
@@ -98,6 +106,8 @@ export interface Student {
   dataTrials?: Record<string, Record<string, { c: number; a: number }>>;
   /** Para note sent with a score: goalId → dateISO → text. */
   dataNotes?: Record<string, Record<string, string>>;
+  /** Missed-services log: dateISO → service → minutes owed. */
+  missedServices?: Record<string, Partial<Record<MissedServiceKey, number>>>;
   /** Show the PT/OT/Speech routine sections on the para page (per therapy). */
   ptEnabled?: boolean;
   ptItems?: PtItem[];

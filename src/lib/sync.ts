@@ -52,9 +52,10 @@ export interface RoomState {
   /** Student ids marked absent on the day this state was pushed. The
    * para page only honors this when pushedAt is from today. */
   absentToday?: string[];
-  /** The program schedule for paras: weekday key → time-ordered blocks,
-   * with names already resolved (no ids leave the teacher's device). */
-  schedule?: Record<string, RoomScheduleBlock[]>;
+  /** Today's program schedule for paras (honors per-date overrides), with
+   * names already resolved. Tagged with the date it was built for so a
+   * stale push isn't shown as "today". */
+  schedule?: { date: string; blocks: RoomScheduleBlock[] };
 }
 
 /** One schedule block as paras see it (names, not ids). */

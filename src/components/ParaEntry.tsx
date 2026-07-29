@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { GoalDef } from "../types";
 import { THERAPIES } from "../types";
 import { fmtWhen, todayISO } from "../lib/days";
-import { dayKeyOf, formatDate } from "../lib/scheduling";
+import { formatDate } from "../lib/scheduling";
 import { videoEmbedUrl } from "../lib/video";
 import { NoteBadge } from "./NoteBadge";
 import {
@@ -522,8 +522,10 @@ function EntryScreen({
 
       {room.schedule &&
         (() => {
-          const dk = dayKeyOf(today);
-          const all = (dk && room.schedule![dk]) || [];
+          // Only show it when the teacher's last push was for today —
+          // otherwise it's a stale day, not "today's" schedule.
+          const fresh = room.schedule!.date === today;
+          const all = fresh ? room.schedule!.blocks : [];
           const mine = all.filter((b) => b.staff === name);
           const shown = schedMine ? mine : all;
           return (
@@ -559,9 +561,11 @@ function EntryScreen({
                 </div>
                 {shown.length === 0 ? (
                   <p className="py-2 text-center text-sm text-slate-500">
-                    {schedMine
-                      ? "Nothing assigned to you today."
-                      : "No schedule for today."}
+                    {!fresh
+                      ? "Ask your teacher to push today's schedule."
+                      : schedMine
+                        ? "Nothing assigned to you today."
+                        : "No schedule for today."}
                   </p>
                 ) : (
                   <div className="flex flex-col gap-1">

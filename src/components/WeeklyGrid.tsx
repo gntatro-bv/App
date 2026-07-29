@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import { inSession, mondayOfISO, parseISO, schoolWeeks } from "../lib/scheduling";
+import {
+  flaggedGroups,
+  inSession,
+  mondayOfISO,
+  parseISO,
+  schoolWeeks,
+} from "../lib/scheduling";
+import { MORSE_SEED } from "../lib/morseSeed";
 import { dateForDay } from "../lib/days";
 import { DAYS } from "../types";
 import { TimeBlockRow } from "./TimeBlockRow";
@@ -18,6 +25,9 @@ export function WeeklyGrid({ planId }: Props) {
   const updateWeekOf = usePlanStore((s) => s.updateWeekOf);
   const createPlan = usePlanStore((s) => s.createPlan);
   const setDefaultWeekFromPlan = usePlanStore((s) => s.setDefaultWeekFromPlan);
+  const students = usePlanStore((s) => s.students);
+  const masterSchedule = usePlanStore((s) => s.masterSchedule);
+  const addScheduleGroupToPlan = usePlanStore((s) => s.addScheduleGroupToPlan);
   const [newTime, setNewTime] = useState("");
   const [starSaved, setStarSaved] = useState(false);
 
@@ -46,6 +56,18 @@ export function WeeklyGrid({ planId }: Props) {
   });
   const blockedDays = Object.fromEntries(
     dayInfo.filter((d) => d.noSchool).map((d) => [d.key, d.noSchool!]),
+  );
+
+  // Schedule blocks flagged "needs a plan" that aren't already a row here.
+  const missingGroups = flaggedGroups(
+    masterSchedule,
+    students,
+    MORSE_SEED.slotTimes,
+  ).filter(
+    (g) =>
+      !plan.timeBlocks.some(
+        (b) => b.time === g.time && b.rows.some((r) => r.name === g.activity),
+      ),
   );
 
   // Last/Next week stepping: walk the school-year's week list (skips
@@ -165,6 +187,41 @@ export function WeeklyGrid({ planId }: Props) {
           </a>
         </div>
       </header>
+
+      {missingGroups.length > 0 && (
+        <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 no-print">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-amber-900">
+              📋 From your schedule — {missingGroups.length} group
+              {missingGroups.length === 1 ? "" : "s"} need a plan
+            </span>
+            <button
+              onClick={() =>
+                missingGroups.forEach((g) =>
+                  addScheduleGroupToPlan(plan.id, g.time, g.activity),
+                )
+              }
+              className="rounded bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700"
+            >
+              Add all
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {missingGroups.map((g) => (
+              <button
+                key={g.key}
+                onClick={() =>
+                  addScheduleGroupToPlan(plan.id, g.time, g.activity)
+                }
+                title={`${g.studentNames.join(", ")} — tap to add a row`}
+                className="rounded border border-amber-300 bg-white px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+              >
+                ＋ {g.time} · {g.activity}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="overflow-auto rounded border border-slate-300 bg-white">
         <table className="w-full border-collapse text-xs">

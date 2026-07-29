@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { GoalDef } from "../types";
 import { THERAPIES } from "../types";
 import { fmtWhen, todayISO } from "../lib/days";
+import { dayKeyOf, formatDate } from "../lib/scheduling";
 import { videoEmbedUrl } from "../lib/video";
 import { NoteBadge } from "./NoteBadge";
 import {
@@ -290,6 +291,8 @@ function EntryScreen({
   const [tallies, setTallies] = useState<Record<string, boolean[]>>({});
   /** Optional one-line note to the teacher, per goal, sent with the score. */
   const [goalNotes, setGoalNotes] = useState<Record<string, string>>({});
+  /** Today's schedule view: just this para's blocks vs the whole room. */
+  const [schedMine, setSchedMine] = useState(true);
   /** Scores staged for the "Are you sure?" confirmation before sending. */
   const [pending, setPending] = useState<{
     queue: Entry[];
@@ -516,6 +519,81 @@ function EntryScreen({
           retry sending
         </button>
       )}
+
+      {room.schedule &&
+        (() => {
+          const dk = dayKeyOf(today);
+          const all = (dk && room.schedule![dk]) || [];
+          const mine = all.filter((b) => b.staff === name);
+          const shown = schedMine ? mine : all;
+          return (
+            <details className="mb-4 rounded-lg border border-slate-200 bg-white">
+              <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-slate-700">
+                🗓 Today's schedule
+                <span className="ml-1 font-normal text-slate-400">
+                  ({formatDate(today)})
+                </span>
+              </summary>
+              <div className="border-t border-slate-100 px-3 py-2">
+                <div className="mb-2 flex overflow-hidden rounded border border-slate-300 text-sm">
+                  <button
+                    onClick={() => setSchedMine(true)}
+                    className={`flex-1 px-3 py-1.5 font-medium ${
+                      schedMine
+                        ? "bg-indigo-600 text-white"
+                        : "bg-white text-slate-600"
+                    }`}
+                  >
+                    Just mine
+                  </button>
+                  <button
+                    onClick={() => setSchedMine(false)}
+                    className={`flex-1 px-3 py-1.5 font-medium ${
+                      !schedMine
+                        ? "bg-indigo-600 text-white"
+                        : "bg-white text-slate-600"
+                    }`}
+                  >
+                    Everyone
+                  </button>
+                </div>
+                {shown.length === 0 ? (
+                  <p className="py-2 text-center text-sm text-slate-500">
+                    {schedMine
+                      ? "Nothing assigned to you today."
+                      : "No schedule for today."}
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-1">
+                    {shown.map((b, i) => (
+                      <div
+                        key={i}
+                        className="flex items-baseline gap-2 border-b border-slate-100 py-1 text-sm last:border-0"
+                      >
+                        <span className="w-24 shrink-0 font-medium tabular-nums text-slate-600">
+                          {b.time}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="font-semibold">{b.student}</span>
+                          {" · "}
+                          {b.activity}
+                          {b.service ? (
+                            <span className="text-slate-500"> ({b.service})</span>
+                          ) : null}
+                        </span>
+                        {!schedMine && b.staff && (
+                          <span className="shrink-0 text-xs text-slate-500">
+                            {b.staff}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </details>
+          );
+        })()}
 
       <div className="mb-4 flex flex-wrap gap-1.5">
         {room.students.map((st) => {

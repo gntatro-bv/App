@@ -47,6 +47,7 @@ import {
   uid,
 } from "../lib/defaults";
 import { textToMaterials } from "../lib/materials";
+import { flaggedGroups } from "../lib/scheduling";
 import { MORSE_SEED, seedMasterSchedule, seedStudents } from "../lib/morseSeed";
 import { seedCalendar } from "../lib/calendarSeed";
 import type { ParaEntry, SyncConfig } from "../lib/sync";
@@ -166,6 +167,8 @@ interface PlanStore extends PersistedState {
   updateWeekOf: (id: string, weekOf: string) => void;
 
   addTimeBlock: (planId: string, time: string) => void;
+  /** Append a plan row from a schedule-flagged group (deduped). */
+  addScheduleGroupToPlan: (planId: string, time: string, name: string) => void;
   removeTimeBlock: (planId: string, blockId: string) => void;
   updateTimeLabel: (planId: string, blockId: string, time: string) => void;
 
@@ -435,11 +438,48 @@ export const usePlanStore = create<PlanStore>()(
             : state.defaultWeek
               ? buildPlanFromDefault(weekOf, state.defaultWeek)
               : buildBlankPlan(weekOf);
+          // Auto-seed rows for schedule blocks flagged "needs a plan",
+          // skipping any the base plan already covers (time + name).
+          const groups = flaggedGroups(
+            state.masterSchedule,
+            state.students,
+            MORSE_SEED.slotTimes,
+          );
+          const has = (time: string, name: string) =>
+            plan.timeBlocks.some(
+              (b) => b.time === time && b.rows.some((r) => r.name === name),
+            );
+          for (const g of groups) {
+            if (has(g.time, g.activity)) continue;
+            plan.timeBlocks.push({
+              id: uid(),
+              time: g.time,
+              rows: [makeRow(g.activity, "independent")],
+            });
+          }
+          plan.timeBlocks.sort((a, b) => (a.time < b.time ? -1 : 1));
           id = plan.id;
           return { plans: [plan, ...state.plans] };
         });
         return id;
       },
+
+      addScheduleGroupToPlan: (planId, time, name) =>
+        set((state) => ({
+          plans: mapPlan(state, planId, (p) =>
+            p.timeBlocks.some(
+              (b) => b.time === time && b.rows.some((r) => r.name === name),
+            )
+              ? p
+              : {
+                  ...p,
+                  timeBlocks: [
+                    ...p.timeBlocks,
+                    { id: uid(), time, rows: [makeRow(name, "independent")] },
+                  ].sort((a, b) => (a.time < b.time ? -1 : 1)),
+                },
+          ),
+        })),
 
       deletePlan: (id) =>
         set((state) => ({ plans: state.plans.filter((p) => p.id !== id) })),

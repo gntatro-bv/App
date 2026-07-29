@@ -1,5 +1,5 @@
 import type { MasterSchedule, Service, Student } from "../types";
-import { DAYS, MINUTES_PER_SLOT, SERVICES } from "../types";
+import { DAYS, SERVICES, slotMinutes } from "../types";
 
 export type MinutesByService = Record<Service, number>;
 
@@ -15,9 +15,9 @@ export function scheduledMinutes(
   const total = zeroMinutes();
   for (const d of DAYS) {
     const slots = schedule[d.key]?.[studentId] ?? [];
-    for (const cell of slots) {
-      if (cell?.service && !cell.absent) total[cell.service] += MINUTES_PER_SLOT;
-    }
+    slots.forEach((cell, i) => {
+      if (cell?.service && !cell.absent) total[cell.service] += slotMinutes(i);
+    });
   }
   return total;
 }
@@ -29,9 +29,9 @@ export function scheduledMinutesForDay(
   day: keyof MasterSchedule,
 ): MinutesByService {
   const total = zeroMinutes();
-  for (const cell of schedule[day]?.[studentId] ?? []) {
-    if (cell?.service && !cell.absent) total[cell.service] += MINUTES_PER_SLOT;
-  }
+  (schedule[day]?.[studentId] ?? []).forEach((cell, i) => {
+    if (cell?.service && !cell.absent) total[cell.service] += slotMinutes(i);
+  });
   return total;
 }
 

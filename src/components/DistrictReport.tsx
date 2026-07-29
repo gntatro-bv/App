@@ -117,6 +117,7 @@ export function DistrictReport() {
       return { st, per, count, total: per.intr + per.genEd + per.para };
     });
     const svcOwed = svc.intr.min + svc.genEd.min + svc.para.min;
+    const svcSessions = svc.intr.count + svc.genEd.count + svc.para.count;
 
     // Duty-free lunch/plan.
     let lunchMissed = 0,
@@ -153,6 +154,7 @@ export function DistrictReport() {
       svc,
       svcByStudent,
       svcOwed,
+      svcSessions,
       lunchMissed,
       lunchPartial,
       planMissed,
@@ -221,7 +223,7 @@ export function DistrictReport() {
             INT-R Program{teacherName ? ` · ${teacherName}` : ""}
           </h1>
           <div className="mt-0.5 text-sm opacity-90">
-            {q.label} · {formatDate(q.start)} – {formatDate(q.end)} · generated{" "}
+            {q.label} · {formatDate(q.start)} – {formatDate(q.end)} · Generated{" "}
             {formatDate(today)}
           </div>
         </div>
@@ -240,8 +242,9 @@ export function DistrictReport() {
               tone={GOOD}
             />
             <Kpi
-              label="Trials correct"
-              value={agg.trialA > 0 ? `${agg.trialC}/${agg.trialA}` : "—"}
+              label="Service sessions missed"
+              value={agg.svcSessions.toLocaleString()}
+              tone={agg.svcSessions > 0 ? OWED : undefined}
             />
             <Kpi
               label="Service min owed"
@@ -294,12 +297,11 @@ export function DistrictReport() {
               </tbody>
             </table>
             <p className="mt-2 text-xs text-slate-500">
-              {agg.dataPoints} data points logged across {agg.goalsTracked}{" "}
-              actively-tracked goals this quarter
+              {agg.dataPoints.toLocaleString()} data points logged across{" "}
+              {agg.goalsTracked} actively-tracked goals this quarter.
               {agg.trialA > 0
-                ? `, correct on ${agg.trialC} of ${agg.trialA} counted trials`
+                ? ` Where individual trials were tallied, students answered ${agg.trialC} of ${agg.trialA} correctly.`
                 : ""}
-              .
             </p>
           </Section>
 

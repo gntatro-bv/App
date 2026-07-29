@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { BreakKind, DayKey } from "../types";
-import { MINUTES_PER_SLOT } from "../types";
+import { slotMinutes } from "../types";
 import { MORSE_SEED } from "../lib/morseSeed";
 
 const KIND_COLOR: Record<BreakKind, string> = {
@@ -15,10 +15,10 @@ export function staffTimeMinutes(
 ): { lunch: number; plan: number } {
   let lunch = 0;
   let plan = 0;
-  for (const s of slots ?? []) {
-    if (s === "lunch") lunch += MINUTES_PER_SLOT;
-    if (s === "plan") plan += MINUTES_PER_SLOT;
-  }
+  (slots ?? []).forEach((s, i) => {
+    if (s === "lunch") lunch += slotMinutes(i);
+    if (s === "plan") plan += slotMinutes(i);
+  });
   return { lunch, plan };
 }
 

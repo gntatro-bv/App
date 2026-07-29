@@ -12,8 +12,7 @@ interface MorseSeed {
 
 export const MORSE_SEED: MorseSeed = {
   "slotTimes": [
-    "8:30-8:45",
-    "8:45-9:00",
+    "8:40-9:00",
     "9:00-9:15",
     "9:15-9:30",
     "9:30-9:45",
@@ -40,8 +39,7 @@ export const MORSE_SEED: MorseSeed = {
     "2:45-3:00",
     "3:00-3:15",
     "3:15-3:30",
-    "3:30-3:45",
-    "3:45-4:00"
+    "3:30-3:45"
   ],
   "students": [
     {
@@ -5901,7 +5899,17 @@ export const MORSE_SEED: MorseSeed = {
 };
 
 export function seedMasterSchedule(): MasterSchedule {
-  return JSON.parse(JSON.stringify(MORSE_SEED.schedule));
+  const raw = JSON.parse(
+    JSON.stringify(MORSE_SEED.schedule),
+  ) as MasterSchedule;
+  // The seed grids predate the 8:40–3:45 day (30 slots from 8:30–4:00);
+  // drop the 8:30 and 3:45 rows to fit the 28-slot student day.
+  for (const day of Object.values(raw)) {
+    for (const id of Object.keys(day)) {
+      if (day[id].length > 28) day[id] = day[id].slice(1, 29);
+    }
+  }
+  return raw;
 }
 
 export function seedStudents(): Student[] {

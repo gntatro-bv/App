@@ -20,6 +20,14 @@ export const SERVICES: { key: Service; label: string }[] = [
 /** Minutes per 15-minute schedule block. */
 export const MINUTES_PER_SLOT = 15;
 
+/**
+ * Minutes a schedule slot carries. The first row cheats: it runs
+ * 8:40–9:00 (20 min) so the student day 8:40–3:45 totals 425 minutes.
+ */
+export function slotMinutes(slot: number): number {
+  return slot === 0 ? 20 : MINUTES_PER_SLOT;
+}
+
 export interface GoalDef {
   id: string;
   label: string;

@@ -17,6 +17,12 @@ function inRange(d: string, start: string, end: string) {
   return d >= start && d <= end;
 }
 
+/** "1,470 min (24.5 hr)" for big totals; plain minutes for small ones. */
+function fmtMin(min: number): string {
+  const base = `${min.toLocaleString()} min`;
+  return min >= 120 ? `${base} (${(min / 60).toFixed(1)} hr)` : base;
+}
+
 /** Per-goal direction over a period. Count goals improve when they fall. */
 function improving(
   type: string,
@@ -95,16 +101,21 @@ export function DistrictReport() {
       genEd: { min: 0, count: 0 },
       para: { min: 0, count: 0 },
     };
-    for (const st of roster) {
+    const svcByStudent = roster.map((st) => {
+      const per: Record<MissedServiceKey, number> = { intr: 0, genEd: 0, para: 0 };
+      let count = 0;
       const log = st.missedServices ?? {};
       for (const d of Object.keys(log)) {
         if (!inRange(d, q.start, q.end)) continue;
         for (const k of Object.keys(log[d]) as MissedServiceKey[]) {
+          per[k] += log[d][k]!;
           svc[k].min += log[d][k]!;
           svc[k].count += 1;
+          count += 1;
         }
       }
-    }
+      return { st, per, count, total: per.intr + per.genEd + per.para };
+    });
     const svcOwed = svc.intr.min + svc.genEd.min + svc.para.min;
 
     // Duty-free lunch/plan.
@@ -140,6 +151,7 @@ export function DistrictReport() {
       trialA,
       perStudent,
       svc,
+      svcByStudent,
       svcOwed,
       lunchMissed,
       lunchPartial,
@@ -158,7 +170,15 @@ export function DistrictReport() {
 
   return (
     <div className="mx-auto max-w-3xl p-4 print:max-w-none print:p-0">
-      <style>{`@media print { @page { size: letter portrait; margin: 0.5in; } }`}</style>
+      <style>{`@media print {
+        @page { size: letter portrait; margin: 0.5in; }
+        .report-card { border: none !important; border-radius: 0 !important; }
+        .report-band { border-radius: 0 !important; }
+        /* Sections never split mid-way; a section that doesn't fit moves
+           whole to the next page — the break is always between sections. */
+        section { break-inside: avoid; }
+        tr { break-inside: avoid; }
+      }`}</style>
 
       <header className="mb-4 flex flex-wrap items-center justify-between gap-2 no-print">
         <a
@@ -188,10 +208,10 @@ export function DistrictReport() {
         </div>
       </header>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white print:border-0">
+      <div className="report-card overflow-hidden rounded-lg border border-slate-200 bg-white">
         {/* Title band */}
         <div
-          className="px-6 py-5 text-white print:px-0"
+          className="report-band rounded-t-lg px-6 py-5 text-white"
           style={{ background: ACCENT }}
         >
           <div className="text-xs font-semibold uppercase tracking-widest opacity-80">
@@ -206,11 +226,14 @@ export function DistrictReport() {
           </div>
         </div>
 
-        <div className="p-6 print:px-0">
+        <div className="p-6">
           {/* KPI row */}
           <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Kpi label="Students served" value={roster.length} />
-            <Kpi label="Data points collected" value={agg.dataPoints} />
+            <Kpi
+              label="Data points collected"
+              value={agg.dataPoints.toLocaleString()}
+            />
             <Kpi
               label="Goals improving"
               value={`${agg.goalsImproving}/${agg.goalsTracked}`}
@@ -222,12 +245,12 @@ export function DistrictReport() {
             />
             <Kpi
               label="Service min owed"
-              value={agg.svcOwed}
+              value={agg.svcOwed.toLocaleString()}
               tone={agg.svcOwed > 0 ? OWED : undefined}
             />
             <Kpi
               label="Duty-free min missed"
-              value={agg.breakOwed}
+              value={agg.breakOwed.toLocaleString()}
               tone={agg.breakOwed > 0 ? OWED : undefined}
             />
           </div>
@@ -298,19 +321,61 @@ export function DistrictReport() {
                         }}
                       />
                     </div>
-                    <span className="w-32 shrink-0 text-right tabular-nums text-slate-600">
-                      {row.count} missed · {row.min} min
+                    <span className="w-44 shrink-0 text-right tabular-nums text-slate-600">
+                      {row.count} missed · {row.min.toLocaleString()} min
                     </span>
                   </div>
                 );
               })}
             </div>
             <p className="mt-2 text-sm font-semibold" style={{ color: OWED }}>
-              {agg.svcOwed} service minutes owed to students this quarter.
+              {fmtMin(agg.svcOwed)} of service owed to students this quarter.
             </p>
           </Section>
 
-          {/* Duty-free time */}
+          {/* Per-student make-up minutes */}
+          <Section title="Minutes owed by student">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b-2 border-slate-300 text-left text-xs uppercase tracking-wide text-slate-500">
+                  <th className="py-1.5">Student</th>
+                  <th className="py-1.5 text-right">Sessions missed</th>
+                  {MISSED_SERVICES.map((sv) => (
+                    <th key={sv.key} className="py-1.5 text-right">
+                      {sv.label}
+                    </th>
+                  ))}
+                  <th className="py-1.5 text-right">Total owed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {agg.svcByStudent.map(({ st, per, count, total }) => (
+                  <tr key={st.id} className="border-b border-slate-100">
+                    <td className="py-1.5 font-medium">{st.name}</td>
+                    <td className="py-1.5 text-right tabular-nums">{count}</td>
+                    {MISSED_SERVICES.map((sv) => (
+                      <td
+                        key={sv.key}
+                        className="py-1.5 text-right tabular-nums text-slate-600"
+                      >
+                        {per[sv.key] > 0 ? `${per[sv.key].toLocaleString()} min` : "—"}
+                      </td>
+                    ))}
+                    <td
+                      className="py-1.5 text-right font-semibold tabular-nums"
+                      style={{ color: total > 0 ? OWED : undefined }}
+                    >
+                      {total > 0 ? `${total.toLocaleString()} min` : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Section>
+
+          {/* Duty-free time + footer stay together so the closing note
+              never lands alone on a page. */}
+          <div style={{ breakInside: "avoid" }}>
           <Section title="Teacher duty-free time (contractual)">
             <div className="grid grid-cols-2 gap-3 text-sm">
               <Stat
@@ -329,7 +394,7 @@ export function DistrictReport() {
               />
             </div>
             <p className="mt-2 text-sm font-semibold" style={{ color: OWED }}>
-              {agg.breakOwed} minutes of duty-free time missed this quarter
+              {fmtMin(agg.breakOwed)} of duty-free time missed this quarter
               (covering classroom needs).
             </p>
           </Section>
@@ -340,6 +405,7 @@ export function DistrictReport() {
             {q.label.toLowerCase()}.
             {classInfo.trim() ? "" : ""}
           </p>
+          </div>
         </div>
       </div>
     </div>

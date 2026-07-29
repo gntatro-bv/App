@@ -3,6 +3,7 @@ import { usePlanStore } from "../state/usePlanStore";
 import {
   SETUP_SQL,
   UPGRADE_SQL,
+  encodeBoardLink,
   encodeParaLink,
   fetchEntriesSince,
   fetchTeacherBackup,
@@ -53,7 +54,7 @@ export function SyncPanel() {
 
   /** Today's schedule (its per-date override if one exists, else the
    * default weekday), names resolved, tagged with today's date. */
-  const buildSchedule = (): { date: string; blocks: RoomScheduleBlock[] } => {
+  const buildSchedule = (): RoomState["schedule"] => {
     const date = todayISO();
     const nameOfStaff = (id?: string) =>
       id ? staff.find((s) => s.id === id)?.name : undefined;
@@ -75,7 +76,14 @@ export function SyncPanel() {
       }
     }
     blocks.sort((a, b) => a.startSlot - b.startSlot);
-    return { date, blocks: blocks.map(({ startSlot: _s, ...rest }) => rest) };
+    const staffColors = Object.fromEntries(
+      staff.map((s) => [s.name, s.color]),
+    );
+    return {
+      date,
+      blocks: blocks.map(({ startSlot: _s, ...rest }) => rest),
+      staffColors,
+    };
   };
 
   const buildRoomState = (): RoomState => ({
@@ -207,6 +215,9 @@ export function SyncPanel() {
     setStatus(`${label} copied.`);
   };
 
+  const boardLink = syncConfig
+    ? encodeBoardLink(syncConfig, window.location.href.split("#")[0])
+    : "";
   const paraLink = syncConfig
     ? encodeParaLink(
         syncConfig,
@@ -331,6 +342,13 @@ export function SyncPanel() {
                 className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
               >
                 🔗 Copy para link
+              </button>
+              <button
+                onClick={() => copy(boardLink, "Schedule board link")}
+                title="A no-login, view-only link to today's schedule grid — for RSPs, office, subs. Push to update it."
+                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+              >
+                📺 Copy schedule board link
               </button>
               <span className="flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">
                 ⟳ Auto-syncs every 2 min

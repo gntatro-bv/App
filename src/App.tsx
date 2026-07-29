@@ -18,6 +18,7 @@ import { YearExport } from "./components/YearExport";
 import { MonthView } from "./components/MonthView";
 import { DataDashboard } from "./components/DataDashboard";
 import { ParaEntry } from "./components/ParaEntry";
+import { ScheduleBoard } from "./components/ScheduleBoard";
 import { BreakLog } from "./components/BreakLog";
 import { ParentReport } from "./components/ParentReport";
 import { SchedulePrint } from "./components/SchedulePrint";
@@ -73,6 +74,7 @@ export default function App() {
   if (route === "/data") return <DataDashboard />;
   if (route === "/settings") return <SettingsView />;
   if (route.startsWith("/para-entry")) return <ParaEntry />;
+  if (route.startsWith("/board")) return <ScheduleBoard />;
   if (route === "/breaks") return <BreakLog />;
   const reportMatch = route.match(/^\/report\/([^/]+)$/);
   if (reportMatch) return <ParentReport studentId={reportMatch[1]} />;

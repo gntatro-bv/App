@@ -384,8 +384,11 @@ export type StaffTime = Record<DayKey, Record<string, (BreakKind | null)[]>>;
 
 /** Teacher's own record of whether she actually got lunch/plan. */
 export interface BreakLogEntry {
-  lunch?: "got" | "missed";
-  plan?: "got" | "missed";
+  lunch?: "got" | "partial" | "missed";
+  plan?: "got" | "partial" | "missed";
+  /** Minutes actually received when the status is "partial". */
+  lunchMin?: number;
+  planMin?: number;
   note: string;
 }
 

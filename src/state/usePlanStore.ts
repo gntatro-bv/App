@@ -1214,7 +1214,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: "lesson-plan-app",
-      version: 9,
+      version: 10,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1242,8 +1242,30 @@ export const usePlanStore = create<PlanStore>()(
         weekThemes: state.weekThemes,
         monthThemes: state.monthThemes,
       }),
-      migrate: (persisted: unknown) => {
+      migrate: (persisted: unknown, version: number) => {
         const state = persisted as Partial<PersistedState>;
+        // v10: the student day became 8:40–3:45 (28 slots). Older grids
+        // stored 30 slots (8:30–4:00); drop the first and last rows so
+        // painted schedules stay aligned.
+        if (version < 10) {
+          const shift = <T,>(arr: T[]) =>
+            arr.length > 28 ? arr.slice(1, 29) : arr;
+          if (state.masterSchedule) {
+            for (const day of Object.values(state.masterSchedule)) {
+              for (const id of Object.keys(day)) day[id] = shift(day[id]);
+            }
+          }
+          if (state.scheduleOverrides) {
+            for (const day of Object.values(state.scheduleOverrides)) {
+              for (const id of Object.keys(day)) day[id] = shift(day[id]);
+            }
+          }
+          if (state.staffTime) {
+            for (const day of Object.values(state.staffTime)) {
+              for (const id of Object.keys(day)) day[id] = shift(day[id]);
+            }
+          }
+        }
         return {
           ...state,
           plans: (state.plans ?? []).map((p) => ({

@@ -44,6 +44,12 @@ export function DataDashboard() {
             </a>
           )}
           <a
+            href="#/district-report"
+            className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
+          >
+            🏛 District report
+          </a>
+          <a
             href="#/students"
             className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
           >

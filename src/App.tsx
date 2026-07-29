@@ -21,6 +21,7 @@ import { ParaEntry } from "./components/ParaEntry";
 import { ScheduleBoard } from "./components/ScheduleBoard";
 import { BreakLog } from "./components/BreakLog";
 import { ParentReport } from "./components/ParentReport";
+import { DistrictReport } from "./components/DistrictReport";
 import { SchedulePrint } from "./components/SchedulePrint";
 import { DayPrint } from "./components/DayPrint";
 import { SettingsView } from "./components/SettingsView";
@@ -72,6 +73,7 @@ export default function App() {
   if (route === "/templates") return <TemplatesView />;
   if (route === "/search") return <SearchView />;
   if (route === "/data") return <DataDashboard />;
+  if (route === "/district-report") return <DistrictReport />;
   if (route === "/settings") return <SettingsView />;
   if (route.startsWith("/para-entry")) return <ParaEntry />;
   if (route.startsWith("/board")) return <ScheduleBoard />;

@@ -175,6 +175,9 @@ export interface ScheduleCell {
   staffId?: string;
   /** Student absent for this block — dark grey, counts no minutes. */
   absent?: boolean;
+  /** Teacher flagged this block as needing a lesson plan — it seeds a row
+   * on the Weekly Lesson Plan. */
+  needsPlan?: boolean;
 }
 
 /** studentId → 30 slots (8:30–4:00) for one day. */

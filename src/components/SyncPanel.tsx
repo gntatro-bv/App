@@ -13,6 +13,11 @@ import {
 } from "../lib/sync";
 import { absentIdsOn } from "../lib/absences";
 import { fmtWhen, todayISO } from "../lib/days";
+import { mergeStudentDay } from "../lib/scheduling";
+import { serviceLabel } from "../lib/colors";
+import { MORSE_SEED } from "../lib/morseSeed";
+import { DAYS } from "../types";
+import type { RoomScheduleBlock } from "../lib/sync";
 import type { PersistedState } from "../state/usePlanStore";
 
 /**
@@ -44,6 +49,36 @@ export function SyncPanel() {
   const teacherName = staff.find((s) => s.isTeacher)?.name ?? "Teacher";
 
   const activeParas = staff.filter((s) => s.active && !s.isTeacher);
+  const masterSchedule = usePlanStore((s) => s.masterSchedule);
+
+  /** The whole default week's schedule, names resolved, for the para page. */
+  const buildSchedule = (): Record<string, RoomScheduleBlock[]> => {
+    const nameOfStaff = (id?: string) =>
+      id ? staff.find((s) => s.id === id)?.name : undefined;
+    const roster = students.filter((st) => !st.archived);
+    const out: Record<string, RoomScheduleBlock[]> = {};
+    for (const d of DAYS) {
+      const day = masterSchedule[d.key] ?? {};
+      const blocks: (RoomScheduleBlock & { startSlot: number })[] = [];
+      for (const st of roster) {
+        const slots = day[st.id];
+        if (!slots) continue;
+        for (const b of mergeStudentDay(slots, st.id, MORSE_SEED.slotTimes)) {
+          blocks.push({
+            time: b.time,
+            startSlot: b.startSlot,
+            student: st.name,
+            activity: b.activity,
+            staff: nameOfStaff(b.staffId),
+            service: b.service ? serviceLabel[b.service] : undefined,
+          });
+        }
+      }
+      blocks.sort((a, b) => a.startSlot - b.startSlot);
+      out[d.key] = blocks.map(({ startSlot: _s, ...rest }) => rest);
+    }
+    return out;
+  };
 
   const buildRoomState = (): RoomState => ({
     pin: syncConfig?.pin ?? pin,
@@ -77,6 +112,7 @@ export function SyncPanel() {
     pushedAt: new Date().toISOString(),
     hideScored: paraHideScored,
     absentToday: absentIdsOn(todayISO(), plans),
+    schedule: buildSchedule(),
   });
 
   const save = () => {

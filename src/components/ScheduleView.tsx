@@ -64,6 +64,7 @@ export function ScheduleView() {
   const [editService, setEditService] = useState<Service | "">("");
   const [editStaffId, setEditStaffId] = useState<string>("");
   const [editAbsent, setEditAbsent] = useState(false);
+  const [editNeedsPlan, setEditNeedsPlan] = useState(false);
   const [showStaff, setShowStaff] = useState(false);
   const [showRoomInfo, setShowRoomInfo] = useState(false);
 
@@ -104,6 +105,7 @@ export function ScheduleView() {
     setEditService(cell?.service ?? "");
     setEditStaffId(cell?.staffId ?? "");
     setEditAbsent(!!cell?.absent);
+    setEditNeedsPlan(!!cell?.needsPlan);
   };
 
   const applyEditor = () => {
@@ -119,6 +121,7 @@ export function ScheduleView() {
               activity: editActivity.trim(),
               service: editService,
               staffId: editStaffId || undefined,
+              needsPlan: editNeedsPlan || undefined,
             }
           : null,
     );
@@ -311,6 +314,18 @@ export function ScheduleView() {
             />
             Absent
           </label>
+          <label
+            className="flex items-center gap-1.5 text-xs font-medium"
+            title="Flag this block as needing a lesson plan — it seeds a row on the Weekly Lesson Plan"
+          >
+            <input
+              type="checkbox"
+              checked={editNeedsPlan}
+              onChange={(e) => setEditNeedsPlan(e.target.checked)}
+              className="h-4 w-4 accent-indigo-600"
+            />
+            📋 Needs plan
+          </label>
           <div className="ml-auto flex gap-1.5">
             <button
               onClick={applyEditor}
@@ -488,7 +503,7 @@ export function ScheduleView() {
                       style={{
                         backgroundColor: scheduleCellColor(cell, staff),
                       }}
-                      className={`cursor-pointer border p-1 text-center align-middle leading-tight hover:outline hover:outline-2 hover:outline-indigo-400 print:p-px ${
+                      className={`relative cursor-pointer border p-1 text-center align-middle leading-tight hover:outline hover:outline-2 hover:outline-indigo-400 print:p-px ${
                         cell?.absent ? "text-white" : ""
                       } ${
                         isEditing
@@ -496,6 +511,14 @@ export function ScheduleView() {
                           : "border-slate-300"
                       }`}
                     >
+                      {cell?.needsPlan && (
+                        <span
+                          title="Needs a lesson plan"
+                          className="absolute right-0.5 top-0 text-[9px] leading-none"
+                        >
+                          📋
+                        </span>
+                      )}
                       {cell?.activity}
                       {cell?.service && !cell.absent && (
                         <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-600">

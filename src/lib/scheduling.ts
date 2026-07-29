@@ -4,10 +4,107 @@ import type {
   DayKey,
   DaySchedule,
   MasterSchedule,
+  ScheduleCell,
   ScheduleOverrides,
   SchoolCalendar,
+  Service,
 } from "../types";
 import { DAYS } from "../types";
+
+/** A run of consecutive same-content schedule slots, as a time range. */
+export interface ScheduleBlock {
+  time: string;
+  /** First slot index of the run — for chronological sorting. */
+  startSlot: number;
+  activity: string;
+  service: Service | "";
+  /** Covering staff (id on the master grid; resolved to a name for paras). */
+  staffId?: string;
+  studentId: string;
+  needsPlan?: boolean;
+}
+
+/** Merge a student's day of 15-min slots into contiguous blocks, joined
+ * when the activity + staff + service (+ plan flag) match end to end. */
+export function mergeStudentDay(
+  slots: (ScheduleCell | null)[],
+  studentId: string,
+  slotTimes: string[],
+): ScheduleBlock[] {
+  const key = (c: ScheduleCell) =>
+    `${c.activity}|${c.staffId ?? ""}|${c.service}|${c.absent ? "A" : ""}|${
+      c.needsPlan ? "P" : ""
+    }`;
+  const runs: { start: number; end: number; cell: ScheduleCell }[] = [];
+  let run: { start: number; end: number; cell: ScheduleCell; k: string } | null =
+    null;
+  slots.forEach((c, i) => {
+    // Skip empty and absent slots — neither is a real assignment to show.
+    if (!c || c.absent || !c.activity.trim()) {
+      if (run) runs.push(run);
+      run = null;
+      return;
+    }
+    const k = key(c);
+    if (run && run.k === k) run.end = i;
+    else {
+      if (run) runs.push(run);
+      run = { start: i, end: i, cell: c, k };
+    }
+  });
+  if (run) runs.push(run);
+  return runs.map((r) => ({
+    time: `${slotTimes[r.start].split("-")[0]}–${
+      slotTimes[r.end].split("-")[1]
+    }`,
+    startSlot: r.start,
+    activity: r.cell.activity,
+    service: r.cell.service,
+    staffId: r.cell.staffId,
+    studentId,
+    needsPlan: r.cell.needsPlan,
+  }));
+}
+
+/** A distinct instructional group flagged on the schedule as needing a
+ * lesson plan: a (time, activity) shared by one or more students. */
+export interface FlaggedGroup {
+  /** Stable id for dedupe against plan rows: activity@time. */
+  key: string;
+  time: string;
+  activity: string;
+  studentNames: string[];
+}
+
+/** Every "needs a plan" group across the master week, deduped by
+ * (time, activity) and listing the students who share it. */
+export function flaggedGroups(
+  master: MasterSchedule,
+  students: { id: string; name: string; archived?: boolean }[],
+  slotTimes: string[],
+): FlaggedGroup[] {
+  const byKey = new Map<string, FlaggedGroup>();
+  for (const d of DAYS) {
+    const day = master[d.key] ?? {};
+    for (const st of students) {
+      if (st.archived) continue;
+      const slots = day[st.id];
+      if (!slots) continue;
+      for (const b of mergeStudentDay(slots, st.id, slotTimes)) {
+        if (!b.needsPlan) continue;
+        const key = `${b.activity}@${b.time}`;
+        const g =
+          byKey.get(key) ??
+          { key, time: b.time, activity: b.activity, studentNames: [] };
+        if (!g.studentNames.includes(st.name)) g.studentNames.push(st.name);
+        byKey.set(key, g);
+      }
+    }
+  }
+  return [...byKey.values()].sort((a, b) =>
+    a.time === b.time ? a.activity.localeCompare(b.activity) : a.time < b.time ? -1 : 1,
+  );
+}
 
 /**
  * The schedule actually in effect on a date: its override if one

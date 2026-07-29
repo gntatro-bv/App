@@ -5,40 +5,85 @@ import { todayISO } from "../lib/days";
 import { dayKeyOf, formatDate, sessionDays } from "../lib/scheduling";
 import { staffTimeMinutes } from "./StaffTimeStrip";
 
-type Tri = "got" | "missed" | undefined;
+type Tri = "got" | "partial" | "missed" | undefined;
 
-function TriButton({
+/** Contractual minutes owed per day. */
+const FULL = { lunch: 30, plan: 60 };
+
+/**
+ * One got/partial/missed control for a lunch or plan. Cycles
+ * unset → got → partial → missed → unset; when partial, a minutes box
+ * captures how much was actually received (e.g. half a plan = 30).
+ */
+function BreakCell({
+  kind,
   value,
-  onChange,
+  min,
+  onStatus,
+  onMin,
 }: {
+  kind: "lunch" | "plan";
   value: Tri;
-  onChange: (v: Tri) => void;
+  min: number | undefined;
+  onStatus: (v: Tri) => void;
+  onMin: (v: number | undefined) => void;
 }) {
   const next: Record<string, Tri> = {
     unset: "got",
-    got: "missed",
+    got: "partial",
+    partial: "missed",
     missed: undefined,
   };
   const key = value ?? "unset";
   return (
-    <button
-      onClick={() => onChange(next[key])}
-      className={`w-20 rounded border px-2 py-1 text-xs font-semibold ${
-        value === "got"
-          ? "border-green-400 bg-green-100 text-green-800"
-          : value === "missed"
-            ? "border-rose-400 bg-rose-100 text-rose-800"
-            : "border-slate-300 bg-white text-slate-400"
-      }`}
-    >
-      {value === "got" ? "✓ Got it" : value === "missed" ? "✗ Missed" : "—"}
-    </button>
+    <div className="flex flex-col items-center gap-1">
+      <button
+        onClick={() => onStatus(next[key])}
+        className={`w-20 rounded border px-2 py-1 text-xs font-semibold ${
+          value === "got"
+            ? "border-green-400 bg-green-100 text-green-800"
+            : value === "partial"
+              ? "border-amber-400 bg-amber-100 text-amber-800"
+              : value === "missed"
+                ? "border-rose-400 bg-rose-100 text-rose-800"
+                : "border-slate-300 bg-white text-slate-400"
+        }`}
+      >
+        {value === "got"
+          ? "✓ Got it"
+          : value === "partial"
+            ? "◑ Partial"
+            : value === "missed"
+              ? "✗ Missed"
+              : "—"}
+      </button>
+      {value === "partial" && (
+        <label className="flex items-center gap-1 text-[11px] text-slate-500">
+          <input
+            type="number"
+            min={0}
+            max={FULL[kind]}
+            value={min ?? ""}
+            onChange={(e) => {
+              const t = e.target.value.trim();
+              onMin(t === "" ? undefined : Math.max(0, Number(t) || 0));
+            }}
+            placeholder="?"
+            title="Minutes you actually got"
+            className="w-12 rounded border border-amber-300 px-1 py-0.5 text-right tabular-nums"
+          />
+          <span>of {FULL[kind]}</span>
+        </label>
+      )}
+    </div>
   );
 }
 
 /**
- * The teacher's duty-free lunch / plan-time record: mark each day got
- * or missed, add notes, and print the running tally for admin.
+ * The teacher's duty-free lunch / plan-time record: mark each day got,
+ * partial, or missed (with minutes), add notes, and print the running
+ * tally for admin. Any past day stays editable — mark it after the fact
+ * (e.g. a para left early and you lost coverage).
  */
 export function BreakLog() {
   const calendar = usePlanStore((s) => s.calendar);
@@ -55,11 +100,18 @@ export function BreakLog() {
     .reverse();
   const dates = showAll ? past : past.slice(0, 30);
 
-  const missedLunch = Object.entries(breakLog).filter(
-    ([, e]) => e.lunch === "missed",
-  );
-  const missedPlan = Object.entries(breakLog).filter(
-    ([, e]) => e.plan === "missed",
+  const entries = Object.values(breakLog);
+  const count = (which: "lunch" | "plan", status: "missed" | "partial") =>
+    entries.filter((e) => e[which] === status).length;
+  const shortBy = (e: BreakLogEntry, which: "lunch" | "plan") =>
+    e[which] === "missed"
+      ? FULL[which]
+      : e[which] === "partial"
+        ? Math.max(0, FULL[which] - (which === "lunch" ? e.lunchMin ?? 0 : e.planMin ?? 0))
+        : 0;
+  const owed = entries.reduce(
+    (sum, e) => sum + shortBy(e, "lunch") + shortBy(e, "plan"),
+    0,
   );
 
   const scheduledFor = (date: string) => {
@@ -101,7 +153,13 @@ export function BreakLog() {
       <section className="mb-4 flex flex-wrap gap-3">
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2">
           <div className="text-2xl font-bold text-rose-700 tabular-nums">
-            {missedLunch.length}
+            {count("lunch", "missed")}
+            {count("lunch", "partial") > 0 && (
+              <span className="text-sm font-semibold text-amber-700">
+                {" "}
+                +{count("lunch", "partial")} partial
+              </span>
+            )}
           </div>
           <div className="text-xs font-medium text-rose-800">
             lunches missed
@@ -109,15 +167,29 @@ export function BreakLog() {
         </div>
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2">
           <div className="text-2xl font-bold text-rose-700 tabular-nums">
-            {missedPlan.length}
+            {count("plan", "missed")}
+            {count("plan", "partial") > 0 && (
+              <span className="text-sm font-semibold text-amber-700">
+                {" "}
+                +{count("plan", "partial")} partial
+              </span>
+            )}
           </div>
           <div className="text-xs font-medium text-rose-800">
             plan times missed
           </div>
         </div>
+        <div className="rounded-lg border border-slate-300 bg-slate-50 px-4 py-2">
+          <div className="text-2xl font-bold text-slate-800 tabular-nums">
+            {owed}
+            <span className="text-sm font-semibold text-slate-500"> min</span>
+          </div>
+          <div className="text-xs font-medium text-slate-600">owed to you</div>
+        </div>
         <p className="max-w-xs self-center text-xs text-slate-500 no-print">
-          Mark each day below. "Scheduled short" flags days where the
-          Program Schedule itself doesn't give you a full lunch or plan.
+          Mark each day got / partial / missed — past days stay editable, so
+          you can update one after the fact. "Scheduled short" flags days the
+          Program Schedule itself doesn't give a full lunch or plan.
         </p>
       </section>
 
@@ -155,15 +227,31 @@ export function BreakLog() {
                     )}
                   </td>
                   <td className="border border-slate-200 p-1.5 text-center">
-                    <TriButton
+                    <BreakCell
+                      kind="lunch"
                       value={entry.lunch}
-                      onChange={(v) => setBreakLog(date, { lunch: v })}
+                      min={entry.lunchMin}
+                      onStatus={(v) =>
+                        setBreakLog(date, {
+                          lunch: v,
+                          ...(v === "partial" ? {} : { lunchMin: undefined }),
+                        })
+                      }
+                      onMin={(v) => setBreakLog(date, { lunchMin: v })}
                     />
                   </td>
                   <td className="border border-slate-200 p-1.5 text-center">
-                    <TriButton
+                    <BreakCell
+                      kind="plan"
                       value={entry.plan}
-                      onChange={(v) => setBreakLog(date, { plan: v })}
+                      min={entry.planMin}
+                      onStatus={(v) =>
+                        setBreakLog(date, {
+                          plan: v,
+                          ...(v === "partial" ? {} : { planMin: undefined }),
+                        })
+                      }
+                      onMin={(v) => setBreakLog(date, { planMin: v })}
                     />
                   </td>
                   <td className="border border-slate-200 p-0">

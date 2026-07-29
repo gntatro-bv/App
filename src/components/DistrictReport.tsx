@@ -1,0 +1,401 @@
+import { useMemo, useState } from "react";
+import { usePlanStore } from "../state/usePlanStore";
+import type { BreakLogEntry, MissedServiceKey } from "../types";
+import { MISSED_SERVICES } from "../types";
+import { todayISO } from "../lib/days";
+import { formatDate } from "../lib/scheduling";
+import { quartersOf } from "./ParentReport";
+
+const ACCENT = "#4f46e5"; // indigo — magnitude bars / header
+const GOOD = "#059669"; // emerald — improving
+const OWED = "#e11d48"; // rose — minutes owed / missed
+
+/** Contractual duty-free minutes per day. */
+const FULL = { lunch: 30, plan: 60 };
+
+function inRange(d: string, start: string, end: string) {
+  return d >= start && d <= end;
+}
+
+/** Per-goal direction over a period. Count goals improve when they fall. */
+function improving(
+  type: string,
+  points: number[],
+): boolean | null {
+  if (points.length < 2) return null;
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (last === first) return false;
+  return type === "count" ? last < first : last > first;
+}
+
+/**
+ * A polished, district-facing quarterly report: class-wide progress,
+ * service-delivery gaps (comp-ed minutes owed), and the teacher's
+ * missed duty-free lunch/plan time. Print → Save as PDF.
+ */
+export function DistrictReport() {
+  const students = usePlanStore((s) => s.students);
+  const calendar = usePlanStore((s) => s.calendar);
+  const staff = usePlanStore((s) => s.staff);
+  const breakLog = usePlanStore((s) => s.breakLog);
+  const classInfo = usePlanStore((s) => s.classInfo);
+  const today = todayISO();
+
+  const quarters = [
+    ...quartersOf(calendar.termStart, calendar.termEnd, calendar.quarterEnds),
+    ...(calendar.esyStart && calendar.esyEnd
+      ? [{ label: "ESY", start: calendar.esyStart, end: calendar.esyEnd }]
+      : []),
+  ];
+  const [qi, setQi] = useState(() => {
+    const i = quarters.findIndex((q) => today >= q.start && today <= q.end);
+    return i >= 0 ? i : 0;
+  });
+  const q = quarters[Math.min(qi, quarters.length - 1)];
+  const teacherName = staff.find((s) => s.isTeacher)?.name ?? "";
+  const roster = students.filter((s) => !s.archived);
+
+  const agg = useMemo(() => {
+    let dataPoints = 0;
+    let goalsTracked = 0;
+    let goalsImproving = 0;
+    let trialC = 0;
+    let trialA = 0;
+    const perStudent = roster.map((st) => {
+      let pts = 0;
+      let goals = 0;
+      let imp = 0;
+      for (const g of st.goals) {
+        const dates = Object.keys(st.data?.[g.id] ?? {})
+          .filter((d) => inRange(d, q.start, q.end))
+          .sort();
+        if (dates.length === 0) continue;
+        goals += 1;
+        pts += dates.length;
+        const vals = dates.map((d) => st.data![g.id][d]);
+        if (improving(g.type, vals)) imp += 1;
+        const tr = st.dataTrials?.[g.id] ?? {};
+        for (const d of dates) {
+          if (tr[d]) {
+            trialC += tr[d].c;
+            trialA += tr[d].a;
+          }
+        }
+      }
+      dataPoints += pts;
+      goalsTracked += goals;
+      goalsImproving += imp;
+      return { st, pts, goals, imp };
+    });
+
+    // Missed services (comp-ed minutes owed) across the class.
+    const svc: Record<MissedServiceKey, { min: number; count: number }> = {
+      intr: { min: 0, count: 0 },
+      genEd: { min: 0, count: 0 },
+      para: { min: 0, count: 0 },
+    };
+    for (const st of roster) {
+      const log = st.missedServices ?? {};
+      for (const d of Object.keys(log)) {
+        if (!inRange(d, q.start, q.end)) continue;
+        for (const k of Object.keys(log[d]) as MissedServiceKey[]) {
+          svc[k].min += log[d][k]!;
+          svc[k].count += 1;
+        }
+      }
+    }
+    const svcOwed = svc.intr.min + svc.genEd.min + svc.para.min;
+
+    // Duty-free lunch/plan.
+    let lunchMissed = 0,
+      lunchPartial = 0,
+      planMissed = 0,
+      planPartial = 0,
+      breakOwed = 0;
+    for (const d of Object.keys(breakLog)) {
+      if (!inRange(d, q.start, q.end)) continue;
+      const e: BreakLogEntry = breakLog[d];
+      if (e.lunch === "missed") {
+        lunchMissed++;
+        breakOwed += FULL.lunch;
+      } else if (e.lunch === "partial") {
+        lunchPartial++;
+        breakOwed += Math.max(0, FULL.lunch - (e.lunchMin ?? 0));
+      }
+      if (e.plan === "missed") {
+        planMissed++;
+        breakOwed += FULL.plan;
+      } else if (e.plan === "partial") {
+        planPartial++;
+        breakOwed += Math.max(0, FULL.plan - (e.planMin ?? 0));
+      }
+    }
+
+    return {
+      dataPoints,
+      goalsTracked,
+      goalsImproving,
+      trialC,
+      trialA,
+      perStudent,
+      svc,
+      svcOwed,
+      lunchMissed,
+      lunchPartial,
+      planMissed,
+      planPartial,
+      breakOwed,
+    };
+  }, [roster, q.start, q.end, breakLog]);
+
+  const svcMax = Math.max(
+    1,
+    agg.svc.intr.min,
+    agg.svc.genEd.min,
+    agg.svc.para.min,
+  );
+
+  return (
+    <div className="mx-auto max-w-3xl p-4 print:max-w-none print:p-0">
+      <style>{`@media print { @page { size: letter portrait; margin: 0.5in; } }`}</style>
+
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-2 no-print">
+        <a
+          href="#/data"
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+        >
+          ← Data Tracker
+        </a>
+        <div className="flex items-center gap-2">
+          <select
+            value={qi}
+            onChange={(e) => setQi(Number(e.target.value))}
+            className="rounded border border-slate-300 px-2 py-1.5 text-sm"
+          >
+            {quarters.map((qq, i) => (
+              <option key={i} value={i}>
+                {qq.label}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => window.print()}
+            className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            🖨 Print / Save PDF
+          </button>
+        </div>
+      </header>
+
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white print:border-0">
+        {/* Title band */}
+        <div
+          className="px-6 py-5 text-white print:px-0"
+          style={{ background: ACCENT }}
+        >
+          <div className="text-xs font-semibold uppercase tracking-widest opacity-80">
+            Quarterly Impact Report
+          </div>
+          <h1 className="text-2xl font-bold leading-tight">
+            INT-R Program{teacherName ? ` · ${teacherName}` : ""}
+          </h1>
+          <div className="mt-0.5 text-sm opacity-90">
+            {q.label} · {formatDate(q.start)} – {formatDate(q.end)} · generated{" "}
+            {formatDate(today)}
+          </div>
+        </div>
+
+        <div className="p-6 print:px-0">
+          {/* KPI row */}
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Kpi label="Students served" value={roster.length} />
+            <Kpi label="Data points collected" value={agg.dataPoints} />
+            <Kpi
+              label="Goals improving"
+              value={`${agg.goalsImproving}/${agg.goalsTracked}`}
+              tone={GOOD}
+            />
+            <Kpi
+              label="Trials correct"
+              value={agg.trialA > 0 ? `${agg.trialC}/${agg.trialA}` : "—"}
+            />
+            <Kpi
+              label="Service min owed"
+              value={agg.svcOwed}
+              tone={agg.svcOwed > 0 ? OWED : undefined}
+            />
+            <Kpi
+              label="Duty-free min missed"
+              value={agg.breakOwed}
+              tone={agg.breakOwed > 0 ? OWED : undefined}
+            />
+          </div>
+
+          {/* Student progress */}
+          <Section title="Student progress this quarter">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b-2 border-slate-300 text-left text-xs uppercase tracking-wide text-slate-500">
+                  <th className="py-1.5">Student</th>
+                  <th className="py-1.5 text-center">Goals w/ data</th>
+                  <th className="py-1.5 text-center">Data points</th>
+                  <th className="py-1.5 text-center">Improving</th>
+                </tr>
+              </thead>
+              <tbody>
+                {agg.perStudent.map(({ st, pts, goals, imp }) => (
+                  <tr key={st.id} className="border-b border-slate-100">
+                    <td className="py-1.5 font-medium">{st.name}</td>
+                    <td className="py-1.5 text-center tabular-nums">{goals}</td>
+                    <td className="py-1.5 text-center tabular-nums">{pts}</td>
+                    <td className="py-1.5 text-center tabular-nums">
+                      {goals > 0 ? (
+                        <span style={{ color: imp > 0 ? GOOD : undefined }}>
+                          {imp}/{goals}
+                          {imp > 0 ? " 📈" : ""}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {agg.perStudent.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="py-3 text-center text-slate-400">
+                      No students on the roster.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-slate-500">
+              {agg.dataPoints} data points logged across {agg.goalsTracked}{" "}
+              actively-tracked goals this quarter
+              {agg.trialA > 0
+                ? `, correct on ${agg.trialC} of ${agg.trialA} counted trials`
+                : ""}
+              .
+            </p>
+          </Section>
+
+          {/* Service delivery */}
+          <Section title="Service delivery — minutes owed (make-up)">
+            <div className="flex flex-col gap-2">
+              {MISSED_SERVICES.map((s) => {
+                const row = agg.svc[s.key];
+                return (
+                  <div key={s.key} className="flex items-center gap-2 text-sm">
+                    <span className="w-28 shrink-0 font-medium">{s.label}</span>
+                    <div className="h-4 flex-1 rounded bg-slate-100">
+                      <div
+                        className="h-4 rounded"
+                        style={{
+                          width: `${(row.min / svcMax) * 100}%`,
+                          background: row.min > 0 ? OWED : "transparent",
+                          minWidth: row.min > 0 ? 4 : 0,
+                        }}
+                      />
+                    </div>
+                    <span className="w-32 shrink-0 text-right tabular-nums text-slate-600">
+                      {row.count} missed · {row.min} min
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-sm font-semibold" style={{ color: OWED }}>
+              {agg.svcOwed} service minutes owed to students this quarter.
+            </p>
+          </Section>
+
+          {/* Duty-free time */}
+          <Section title="Teacher duty-free time (contractual)">
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <Stat
+                label="Lunches (30 min)"
+                lines={[
+                  `${agg.lunchMissed} missed`,
+                  `${agg.lunchPartial} partial`,
+                ]}
+              />
+              <Stat
+                label="Plan periods (60 min)"
+                lines={[
+                  `${agg.planMissed} missed`,
+                  `${agg.planPartial} partial`,
+                ]}
+              />
+            </div>
+            <p className="mt-2 text-sm font-semibold" style={{ color: OWED }}>
+              {agg.breakOwed} minutes of duty-free time missed this quarter
+              (covering classroom needs).
+            </p>
+          </Section>
+
+          <p className="mt-4 border-t border-slate-200 pt-3 text-xs text-slate-500">
+            Prepared from daily data collection in the INT-R classroom.
+            Service and duty-free figures reflect documented gaps during{" "}
+            {q.label.toLowerCase()}.
+            {classInfo.trim() ? "" : ""}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Kpi({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string | number;
+  tone?: string;
+}) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <div
+        className="text-2xl font-bold tabular-nums"
+        style={{ color: tone ?? "#0f172a" }}
+      >
+        {value}
+      </div>
+      <div className="text-xs font-medium text-slate-600">{label}</div>
+    </div>
+  );
+}
+
+function Section({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mb-6" style={{ breakInside: "avoid" }}>
+      <h2 className="mb-2 border-b-2 pb-1 text-base font-bold" style={{ borderColor: ACCENT }}>
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Stat({ label, lines }: { label: string; lines: string[] }) {
+  return (
+    <div className="rounded-lg border border-slate-200 p-3">
+      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {label}
+      </div>
+      {lines.map((l, i) => (
+        <div key={i} className="tabular-nums text-slate-800">
+          {l}
+        </div>
+      ))}
+    </div>
+  );
+}

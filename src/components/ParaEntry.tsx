@@ -567,7 +567,7 @@ function EntryScreen({
                         ? "Nothing assigned to you today."
                         : "No schedule for today."}
                   </p>
-                ) : (
+                ) : schedMine ? (
                   <div className="flex flex-col gap-1">
                     {shown.map((b, i) => (
                       <div
@@ -585,14 +585,75 @@ function EntryScreen({
                             <span className="text-slate-500"> ({b.service})</span>
                           ) : null}
                         </span>
-                        {!schedMine && b.staff && (
-                          <span className="shrink-0 text-xs text-slate-500">
-                            {b.staff}
-                          </span>
-                        )}
                       </div>
                     ))}
                   </div>
+                ) : (
+                  (() => {
+                    // Everyone at a glance: time rows × staff columns, so
+                    // concurrent blocks sit side by side instead of scrolling.
+                    const cols = [...new Set(all.map((b) => b.staff ?? "—"))].sort(
+                      (a, b) =>
+                        a === "—" ? 1 : b === "—" ? -1 : a.localeCompare(b),
+                    );
+                    const times = [...new Set(all.map((b) => b.time))];
+                    const at = (t: string, col: string) =>
+                      all.filter(
+                        (b) => b.time === t && (b.staff ?? "—") === col,
+                      );
+                    return (
+                      <div className="-mx-1 overflow-x-auto">
+                        <table className="w-full border-collapse text-xs">
+                          <thead>
+                            <tr>
+                              <th className="sticky left-0 z-10 bg-white p-1 text-left font-semibold text-slate-500">
+                                Time
+                              </th>
+                              {cols.map((c) => (
+                                <th
+                                  key={c}
+                                  className="border-b border-slate-200 p-1 text-center font-semibold text-slate-700"
+                                >
+                                  {c === "—" ? "—" : c}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {times.map((t) => (
+                              <tr key={t} className="border-t border-slate-100">
+                                <td className="sticky left-0 z-10 whitespace-nowrap bg-white p-1 font-medium tabular-nums text-slate-600">
+                                  {t}
+                                </td>
+                                {cols.map((c) => {
+                                  const mineCol = c === name;
+                                  return (
+                                    <td
+                                      key={c}
+                                      className={`p-1 text-center align-top ${
+                                        mineCol ? "bg-indigo-50" : ""
+                                      }`}
+                                    >
+                                      {at(t, c).map((b, i) => (
+                                        <div key={i} className="leading-tight">
+                                          <span className="font-semibold">
+                                            {b.student}
+                                          </span>
+                                          <div className="text-slate-500">
+                                            {b.activity}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })()
                 )}
               </div>
             </details>

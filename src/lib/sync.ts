@@ -54,8 +54,13 @@ export interface RoomState {
   absentToday?: string[];
   /** Today's program schedule for paras (honors per-date overrides), with
    * names already resolved. Tagged with the date it was built for so a
-   * stale push isn't shown as "today". */
-  schedule?: { date: string; blocks: RoomScheduleBlock[] };
+   * stale push isn't shown as "today". staffColors tints the board's
+   * cells by covering staff. */
+  schedule?: {
+    date: string;
+    blocks: RoomScheduleBlock[];
+    staffColors?: Record<string, string>;
+  };
 }
 
 /** One schedule block as paras see it (names, not ids). */
@@ -285,6 +290,15 @@ export function encodeParaLink(cfg: SyncConfig, appUrl: string): string {
     JSON.stringify({ u: cfg.url, k: cfg.anonKey, r: cfg.roomId }),
   );
   return `${appUrl}#/para-entry?c=${payload}`;
+}
+
+/** A no-login, view-only link to today's schedule board (same room
+ * capability as the para link, but the board page never lets you edit). */
+export function encodeBoardLink(cfg: SyncConfig, appUrl: string): string {
+  const payload = btoa(
+    JSON.stringify({ u: cfg.url, k: cfg.anonKey, r: cfg.roomId }),
+  );
+  return `${appUrl}#/board?c=${payload}`;
 }
 
 export function decodeParaConfig(

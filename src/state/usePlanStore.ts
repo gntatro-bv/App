@@ -23,6 +23,7 @@ import type {
   SpecialSlot,
   StaffMember,
   StaffTime,
+  MissedServiceKey,
   Student,
   TherapyKey,
   TimeBlock,
@@ -222,6 +223,13 @@ interface PlanStore extends PersistedState {
   addStudent: (name: string) => void;
   removeStudent: (id: string) => void;
   setStudentArchived: (id: string, archived: boolean) => void;
+  /** Log/clear a missed service for a date (minutes owed; null removes). */
+  setMissedService: (
+    studentId: string,
+    date: string,
+    service: MissedServiceKey,
+    minutes: number | null,
+  ) => void;
   /** End-of-year: wipe the roster + their schedule columns. Data kept in
    * any saved backup file only. */
   clearAllStudents: () => void;
@@ -817,6 +825,20 @@ export const usePlanStore = create<PlanStore>()(
           students: state.students.map((s) =>
             s.id === id ? { ...s, archived } : s,
           ),
+        })),
+
+      setMissedService: (studentId, date, service, minutes) =>
+        set((state) => ({
+          students: state.students.map((st) => {
+            if (st.id !== studentId) return st;
+            const log = { ...(st.missedServices ?? {}) };
+            const day = { ...(log[date] ?? {}) };
+            if (minutes === null) delete day[service];
+            else day[service] = Math.max(0, minutes);
+            if (Object.keys(day).length === 0) delete log[date];
+            else log[date] = day;
+            return { ...st, missedServices: log };
+          }),
         })),
 
       clearAllStudents: () =>

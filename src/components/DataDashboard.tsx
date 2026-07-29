@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import type { GoalDef, Student, TherapyKey } from "../types";
-import { THERAPIES, therapyOf } from "../types";
+import type { GoalDef, MissedServiceKey, Student, TherapyKey } from "../types";
+import { MISSED_SERVICES, THERAPIES, therapyOf } from "../types";
 import { absentMapFromPlans } from "../lib/absences";
 import { fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
 import { formatDate, sessionDays } from "../lib/scheduling";
@@ -176,6 +176,153 @@ function mirrorEntry(
   ]).catch(() => {});
 }
 
+/**
+ * Per-kid missed-services log: for any date, mark which services (INT-R,
+ * Gen Ed, Para Support) were missed and the minutes owed. Builds a running
+ * "minutes to make up" total per service. Any date is editable after the
+ * fact.
+ */
+function MissedServices({ student, today }: { student: Student; today: string }) {
+  const setMissedService = usePlanStore((s) => s.setMissedService);
+  const [date, setDate] = useState(today);
+  const [svc, setSvc] = useState<MissedServiceKey>(MISSED_SERVICES[0].key);
+  const [min, setMin] = useState("");
+
+  const log = student.missedServices ?? {};
+  const dates = Object.keys(log)
+    .filter((d) => Object.keys(log[d]).length > 0)
+    .sort()
+    .reverse();
+
+  const labelOf = (k: MissedServiceKey) =>
+    MISSED_SERVICES.find((s) => s.key === k)?.label ?? k;
+  const totals = MISSED_SERVICES.map((s) => {
+    let mins = 0;
+    let count = 0;
+    for (const d of dates) {
+      const m = log[d][s.key];
+      if (m != null) {
+        mins += m;
+        count += 1;
+      }
+    }
+    return { ...s, mins, count };
+  });
+  const grand = totals.reduce((a, t) => a + t.mins, 0);
+
+  const add = () => {
+    setMissedService(student.id, date, svc, Math.max(0, Number(min) || 0));
+    setMin("");
+  };
+
+  return (
+    <section className="mb-4 rounded-lg border border-rose-200 bg-rose-50/40 p-3">
+      <h2 className="mb-2 text-sm font-bold text-slate-800">
+        ⛔ {student.name}'s missed services
+      </h2>
+
+      <div className="mb-2 flex flex-wrap gap-2">
+        {totals.map((t) => (
+          <span
+            key={t.key}
+            className={`rounded px-2 py-1 text-xs font-semibold ${
+              t.mins > 0
+                ? "bg-rose-100 text-rose-800"
+                : "bg-slate-100 text-slate-500"
+            }`}
+          >
+            {t.label}: {t.count}× · {t.mins} min
+          </span>
+        ))}
+        <span className="rounded bg-slate-800 px-2 py-1 text-xs font-bold text-white tabular-nums">
+          {grand} min owed
+        </span>
+      </div>
+
+      <div className="mb-2 flex flex-wrap items-end gap-2">
+        <label className="flex flex-col text-[11px] text-slate-500">
+          Date
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value || today)}
+            className="rounded border border-slate-300 px-2 py-1 text-sm"
+          />
+        </label>
+        <label className="flex flex-col text-[11px] text-slate-500">
+          Service
+          <select
+            value={svc}
+            onChange={(e) => setSvc(e.target.value as MissedServiceKey)}
+            className="rounded border border-slate-300 px-2 py-1 text-sm"
+          >
+            {MISSED_SERVICES.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col text-[11px] text-slate-500">
+          Minutes
+          <input
+            type="number"
+            min={0}
+            value={min}
+            onChange={(e) => setMin(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") add();
+            }}
+            placeholder="min"
+            className="w-20 rounded border border-slate-300 px-2 py-1 text-sm tabular-nums"
+          />
+        </label>
+        <button
+          onClick={add}
+          className="rounded bg-rose-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-rose-700"
+        >
+          + Log missed
+        </button>
+      </div>
+
+      {dates.length === 0 ? (
+        <p className="text-xs text-slate-500">
+          No missed services logged. Pick a date + service above — a past
+          date works too.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-1">
+          {dates.map((d) => (
+            <div key={d} className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="w-24 shrink-0 font-medium tabular-nums text-slate-600">
+                {formatDate(d)}
+              </span>
+              {MISSED_SERVICES.filter((s) => log[d][s.key] != null).map((s) => (
+                <span
+                  key={s.key}
+                  className="flex items-center gap-1 rounded bg-white px-2 py-0.5 text-xs"
+                >
+                  <span className="font-semibold">{labelOf(s.key)}</span>
+                  <span className="tabular-nums text-slate-600">
+                    {log[d][s.key]} min
+                  </span>
+                  <button
+                    onClick={() => setMissedService(student.id, d, s.key, null)}
+                    title="Remove"
+                    className="text-rose-600 hover:bg-rose-50"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** All enabled therapy routines (PT/OT/Speech) for the selected student. */
 function PtPanel({ student, today }: { student: Student; today: string }) {
   return (
@@ -313,6 +460,7 @@ function StudentData({ student }: { student: Student }) {
     return (
       <>
         <PtPanel student={student} today={today} />
+        <MissedServices student={student} today={today} />
         <p className="rounded border border-slate-200 bg-white p-6 text-center text-slate-500">
           {student.name} has no IEP goals yet — add them on the{" "}
           <a href="#/students" className="text-indigo-600 underline">
@@ -336,6 +484,8 @@ function StudentData({ student }: { student: Student }) {
       <TodayEntry student={student} today={today} />
 
       <PtPanel student={student} today={today} />
+
+      <MissedServices student={student} today={today} />
 
       <RecentNotes student={student} />
 

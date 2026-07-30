@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { DayKey, Service, StaffMember } from "../types";
 import { DAYS, MAX_PARAS, SERVICES } from "../types";
@@ -95,6 +95,10 @@ export function ScheduleView() {
   /** Target days for the whole-day copy panel ("Copy day to…"). */
   const [copyDays, setCopyDays] = useState<DayKey[] | null>(null);
   const [showStaff, setShowStaff] = useState(false);
+  const gridBoxRef = useRef<HTMLDivElement>(null);
+  /** Height of the scrolling grid box, so the day ends at the bottom of
+   * the screen instead of running off it. */
+  const [gridMax, setGridMax] = useState<number>();
   const [showRoomInfo, setShowRoomInfo] = useState(false);
 
   useEffect(() => {
@@ -107,6 +111,21 @@ export function ScheduleView() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [undoSchedule]);
+
+  // No dep list on purpose: anything above the grid (the bulk bar, the
+  // staff panel, a day switch) changes where the grid starts.
+  useEffect(() => {
+    const fit = () => {
+      const el = gridBoxRef.current;
+      if (!el) return;
+      setGridMax(
+        Math.max(240, window.innerHeight - el.getBoundingClientRect().top - 12),
+      );
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  });
 
   const editWeekday = editDate ? dayKeyOf(editDate) : null;
   const grid = editDate
@@ -431,7 +450,7 @@ export function ScheduleView() {
       {rangeOpen && (
         <div
           data-range-editor
-          className="mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-500 bg-indigo-50 p-2 no-print"
+          className="sticky top-0 z-40 mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-500 bg-indigo-50 p-2 shadow-lg no-print"
         >
           <span className="text-sm font-semibold">
             {selCells.length} blocks selected
@@ -499,7 +518,7 @@ export function ScheduleView() {
       {editing && editingStudent && (
         <div
           data-cell-editor
-          className="mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-400 bg-indigo-50 p-2 no-print"
+          className="sticky top-0 z-40 mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-400 bg-indigo-50 p-2 shadow-lg no-print"
         >
           <span className="text-sm font-semibold">
             {editingStudent.name} · {MORSE_SEED.slotTimes[editing.slot]}
@@ -741,18 +760,28 @@ export function ScheduleView() {
         </div>
       )}
 
-      <div className="mt-2 overflow-auto rounded border border-slate-300 bg-white">
+      {/* The grid scrolls inside this box (not the page) so the student
+          names stay pinned to the top while you work down the day. */}
+      <div
+        ref={gridBoxRef}
+        data-schedule-grid
+        style={{ maxHeight: gridMax }}
+        className="mt-2 overflow-auto rounded border border-slate-300 bg-white print:!max-h-none print:overflow-visible"
+      >
         <table
           className="w-full border-collapse text-[11px] print:text-[7px]"
           style={{ userSelect: "none" }}
         >
           <thead>
             <tr className="bg-slate-800 text-white">
-              <th className="sticky left-0 z-10 w-20 border border-slate-700 bg-slate-800 p-1 print:p-0.5">
+              <th className="sticky left-0 top-0 z-30 w-20 border border-slate-700 bg-slate-800 p-1 print:static print:p-0.5">
                 Time
               </th>
               {students.map((st) => (
-                <th key={st.id} className="border border-slate-700 p-1">
+                <th
+                  key={st.id}
+                  className="sticky top-0 z-20 border border-slate-700 bg-slate-800 p-1 print:static"
+                >
                   {st.name}
                   {st.teacher && (
                     <div className="text-[9px] font-normal text-slate-300">

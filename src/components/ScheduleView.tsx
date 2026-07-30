@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { DayKey, Service, StaffMember } from "../types";
-import { MAX_PARAS, SERVICES } from "../types";
+import { DAYS, MAX_PARAS, SERVICES } from "../types";
 import {
   ABSENT_COLOR,
   RELATED_SERVICE_COLOR,
@@ -45,6 +45,8 @@ export function ScheduleView() {
   const updateScheduleCell = usePlanStore((s) => s.updateScheduleCell);
   const updateScheduleCellForDate = usePlanStore((s) => s.updateScheduleCellForDate);
   const clearScheduleOverride = usePlanStore((s) => s.clearScheduleOverride);
+  const copyScheduleDay = usePlanStore((s) => s.copyScheduleDay);
+  const copyScheduleSlot = usePlanStore((s) => s.copyScheduleSlot);
   const beginScheduleStroke = usePlanStore((s) => s.beginScheduleStroke);
   const undoSchedule = usePlanStore((s) => s.undoSchedule);
   const canUndo = usePlanStore((s) => s.scheduleHistory.length > 0);
@@ -65,6 +67,10 @@ export function ScheduleView() {
   const [editStaffId, setEditStaffId] = useState<string>("");
   const [editAbsent, setEditAbsent] = useState(false);
   const [editNeedsPlan, setEditNeedsPlan] = useState(false);
+  /** Days the edited block is stamped onto besides the current one. */
+  const [editAlsoDays, setEditAlsoDays] = useState<DayKey[]>([]);
+  /** Target days for the whole-day copy panel ("Copy day to…"). */
+  const [copyDays, setCopyDays] = useState<DayKey[] | null>(null);
   const [showStaff, setShowStaff] = useState(false);
   const [showRoomInfo, setShowRoomInfo] = useState(false);
 
@@ -106,6 +112,7 @@ export function ScheduleView() {
     setEditStaffId(cell?.staffId ?? "");
     setEditAbsent(!!cell?.absent);
     setEditNeedsPlan(!!cell?.needsPlan);
+    setEditAlsoDays([]);
   };
 
   const applyEditor = () => {
@@ -125,6 +132,8 @@ export function ScheduleView() {
             }
           : null,
     );
+    if (!editDate && editAlsoDays.length)
+      copyScheduleSlot(day, editing.studentId, editing.slot, editAlsoDays);
     setEditing(null);
   };
 
@@ -132,6 +141,8 @@ export function ScheduleView() {
     if (!editing) return;
     beginScheduleStroke();
     writeCell(editing.studentId, editing.slot, null);
+    if (!editDate && editAlsoDays.length)
+      copyScheduleSlot(day, editing.studentId, editing.slot, editAlsoDays);
     setEditing(null);
   };
 
@@ -284,7 +295,10 @@ export function ScheduleView() {
       </div>
 
       {editing && editingStudent && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-400 bg-indigo-50 p-2 no-print">
+        <div
+          data-cell-editor
+          className="mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-400 bg-indigo-50 p-2 no-print"
+        >
           <span className="text-sm font-semibold">
             {editingStudent.name} · {MORSE_SEED.slotTimes[editing.slot]}
           </span>
@@ -326,6 +340,15 @@ export function ScheduleView() {
             />
             📋 Needs plan
           </label>
+          {!editDate && (
+            <DayCopyChips
+              exclude={day}
+              value={editAlsoDays}
+              onChange={setEditAlsoDays}
+              label="Also apply to:"
+              title="Stamp this one block onto the same time on other days. The rest of those days is left alone."
+            />
+          )}
           <div className="ml-auto flex gap-1.5">
             <button
               onClick={applyEditor}
@@ -422,7 +445,20 @@ export function ScheduleView() {
       </div>
 
       {editDate === null ? (
-        <DayTabs day={day} onSelect={setDay} />
+        <div className="flex flex-wrap items-center gap-2">
+          <DayTabs day={day} onSelect={setDay} />
+          <button
+            onClick={() => setCopyDays(copyDays ? null : [])}
+            title="Copy this whole day (every student, every block) onto other days"
+            className={`rounded border px-3 py-1.5 text-sm font-medium no-print ${
+              copyDays
+                ? "border-indigo-500 bg-indigo-600 text-white"
+                : "border-slate-300 bg-white hover:bg-slate-100"
+            }`}
+          >
+            ⧉ Copy {dayLabel(day)} to…
+          </button>
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 rounded border-2 border-amber-400 bg-amber-50 px-3 py-2 text-sm no-print">
           <span>
@@ -453,6 +489,53 @@ export function ScheduleView() {
               ↺ Reset this day to default
             </button>
           )}
+        </div>
+      )}
+
+      {editDate === null && copyDays !== null && (
+        <div
+          data-copy-day-panel
+          className="mt-2 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-400 bg-indigo-50 p-2 text-sm no-print"
+        >
+          <span className="font-semibold">
+            Copy all of {dayLabel(day)} to:
+          </span>
+          <DayCopyChips exclude={day} value={copyDays} onChange={setCopyDays} />
+          <span className="text-xs text-slate-600">
+            Replaces those days completely.
+          </span>
+          <div className="ml-auto flex gap-1.5">
+            <button
+              disabled={copyDays.length === 0}
+              onClick={() => {
+                const names = copyDays.map(dayLabel).join(", ");
+                if (
+                  !confirm(
+                    `Replace ${names} with a copy of ${dayLabel(day)}?\n\nAnything currently on ${
+                      copyDays.length > 1 ? "those days" : "that day"
+                    } is overwritten. You can undo this.`,
+                  )
+                )
+                  return;
+                beginScheduleStroke();
+                copyScheduleDay(day, copyDays);
+                setCopyDays(null);
+              }}
+              className={`rounded px-3 py-1.5 text-sm font-medium text-white ${
+                copyDays.length
+                  ? "bg-indigo-600 hover:bg-indigo-700"
+                  : "cursor-not-allowed bg-slate-300"
+              }`}
+            >
+              Copy day
+            </button>
+            <button
+              onClick={() => setCopyDays(null)}
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       )}
 
@@ -651,6 +734,66 @@ function LocationChips({
           {sv === "" ? "—" : serviceLabel[sv]}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Weekday picker used by both copy tools: the day you're standing on is
+ * never a target, and "All" is a one-tap select/clear.
+ */
+function DayCopyChips({
+  exclude,
+  value,
+  onChange,
+  label,
+  title,
+}: {
+  exclude: DayKey;
+  value: DayKey[];
+  onChange: (days: DayKey[]) => void;
+  label?: string;
+  title?: string;
+}) {
+  const choices = DAYS.filter((d) => d.key !== exclude);
+  const all = value.length === choices.length;
+  return (
+    <div className="flex flex-wrap items-center gap-1" title={title}>
+      {label && (
+        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          {label}
+        </span>
+      )}
+      {choices.map((d) => {
+        const on = value.includes(d.key);
+        return (
+          <button
+            key={d.key}
+            onClick={() =>
+              onChange(
+                on ? value.filter((k) => k !== d.key) : [...value, d.key],
+              )
+            }
+            className={`rounded border px-2 py-1 text-xs font-medium ${
+              on
+                ? "border-slate-900 bg-slate-800 text-white"
+                : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            {d.label.slice(0, 3)}
+          </button>
+        );
+      })}
+      <button
+        onClick={() => onChange(all ? [] : choices.map((d) => d.key))}
+        className={`rounded border px-2 py-1 text-xs font-medium ${
+          all
+            ? "border-indigo-600 bg-indigo-600 text-white"
+            : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+        }`}
+      >
+        All
+      </button>
     </div>
   );
 }

@@ -6,8 +6,11 @@ export type CellStyle = "normal" | "pullout" | "unavailable";
 
 export type DayKey = "mon" | "tue" | "wed" | "thu" | "fri";
 
-/** IEP service categories tracked for weekly minutes. */
-export type Service = "sped" | "genEd" | "speech" | "ot" | "pt";
+/** IEP service categories tracked for weekly minutes. "extra"
+ * (Extracurricular) covers lunch and other non-instructional coverage:
+ * it is staffed and scheduled like everything else, but its minutes are
+ * counted separately from instructional service time. */
+export type Service = "sped" | "genEd" | "speech" | "ot" | "pt" | "extra";
 
 export const SERVICES: { key: Service; label: string }[] = [
   { key: "sped", label: "SPED (INT-R)" },
@@ -15,10 +18,15 @@ export const SERVICES: { key: Service; label: string }[] = [
   { key: "speech", label: "Speech" },
   { key: "ot", label: "OT" },
   { key: "pt", label: "PT" },
+  { key: "extra", label: "Extracurricular" },
 ];
 
 /** Minutes per 15-minute schedule block. */
 export const MINUTES_PER_SLOT = 15;
+
+/** Rows in the program schedule grid: 8:40–9:00 then 15-minute blocks
+ * through 3:45. */
+export const SLOT_COUNT = 28;
 
 /**
  * Minutes a schedule slot carries. The first row cheats: it runs

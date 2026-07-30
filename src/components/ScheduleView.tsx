@@ -97,14 +97,14 @@ export function ScheduleView() {
   /** Target days for the whole-day copy panel ("Copy day to…"). */
   const [copyDays, setCopyDays] = useState<DayKey[] | null>(null);
   const [showStaff, setShowStaff] = useState(false);
-  const gridBoxRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   /** Where the pointer physically was on the last event we acted on.
    * Cells sliding under a still cursor (the bar opening/closing changes
    * the layout) also fire mouseenter — those must not extend a drag. */
   const pointerRef = useRef({ x: 0, y: 0 });
-  /** Height of the scrolling grid box, so the day ends at the bottom of
-   * the screen instead of running off it. */
-  const [gridMax, setGridMax] = useState<number>();
+  /** How far down the student-name row must sit so the sticky editor bar
+   * never covers it. */
+  const [barH, setBarH] = useState(0);
   const [showRoomInfo, setShowRoomInfo] = useState(false);
 
   useEffect(() => {
@@ -118,19 +118,14 @@ export function ScheduleView() {
     return () => window.removeEventListener("keydown", onKey);
   }, [undoSchedule]);
 
-  // No dep list on purpose: anything above the grid (the bulk bar, the
-  // staff panel, a day switch) changes where the grid starts.
+  // No dep list on purpose: the bar appears, disappears, and changes
+  // height as the selection changes.
   useEffect(() => {
-    const fit = () => {
-      const el = gridBoxRef.current;
-      if (!el) return;
-      setGridMax(
-        Math.max(240, window.innerHeight - el.getBoundingClientRect().top - 12),
-      );
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    const measure = () =>
+      setBarH(barRef.current ? barRef.current.offsetHeight : 0);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
   });
 
   const editWeekday = editDate ? dayKeyOf(editDate) : null;
@@ -477,6 +472,7 @@ export function ScheduleView() {
 
       {rangeOpen && (
         <div
+          ref={barRef}
           data-range-editor
           className="sticky top-0 z-40 mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-500 bg-indigo-50 p-2 shadow-lg no-print"
         >
@@ -545,6 +541,7 @@ export function ScheduleView() {
 
       {editing && editingStudent && (
         <div
+          ref={barRef}
           data-cell-editor
           className="sticky top-0 z-40 mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-400 bg-indigo-50 p-2 shadow-lg no-print"
         >
@@ -791,10 +788,8 @@ export function ScheduleView() {
       {/* The grid scrolls inside this box (not the page) so the student
           names stay pinned to the top while you work down the day. */}
       <div
-        ref={gridBoxRef}
         data-schedule-grid
-        style={{ maxHeight: gridMax }}
-        className="mt-2 overflow-auto rounded border border-slate-300 bg-white print:!max-h-none print:overflow-visible"
+        className="mt-2 rounded border border-slate-500 bg-white"
       >
         <table
           className="w-full border-collapse text-[11px] print:text-[7px]"
@@ -802,13 +797,17 @@ export function ScheduleView() {
         >
           <thead>
             <tr className="bg-slate-800 text-white">
-              <th className="sticky left-0 top-0 z-30 w-20 border border-slate-700 bg-slate-800 p-1 print:static print:p-0.5">
+              <th
+                style={{ top: barH }}
+                className="sticky left-0 z-30 w-20 border border-slate-700 bg-slate-800 p-1 print:static print:p-0.5"
+              >
                 Time
               </th>
               {students.map((st) => (
                 <th
                   key={st.id}
-                  className="sticky top-0 z-20 border border-slate-700 bg-slate-800 p-1 print:static"
+                  style={{ top: barH }}
+                  className="sticky z-20 border border-slate-700 bg-slate-800 p-1 print:static"
                 >
                   {st.name}
                   {st.teacher && (
@@ -823,7 +822,7 @@ export function ScheduleView() {
           <tbody>
             {MORSE_SEED.slotTimes.map((time, slot) => (
               <tr key={slot}>
-                <td className="sticky left-0 z-10 border border-slate-400 bg-slate-50 p-1 text-center font-medium">
+                <td className="sticky left-0 z-10 border border-slate-500 bg-slate-50 p-1 text-center font-medium">
                   {time}
                 </td>
                 {students.map((st, col) => {
@@ -848,7 +847,7 @@ export function ScheduleView() {
                       } ${
                         isEditing || selected
                           ? "border-indigo-500 outline outline-2 outline-indigo-500"
-                          : "border-slate-400"
+                          : "border-slate-500"
                       }`}
                     >
                       {cell?.needsPlan && (

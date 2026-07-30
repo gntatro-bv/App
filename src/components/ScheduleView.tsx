@@ -27,6 +27,15 @@ interface Editing {
   slot: number;
 }
 
+/** A rectangle dragged out with the Select tool. Columns are positions
+ * in the visible student list, rows are slot indexes. */
+interface Selection {
+  anchorCol: number;
+  anchorSlot: number;
+  focusCol: number;
+  focusSlot: number;
+}
+
 /**
  * Program schedule editor. Students as columns, 15-minute slots as rows.
  * Cell colors follow the PERSON covering the block (Tatro/paras);
@@ -69,6 +78,20 @@ export function ScheduleView() {
   const [editNeedsPlan, setEditNeedsPlan] = useState(false);
   /** Days the edited block is stamped onto besides the current one. */
   const [editAlsoDays, setEditAlsoDays] = useState<DayKey[]>([]);
+  /** Drag-out rectangle (Select tool) + the bulk editor it opens. */
+  const [sel, setSel] = useState<Selection | null>(null);
+  const [selDragging, setSelDragging] = useState(false);
+  const [rangeActivity, setRangeActivity] = useState("");
+  const [rangeService, setRangeService] = useState<Service | "">("");
+  const [rangeStaffId, setRangeStaffId] = useState("");
+  const [rangeAlsoDays, setRangeAlsoDays] = useState<DayKey[]>([]);
+  /** Only fields the teacher actually set get written — the rest leave
+   * each selected block's own value alone. */
+  const [rangeTouched, setRangeTouched] = useState({
+    activity: false,
+    service: false,
+    staff: false,
+  });
   /** Target days for the whole-day copy panel ("Copy day to…"). */
   const [copyDays, setCopyDays] = useState<DayKey[] | null>(null);
   const [showStaff, setShowStaff] = useState(false);
@@ -146,6 +169,80 @@ export function ScheduleView() {
     setEditing(null);
   };
 
+  /** Cells inside the drag rectangle, as {studentId, slot}. */
+  const selCells: { sid: string; slot: number }[] = [];
+  if (sel) {
+    const c0 = Math.min(sel.anchorCol, sel.focusCol);
+    const c1 = Math.max(sel.anchorCol, sel.focusCol);
+    const s0 = Math.min(sel.anchorSlot, sel.focusSlot);
+    const s1 = Math.max(sel.anchorSlot, sel.focusSlot);
+    for (let c = c0; c <= c1; c++) {
+      const st = students[c];
+      if (!st) continue;
+      for (let sl = s0; sl <= s1; sl++) selCells.push({ sid: st.id, slot: sl });
+    }
+  }
+  // Only after the drag ends — showing the bar mid-drag would push the
+  // grid down under the cursor and change which cells you're over.
+  const rangeOpen = selCells.length > 1 && !selDragging;
+  const inSelection = (col: number, slot: number) => {
+    if (!sel) return false;
+    const c0 = Math.min(sel.anchorCol, sel.focusCol);
+    const c1 = Math.max(sel.anchorCol, sel.focusCol);
+    const s0 = Math.min(sel.anchorSlot, sel.focusSlot);
+    const s1 = Math.max(sel.anchorSlot, sel.focusSlot);
+    return col >= c0 && col <= c1 && slot >= s0 && slot <= s1;
+  };
+
+  const clearSelection = () => {
+    setSel(null);
+    setSelDragging(false);
+    setRangeActivity("");
+    setRangeService("");
+    setRangeStaffId("");
+    setRangeAlsoDays([]);
+    setRangeTouched({ activity: false, service: false, staff: false });
+  };
+
+  /** Write the fields that were set onto every selected block. */
+  const applyRange = () => {
+    if (!selCells.length) return;
+    beginScheduleStroke();
+    for (const { sid, slot } of selCells) {
+      const cur = grid?.[sid]?.[slot] ?? null;
+      const activity = rangeTouched.activity ? rangeActivity : (cur?.activity ?? "");
+      const service = rangeTouched.service ? rangeService : (cur?.service ?? "");
+      const staffId = rangeTouched.staff ? rangeStaffId : (cur?.staffId ?? "");
+      writeCell(
+        sid,
+        slot,
+        activity.trim() || service || staffId
+          ? {
+              activity: activity.trim(),
+              service,
+              staffId: staffId || undefined,
+              needsPlan: cur?.needsPlan,
+            }
+          : null,
+      );
+      if (!editDate && rangeAlsoDays.length)
+        copyScheduleSlot(day, sid, slot, rangeAlsoDays);
+    }
+    setRangeTouched({ activity: false, service: false, staff: false });
+  };
+
+  const clearRange = () => {
+    if (!selCells.length) return;
+    if (!confirm(`Clear all ${selCells.length} selected blocks?`)) return;
+    beginScheduleStroke();
+    for (const { sid, slot } of selCells) {
+      writeCell(sid, slot, null);
+      if (!editDate && rangeAlsoDays.length)
+        copyScheduleSlot(day, sid, slot, rangeAlsoDays);
+    }
+    clearSelection();
+  };
+
   const paintCell = (sid: string, slot: number) => {
     writeCell(
       sid,
@@ -162,14 +259,43 @@ export function ScheduleView() {
     );
   };
 
-  const onCellDown = (sid: string, slot: number) => {
+  const onCellDown = (sid: string, slot: number, col: number) => {
     if (tool === "select") {
-      openEditor(sid, slot);
+      // The editor opens on release, not here: showing it now would push
+      // the grid down mid-drag and shift the cells out from under you.
+      setEditing(null);
+      setSel({
+        anchorCol: col,
+        anchorSlot: slot,
+        focusCol: col,
+        focusSlot: slot,
+      });
+      setSelDragging(true);
       return;
     }
+    clearSelection();
     setPainting(true);
     beginScheduleStroke();
     paintCell(sid, slot);
+  };
+
+  const onCellEnter = (sid: string, slot: number, col: number) => {
+    if (selDragging) {
+      setSel((prev) =>
+        prev ? { ...prev, focusCol: col, focusSlot: slot } : prev,
+      );
+      return;
+    }
+    if (painting && tool !== "select") paintCell(sid, slot);
+  };
+
+  const endDrag = () => {
+    setPainting(false);
+    if (!selDragging) return;
+    setSelDragging(false);
+    // A click (one cell) edits that block; a drag opens the bulk editor.
+    if (selCells.length === 1)
+      openEditor(selCells[0].sid, selCells[0].slot);
   };
 
   const editingStudent = editing
@@ -179,8 +305,8 @@ export function ScheduleView() {
   return (
     <div
       className="mx-auto max-w-[1500px] p-4"
-      onMouseUp={() => setPainting(false)}
-      onMouseLeave={() => setPainting(false)}
+      onMouseUp={endDrag}
+      onMouseLeave={endDrag}
     >
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3 no-print">
         <div className="flex items-center gap-3">
@@ -260,8 +386,16 @@ export function ScheduleView() {
             <button
               key={t}
               onClick={() => {
+                // Clicking a cell and then Paint loads that block into the
+                // brush — drag and you repeat that person (and their color).
+                if (t === "paint" && editing) {
+                  setActivity(editActivity);
+                  setService(editService);
+                  setStaffId(editStaffId);
+                }
                 setTool(t);
                 setEditing(null);
+                clearSelection();
               }}
               className={`px-3 py-1.5 text-sm font-medium ${
                 tool === t
@@ -287,12 +421,80 @@ export function ScheduleView() {
         )}
         <span className="ml-auto text-xs text-slate-500">
           {tool === "select" &&
-            "Click a cell to edit it. Use Paint to fill many cells at once."}
+            "Click a cell to edit it, or drag across cells to edit them together. Switch to Paint to reuse the clicked cell's person."}
           {tool === "paint" && "Click or drag over cells to fill them."}
           {tool === "absent" && "Click or drag to mark the student absent for those blocks."}
           {tool === "erase" && "Click or drag over cells to clear them."}
         </span>
       </div>
+
+      {rangeOpen && (
+        <div
+          data-range-editor
+          className="mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-500 bg-indigo-50 p-2 no-print"
+        >
+          <span className="text-sm font-semibold">
+            {selCells.length} blocks selected
+          </span>
+          <PersonChips
+            staff={activeStaff}
+            value={rangeTouched.staff ? rangeStaffId : null}
+            onChange={(id) => {
+              setRangeStaffId(id);
+              setRangeTouched((t) => ({ ...t, staff: true }));
+            }}
+          />
+          <input
+            value={rangeActivity}
+            onChange={(e) => {
+              setRangeActivity(e.target.value);
+              setRangeTouched((t) => ({ ...t, activity: true }));
+            }}
+            placeholder="Name (optional)"
+            className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
+          />
+          <LocationChips
+            value={rangeTouched.service ? rangeService : null}
+            onChange={(sv) => {
+              setRangeService(sv);
+              setRangeTouched((t) => ({ ...t, service: true }));
+            }}
+          />
+          {!editDate && (
+            <DayCopyChips
+              exclude={day}
+              value={rangeAlsoDays}
+              onChange={setRangeAlsoDays}
+              label="Also apply to:"
+              title="Stamp these blocks onto the same times on other days."
+            />
+          )}
+          <div className="ml-auto flex gap-1.5">
+            <button
+              onClick={applyRange}
+              className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+            >
+              Apply to {selCells.length}
+            </button>
+            <button
+              onClick={clearRange}
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+            >
+              Clear blocks
+            </button>
+            <button
+              onClick={clearSelection}
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+            >
+              Done
+            </button>
+          </div>
+          <p className="w-full text-xs text-slate-600">
+            Only what you set here is applied — leave the name or location
+            alone now and come back to fill them in later.
+          </p>
+        </div>
+      )}
 
       {editing && editingStudent && (
         <div
@@ -567,29 +769,27 @@ export function ScheduleView() {
                 <td className="sticky left-0 z-10 border border-slate-300 bg-slate-50 p-1 text-center font-medium">
                   {time}
                 </td>
-                {students.map((st) => {
+                {students.map((st, col) => {
                   const cell = grid?.[st.id]?.[slot] ?? null;
                   const isEditing =
                     editing?.studentId === st.id && editing?.slot === slot;
+                  const selected = inSelection(col, slot);
                   const person = cell?.staffId
                     ? staff.find((x) => x.id === cell.staffId)
                     : undefined;
                   return (
                     <td
                       key={st.id}
-                      onMouseDown={() => onCellDown(st.id, slot)}
-                      onMouseEnter={() => {
-                        if (painting && tool !== "select")
-                          paintCell(st.id, slot);
-                      }}
+                      onMouseDown={() => onCellDown(st.id, slot, col)}
+                      onMouseEnter={() => onCellEnter(st.id, slot, col)}
                       title={person ? `Covered by ${person.name}` : undefined}
                       style={{
                         backgroundColor: scheduleCellColor(cell, staff),
                       }}
-                      className={`relative cursor-pointer border p-1 text-center align-middle leading-tight hover:outline hover:outline-2 hover:outline-indigo-400 print:p-px ${
+                      className={`relative h-8 cursor-pointer border p-1 text-center align-middle leading-tight hover:outline hover:outline-2 hover:outline-indigo-400 print:h-auto print:p-px ${
                         cell?.absent ? "text-white" : ""
                       } ${
-                        isEditing
+                        isEditing || selected
                           ? "border-indigo-500 outline outline-2 outline-indigo-500"
                           : "border-slate-300"
                       }`}
@@ -670,7 +870,8 @@ function PersonChips({
   onChange,
 }: {
   staff: StaffMember[];
-  value: string;
+  /** null = nothing picked yet (bulk edit: leave each block alone). */
+  value: string | null;
   onChange: (id: string) => void;
 }) {
   return (
@@ -713,7 +914,8 @@ function LocationChips({
   value,
   onChange,
 }: {
-  value: Service | "";
+  /** null = nothing picked yet (bulk edit: leave each block alone). */
+  value: Service | "" | null;
   onChange: (s: Service | "") => void;
 }) {
   return (

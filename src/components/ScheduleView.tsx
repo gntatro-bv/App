@@ -81,6 +81,8 @@ export function ScheduleView() {
   /** Drag-out rectangle (Select tool) + the bulk editor it opens. */
   const [sel, setSel] = useState<Selection | null>(null);
   const [selDragging, setSelDragging] = useState(false);
+  /** Was the bulk bar open when the current press started? */
+  const [barHeld, setBarHeld] = useState(false);
   const [rangeActivity, setRangeActivity] = useState("");
   const [rangeService, setRangeService] = useState<Service | "">("");
   const [rangeStaffId, setRangeStaffId] = useState("");
@@ -96,6 +98,10 @@ export function ScheduleView() {
   const [copyDays, setCopyDays] = useState<DayKey[] | null>(null);
   const [showStaff, setShowStaff] = useState(false);
   const gridBoxRef = useRef<HTMLDivElement>(null);
+  /** Where the pointer physically was on the last event we acted on.
+   * Cells sliding under a still cursor (the bar opening/closing changes
+   * the layout) also fire mouseenter — those must not extend a drag. */
+  const pointerRef = useRef({ x: 0, y: 0 });
   /** Height of the scrolling grid box, so the day ends at the bottom of
    * the screen instead of running off it. */
   const [gridMax, setGridMax] = useState<number>();
@@ -201,9 +207,11 @@ export function ScheduleView() {
       for (let sl = s0; sl <= s1; sl++) selCells.push({ sid: st.id, slot: sl });
     }
   }
-  // Only after the drag ends — showing the bar mid-drag would push the
-  // grid down under the cursor and change which cells you're over.
-  const rangeOpen = selCells.length > 1 && !selDragging;
+  // The bar must never appear OR disappear while the mouse is down: any
+  // change in its height moves the grid under the cursor mid-gesture. So
+  // it opens only once a drag has ended, and a bar that was already open
+  // stays put (held) until the button is released.
+  const rangeOpen = selDragging ? barHeld : selCells.length > 1;
   const inSelection = (col: number, slot: number) => {
     if (!sel) return false;
     const c0 = Math.min(sel.anchorCol, sel.focusCol);
@@ -278,10 +286,17 @@ export function ScheduleView() {
     );
   };
 
-  const onCellDown = (sid: string, slot: number, col: number) => {
+  const onCellDown = (
+    e: React.MouseEvent,
+    sid: string,
+    slot: number,
+    col: number,
+  ) => {
+    pointerRef.current = { x: e.clientX, y: e.clientY };
     if (tool === "select") {
       // The editor opens on release, not here: showing it now would push
       // the grid down mid-drag and shift the cells out from under you.
+      setBarHeld(rangeOpen);
       setEditing(null);
       setSel({
         anchorCol: col,
@@ -298,7 +313,19 @@ export function ScheduleView() {
     paintCell(sid, slot);
   };
 
-  const onCellEnter = (sid: string, slot: number, col: number) => {
+  const onCellEnter = (
+    e: React.MouseEvent,
+    sid: string,
+    slot: number,
+    col: number,
+  ) => {
+    if (!selDragging && !painting) return;
+    // A real drag moves the mouse; a reflow does not.
+    const moved =
+      Math.abs(e.clientX - pointerRef.current.x) > 1 ||
+      Math.abs(e.clientY - pointerRef.current.y) > 1;
+    if (!moved) return;
+    pointerRef.current = { x: e.clientX, y: e.clientY };
     if (selDragging) {
       setSel((prev) =>
         prev ? { ...prev, focusCol: col, focusSlot: slot } : prev,
@@ -312,6 +339,7 @@ export function ScheduleView() {
     setPainting(false);
     if (!selDragging) return;
     setSelDragging(false);
+    setBarHeld(false);
     // A click (one cell) edits that block; a drag opens the bulk editor.
     if (selCells.length === 1)
       openEditor(selCells[0].sid, selCells[0].slot);
@@ -809,8 +837,8 @@ export function ScheduleView() {
                   return (
                     <td
                       key={st.id}
-                      onMouseDown={() => onCellDown(st.id, slot, col)}
-                      onMouseEnter={() => onCellEnter(st.id, slot, col)}
+                      onMouseDown={(e) => onCellDown(e, st.id, slot, col)}
+                      onMouseEnter={(e) => onCellEnter(e, st.id, slot, col)}
                       title={person ? `Covered by ${person.name}` : undefined}
                       style={{
                         backgroundColor: scheduleCellColor(cell, staff),

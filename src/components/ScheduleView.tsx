@@ -823,7 +823,7 @@ export function ScheduleView() {
           <tbody>
             {MORSE_SEED.slotTimes.map((time, slot) => (
               <tr key={slot}>
-                <td className="sticky left-0 z-10 border border-slate-300 bg-slate-50 p-1 text-center font-medium">
+                <td className="sticky left-0 z-10 border border-slate-400 bg-slate-50 p-1 text-center font-medium">
                   {time}
                 </td>
                 {students.map((st, col) => {
@@ -848,7 +848,7 @@ export function ScheduleView() {
                       } ${
                         isEditing || selected
                           ? "border-indigo-500 outline outline-2 outline-indigo-500"
-                          : "border-slate-300"
+                          : "border-slate-400"
                       }`}
                     >
                       {cell?.needsPlan && (

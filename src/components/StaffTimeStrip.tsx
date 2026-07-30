@@ -103,6 +103,9 @@ export function StaffTimeStrip({ day }: { day: DayKey }) {
             {rows.map((member) => {
               const slots = staffTime[day]?.[member.id] ?? [];
               const mins = staffTimeMinutes(slots);
+              // Half-time paras get no duty-free lunch, so there's nothing
+              // to fall short of.
+              const needsLunch = !member.noLunch;
               const lunchOk = mins.lunch >= 30;
               const planOk = !member.isTeacher || mins.plan >= 60;
               return (
@@ -138,13 +141,22 @@ export function StaffTimeStrip({ day }: { day: DayKey }) {
                     );
                   })}
                   <td className="border border-slate-300 p-1 text-center text-[10px] tabular-nums">
-                    <span
-                      className={
-                        lunchOk ? "text-green-700" : "font-bold text-rose-700"
-                      }
-                    >
-                      L {mins.lunch}/30{lunchOk ? "✓" : "⚠"}
-                    </span>
+                    {needsLunch ? (
+                      <span
+                        className={
+                          lunchOk ? "text-green-700" : "font-bold text-rose-700"
+                        }
+                      >
+                        L {mins.lunch}/30{lunchOk ? "✓" : "⚠"}
+                      </span>
+                    ) : (
+                      <span
+                        className="text-slate-500"
+                        title="No duty-free lunch for this para — nothing is scheduled and nothing is owed."
+                      >
+                        {mins.lunch > 0 ? `L ${mins.lunch}` : "no lunch"}
+                      </span>
+                    )}
                     {member.isTeacher && (
                       <span
                         className={`ml-1.5 ${
@@ -162,9 +174,9 @@ export function StaffTimeStrip({ day }: { day: DayKey }) {
         </table>
       </div>
       <p className="mt-1 text-xs text-slate-500 no-print">
-        Pick Lunch or Plan, then click/drag across a row. Every para needs
-        30 lunch minutes; you need 30 lunch + 60 plan. Shortfalls show ⚠
-        and feed the break log.
+        Pick Lunch or Plan, then click/drag across a row. Paras with 🍎
+        Lunch checked in Staff &amp; colors need 30 lunch minutes; you need
+        30 lunch + 60 plan. Shortfalls show ⚠ and feed the break log.
       </p>
     </section>
   );

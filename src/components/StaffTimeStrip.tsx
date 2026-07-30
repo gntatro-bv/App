@@ -93,7 +93,9 @@ export function StaffTimeStrip({ day }: { day: DayKey }) {
                   className="border border-slate-600 p-0.5 font-normal"
                   title={t}
                 >
-                  {i % 2 === 0 ? t.split("-")[0] : ""}
+                  {/* Label the :00 and :30 blocks (plus the 8:40 start of
+                      the day); :15 and :45 stay as the small blank ones. */}
+                  {i === 0 || i % 2 === 1 ? t.split("-")[0] : ""}
                 </th>
               ))}
               <th className="w-32 border border-slate-600 p-1">Minutes</th>

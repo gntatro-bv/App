@@ -188,6 +188,9 @@ export interface StaffMember {
   active: boolean;
   /** Personal PIN a para types once per device before logging scores. */
   pin?: string;
+  /** Half-time paras who work through without a duty-free lunch — their
+   * row is tracked but never flagged short. */
+  noLunch?: boolean;
 }
 
 /** Max paras alongside the teacher. */

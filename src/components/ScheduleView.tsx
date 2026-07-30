@@ -1082,6 +1082,20 @@ function StaffPanel() {
               title="Hex color"
             />
             {!s.isTeacher && (
+              <label
+                className="flex items-center gap-1 text-xs text-slate-600"
+                title="Uncheck for half-time paras who work through without a duty-free lunch — no lunch is scheduled and their row is never flagged short."
+              >
+                <input
+                  type="checkbox"
+                  checked={!s.noLunch}
+                  onChange={() => updateStaff(s.id, { noLunch: !s.noLunch })}
+                  className="h-4 w-4 accent-indigo-600"
+                />
+                🍎 Lunch
+              </label>
+            )}
+            {!s.isTeacher && (
               <input
                 value={s.pin ?? ""}
                 onChange={(e) => updateStaff(s.id, { pin: e.target.value })}

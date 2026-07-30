@@ -32,6 +32,7 @@ import type {
 import {
   DAYS,
   MAX_PARAS,
+  SLOT_COUNT,
   emptyAbsences,
   emptyStaffTime,
   seedSessionTypes,
@@ -211,6 +212,17 @@ interface PlanStore extends PersistedState {
   ) => void;
   /** Drop a date's override, restoring the default week. */
   clearScheduleOverride: (date: string) => void;
+  /** Stamp one weekday's whole grid onto other weekdays of the default
+   * week (every student, every block). Overwrites the target days. */
+  copyScheduleDay: (fromDay: DayKey, toDays: DayKey[]) => void;
+  /** Stamp one student's single block onto the same time on other
+   * weekdays, leaving the rest of those days alone. */
+  copyScheduleSlot: (
+    fromDay: DayKey,
+    studentId: string,
+    slot: number,
+    toDays: DayKey[],
+  ) => void;
   /** Copy one day's plan text/style + steps to other days of the week. */
   copyDayContent: (
     planId: string,
@@ -597,7 +609,7 @@ export const usePlanStore = create<PlanStore>()(
       updateScheduleCell: (day, studentId, slot, cell) =>
         set((state) => {
           const daySched = { ...state.masterSchedule[day] };
-          const slots = [...(daySched[studentId] ?? Array(30).fill(null))];
+          const slots = [...(daySched[studentId] ?? Array(SLOT_COUNT).fill(null))];
           slots[slot] = cell;
           daySched[studentId] = slots;
           return {
@@ -633,7 +645,7 @@ export const usePlanStore = create<PlanStore>()(
           const base: Record<string, (ScheduleCell | null)[]> = existing
             ? { ...existing }
             : JSON.parse(JSON.stringify(state.masterSchedule[weekday] ?? {}));
-          const slots = [...(base[studentId] ?? Array(30).fill(null))];
+          const slots = [...(base[studentId] ?? Array(SLOT_COUNT).fill(null))];
           slots[slot] = cell;
           base[studentId] = slots;
           return {
@@ -645,6 +657,34 @@ export const usePlanStore = create<PlanStore>()(
         set((state) => {
           const { [date]: _dropped, ...rest } = state.scheduleOverrides;
           return { scheduleOverrides: rest };
+        }),
+
+      copyScheduleDay: (fromDay, toDays) =>
+        set((state) => {
+          const source = state.masterSchedule[fromDay] ?? {};
+          const masterSchedule = { ...state.masterSchedule };
+          for (const d of toDays) {
+            if (d === fromDay) continue;
+            masterSchedule[d] = JSON.parse(JSON.stringify(source));
+          }
+          return { masterSchedule };
+        }),
+
+      copyScheduleSlot: (fromDay, studentId, slot, toDays) =>
+        set((state) => {
+          const cell = state.masterSchedule[fromDay]?.[studentId]?.[slot] ?? null;
+          const masterSchedule = { ...state.masterSchedule };
+          for (const d of toDays) {
+            if (d === fromDay) continue;
+            const daySched = { ...(masterSchedule[d] ?? {}) };
+            const slots = [
+              ...(daySched[studentId] ?? Array(SLOT_COUNT).fill(null)),
+            ];
+            slots[slot] = cell ? { ...cell } : null;
+            daySched[studentId] = slots;
+            masterSchedule[d] = daySched;
+          }
+          return { masterSchedule };
         }),
 
       copyDayContent: (planId, blockId, rowId, fromDay, toDays) =>
@@ -680,7 +720,7 @@ export const usePlanStore = create<PlanStore>()(
               id: uid(),
               name,
               fullName: name,
-              targets: { sped: 0, genEd: 0, speech: 0, ot: 0, pt: 0 },
+              targets: { sped: 0, genEd: 0, speech: 0, ot: 0, pt: 0, extra: 0 },
               goals: [],
               data: {},
             },
@@ -1142,7 +1182,7 @@ export const usePlanStore = create<PlanStore>()(
       setStaffTimeSlot: (day, staffId, slot, kind) =>
         set((state) => {
           const dayGrid = { ...state.staffTime[day] };
-          const slots = [...(dayGrid[staffId] ?? Array(30).fill(null))];
+          const slots = [...(dayGrid[staffId] ?? Array(SLOT_COUNT).fill(null))];
           slots[slot] = kind;
           dayGrid[staffId] = slots;
           return { staffTime: { ...state.staffTime, [day]: dayGrid } };
@@ -1214,7 +1254,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: "lesson-plan-app",
-      version: 10,
+      version: 11,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1264,6 +1304,13 @@ export const usePlanStore = create<PlanStore>()(
             for (const day of Object.values(state.staffTime)) {
               for (const id of Object.keys(day)) day[id] = shift(day[id]);
             }
+          }
+        }
+        // v11: Extracurricular joined the service list (lunch coverage).
+        // Existing students have no target for it yet.
+        if (version < 11 && state.students) {
+          for (const st of state.students) {
+            if (st.targets && st.targets.extra === undefined) st.targets.extra = 0;
           }
         }
         return {

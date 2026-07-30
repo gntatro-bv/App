@@ -40,6 +40,7 @@ export const serviceLabel: Record<Service | "", string> = {
   speech: "Speech",
   ot: "OT",
   pt: "PT",
+  extra: "Extracurricular",
   "": "—",
 };
 

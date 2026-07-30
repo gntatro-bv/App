@@ -51,7 +51,8 @@ export const MORSE_SEED: MorseSeed = {
         "genEd": 0,
         "speech": 0,
         "ot": 0,
-        "pt": 0
+        "pt": 0,
+        "extra": 0
       },
       "goals": []
     },
@@ -64,7 +65,8 @@ export const MORSE_SEED: MorseSeed = {
         "genEd": 1330,
         "speech": 60,
         "ot": 60,
-        "pt": 0
+        "pt": 0,
+        "extra": 0
       },
       "goals": [
         {
@@ -102,7 +104,8 @@ export const MORSE_SEED: MorseSeed = {
         "genEd": 1095,
         "speech": 60,
         "ot": 60,
-        "pt": 0
+        "pt": 0,
+        "extra": 0
       },
       "goals": [
         {
@@ -152,7 +155,8 @@ export const MORSE_SEED: MorseSeed = {
         "genEd": 705,
         "speech": 60,
         "ot": 60,
-        "pt": 0
+        "pt": 0,
+        "extra": 0
       },
       "goals": [
         {
@@ -202,7 +206,8 @@ export const MORSE_SEED: MorseSeed = {
         "genEd": 1200,
         "speech": 60,
         "ot": 60,
-        "pt": 0
+        "pt": 0,
+        "extra": 0
       },
       "goals": [
         {
@@ -252,7 +257,8 @@ export const MORSE_SEED: MorseSeed = {
         "genEd": 825,
         "speech": 40,
         "ot": 30,
-        "pt": 0
+        "pt": 0,
+        "extra": 0
       },
       "goals": [
         {
@@ -272,7 +278,8 @@ export const MORSE_SEED: MorseSeed = {
         "genEd": 825,
         "speech": 30,
         "ot": 30,
-        "pt": 0
+        "pt": 0,
+        "extra": 0
       },
       "goals": [
         {
@@ -298,7 +305,8 @@ export const MORSE_SEED: MorseSeed = {
         "genEd": 825,
         "speech": 30,
         "ot": 30,
-        "pt": 0
+        "pt": 0,
+        "extra": 0
       },
       "goals": [
         {
@@ -324,7 +332,8 @@ export const MORSE_SEED: MorseSeed = {
         "genEd": 950,
         "speech": 30,
         "ot": 0,
-        "pt": 0
+        "pt": 0,
+        "extra": 0
       },
       "goals": [
         {

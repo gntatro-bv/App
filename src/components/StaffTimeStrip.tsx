@@ -111,7 +111,7 @@ export function StaffTimeStrip({ day }: { day: DayKey }) {
               return (
                 <tr key={member.id}>
                   <td
-                    className="sticky left-0 z-10 border border-slate-300 p-1 font-semibold"
+                    className="sticky left-0 z-10 border border-slate-400 p-1 font-semibold"
                     style={{ backgroundColor: member.color }}
                   >
                     {member.name}
@@ -136,11 +136,11 @@ export function StaffTimeStrip({ day }: { day: DayKey }) {
                             ? { backgroundColor: KIND_COLOR[kind] }
                             : undefined
                         }
-                        className="h-5 cursor-pointer border border-slate-200 hover:outline hover:outline-1 hover:outline-indigo-400"
+                        className="h-5 cursor-pointer border border-slate-400 hover:outline hover:outline-1 hover:outline-indigo-400"
                       />
                     );
                   })}
-                  <td className="border border-slate-300 p-1 text-center text-[10px] tabular-nums">
+                  <td className="border border-slate-400 p-1 text-center text-[10px] tabular-nums">
                     {needsLunch ? (
                       <span
                         className={

@@ -9,7 +9,12 @@ import {
   serviceLabel,
 } from "../lib/colors";
 import { dayLabel, todayDayKey, todayISO } from "../lib/days";
-import { minutesDashboard } from "../lib/minutes";
+import {
+  CLOSE_TOLERANCE,
+  OK_TOLERANCE,
+  minutesDashboard,
+} from "../lib/minutes";
+import type { MinutesStanding } from "../lib/minutes";
 import { MORSE_SEED } from "../lib/morseSeed";
 import {
   dayKeyOf,
@@ -1186,6 +1191,22 @@ function StaffPanel() {
   );
 }
 
+const STANDING_CHIP: Record<MinutesStanding, string> = {
+  ok: "bg-green-100 text-green-700",
+  close: "bg-amber-100 text-amber-800",
+  short: "bg-rose-100 text-rose-700",
+};
+const STANDING_LABEL: Record<MinutesStanding, string> = {
+  ok: "OK",
+  close: "Close",
+  short: "Short",
+};
+const STANDING_HELP: Record<MinutesStanding, string> = {
+  ok: `Every service is met or short by no more than ${OK_TOLERANCE} min a week (${OK_TOLERANCE / 5} a day).`,
+  close: `A service is short by no more than ${CLOSE_TOLERANCE} min a week (${CLOSE_TOLERANCE / 5} a day).`,
+  short: `A service is short by more than ${CLOSE_TOLERANCE} min a week (${CLOSE_TOLERANCE / 5} a day).`,
+};
+
 export function MinutesDashboard() {
   const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
   const schedule = usePlanStore((s) => s.masterSchedule);
@@ -1212,7 +1233,7 @@ export function MinutesDashboard() {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ student, scheduled, delta, short }) => (
+            {rows.map(({ student, scheduled, delta, standing, worst }) => (
               <tr key={student.id}>
                 <td className="border border-slate-300 p-1.5 font-medium">
                   {student.name}
@@ -1232,9 +1253,7 @@ export function MinutesDashboard() {
                       {target > 0 && (
                         <span
                           className={`rounded px-1 font-semibold ${
-                            d < 0
-                              ? "bg-rose-100 text-rose-700"
-                              : "bg-green-100 text-green-700"
+                            STANDING_CHIP[standing[s.key]]
                           }`}
                         >
                           {d > 0 ? `+${d}` : d}
@@ -1244,15 +1263,12 @@ export function MinutesDashboard() {
                   );
                 })}
                 <td className="border border-slate-300 p-1.5 text-center">
-                  {short ? (
-                    <span className="rounded bg-rose-100 px-1.5 py-0.5 font-semibold text-rose-700">
-                      Short
-                    </span>
-                  ) : (
-                    <span className="rounded bg-green-100 px-1.5 py-0.5 font-semibold text-green-700">
-                      OK
-                    </span>
-                  )}
+                  <span
+                    title={STANDING_HELP[worst]}
+                    className={`rounded px-1.5 py-0.5 font-semibold ${STANDING_CHIP[worst]}`}
+                  >
+                    {STANDING_LABEL[worst]}
+                  </span>
                 </td>
               </tr>
             ))}
@@ -1261,7 +1277,12 @@ export function MinutesDashboard() {
       </div>
       <p className="mt-2 text-xs text-slate-500">
         Each schedule block counts 15 minutes toward its service tag,
-        Monday–Friday. Set required minutes on the{" "}
+        Monday–Friday. A service counts as{" "}
+        <b className="text-green-700">OK</b> when it's met or short by up to{" "}
+        {OK_TOLERANCE} min a week ({OK_TOLERANCE / 5}/day), and{" "}
+        <b className="text-amber-700">Close</b> up to {CLOSE_TOLERANCE} min a
+        week ({CLOSE_TOLERANCE / 5}/day); past that it's{" "}
+        <b className="text-rose-700">Short</b>. Set required minutes on the{" "}
         <a href="#/students" className="text-indigo-600 underline">
           Students
         </a>{" "}

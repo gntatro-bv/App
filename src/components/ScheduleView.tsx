@@ -17,6 +17,7 @@ import {
   formatDate,
 } from "../lib/scheduling";
 import { DayTabs } from "./DailyView";
+import { RelatedServicesPanel } from "./RelatedServices";
 import { RoomInfoPanel } from "./RoomInfoPanel";
 import { StaffTimeStrip } from "./StaffTimeStrip";
 
@@ -106,6 +107,7 @@ export function ScheduleView() {
    * never covers it. */
   const [barH, setBarH] = useState(0);
   const [showRoomInfo, setShowRoomInfo] = useState(false);
+  const [showServices, setShowServices] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -380,6 +382,13 @@ export function ScheduleView() {
             👥 Staff & colors
           </button>
           <button
+            onClick={() => setShowServices(!showServices)}
+            title="Speech, OT and PT for the whole week — who comes when and which kid they pull"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+          >
+            🩺 Related services
+          </button>
+          <button
             onClick={() => setShowRoomInfo(!showRoomInfo)}
             className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
           >
@@ -402,6 +411,7 @@ export function ScheduleView() {
       </header>
 
       {showStaff && <StaffPanel />}
+      {showServices && <RelatedServicesPanel />}
       {showRoomInfo && <RoomInfoPanel />}
 
       {/* Print-only header for the one-page day sheet */}

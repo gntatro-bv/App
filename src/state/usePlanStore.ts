@@ -17,6 +17,7 @@ import type {
   MaterialItem,
   ScheduleCell,
   ScheduleOverrides,
+  Service,
   SchoolCalendar,
   SessionRow,
   SessionTypeDef,
@@ -83,6 +84,9 @@ export interface PersistedState {
   breakLog: Record<string, BreakLogEntry>;
   buses: BusRoute[];
   specials: SpecialSlot[];
+  /** Who provides each related service, e.g. speech -> "Mrs. Kim".
+   * Display only — blocks are still tagged by service. */
+  serviceProviders: Partial<Record<Service, string>>;
   /** When true, paras see already-scored goals in a separate section. */
   paraHideScored: boolean;
   /** Background theme: preset color or uploaded image. */
@@ -328,6 +332,7 @@ interface PlanStore extends PersistedState {
     kind: BreakKind | null,
   ) => void;
   setBreakLog: (date: string, patch: Partial<BreakLogEntry>) => void;
+  setServiceProvider: (service: Service, name: string) => void;
   setBuses: (buses: BusRoute[]) => void;
   setSpecials: (specials: SpecialSlot[]) => void;
   setParaHideScored: (on: boolean) => void;
@@ -438,6 +443,7 @@ export const usePlanStore = create<PlanStore>()(
       staffTime: emptyStaffTime(),
       breakLog: {},
       ...seedRoomInfo(),
+      serviceProviders: {},
       paraHideScored: true,
       appTheme: null,
       planSort: "week-asc" as PlanSort,
@@ -930,6 +936,7 @@ export const usePlanStore = create<PlanStore>()(
           breakLog: data.breakLog ?? {},
           buses: data.buses ?? seedRoomInfo().buses,
           specials: data.specials ?? seedRoomInfo().specials,
+          serviceProviders: data.serviceProviders ?? {},
           paraHideScored: data.paraHideScored ?? true,
           appTheme: data.appTheme ?? null,
           planSort: data.planSort ?? "week-asc",
@@ -1196,6 +1203,10 @@ export const usePlanStore = create<PlanStore>()(
           };
         }),
 
+      setServiceProvider: (service, name) =>
+        set((state) => ({
+          serviceProviders: { ...state.serviceProviders, [service]: name },
+        })),
       setBuses: (buses) => set({ buses }),
       setSpecials: (specials) => set({ specials }),
       setParaHideScored: (on) => set({ paraHideScored: on }),
@@ -1272,6 +1283,7 @@ export const usePlanStore = create<PlanStore>()(
         breakLog: state.breakLog,
         buses: state.buses,
         specials: state.specials,
+        serviceProviders: state.serviceProviders,
         paraHideScored: state.paraHideScored,
         appTheme: state.appTheme,
         planSort: state.planSort,
@@ -1353,6 +1365,7 @@ export const usePlanStore = create<PlanStore>()(
           breakLog: state.breakLog ?? {},
           buses: state.buses ?? seedRoomInfo().buses,
           specials: state.specials ?? seedRoomInfo().specials,
+          serviceProviders: state.serviceProviders ?? {},
           paraHideScored: state.paraHideScored ?? true,
           appTheme: state.appTheme ?? null,
           planSort: state.planSort ?? "week-asc",

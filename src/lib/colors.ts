@@ -37,7 +37,7 @@ export function scheduleCellColor(
 export const serviceLabel: Record<Service | "", string> = {
   sped: "INT-R",
   genEd: "Gen Ed",
-  speech: "Speech",
+  speech: "Speech/Language",
   ot: "OT",
   pt: "PT",
   extra: "Extracurricular",

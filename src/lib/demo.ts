@@ -150,8 +150,10 @@ function demoStudents(): Student[] {
       // student is deliberately thin, the way a hard-to-catch goal is.
       const everyNth = 1 + ((idx + gi * 2) % 4);
       const thin = gi > 0 && (idx + gi) % 5 === 0;
-      const dates = days.filter(
-        (_, i) => i % everyNth === 0 && (!thin || i % 9 === 0),
+      // A thin goal is scored about every other week — sparse, but still
+      // enough points to draw a trend from.
+      const dates = days.filter((_, i) =>
+        thin ? i % 9 === 0 : i % everyNth === 0,
       );
       const series: Record<string, number> = {};
       const base = goal.max * (0.3 + ((idx + gi) % 4) * 0.06);

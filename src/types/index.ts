@@ -15,7 +15,7 @@ export type Service = "sped" | "genEd" | "speech" | "ot" | "pt" | "extra";
 export const SERVICES: { key: Service; label: string }[] = [
   { key: "sped", label: "SPED (INT-R)" },
   { key: "genEd", label: "Gen Ed" },
-  { key: "speech", label: "Speech" },
+  { key: "speech", label: "Speech/Language" },
   { key: "ot", label: "OT" },
   { key: "pt", label: "PT" },
   { key: "extra", label: "Extracurricular" },
@@ -93,7 +93,7 @@ export type TherapyKey = "pt" | "ot" | "slp";
 export const THERAPIES: { key: TherapyKey; label: string; icon: string }[] = [
   { key: "pt", label: "PT", icon: "🦵" },
   { key: "ot", label: "OT", icon: "✋" },
-  { key: "slp", label: "Speech", icon: "💬" },
+  { key: "slp", label: "Speech/Language", icon: "💬" },
 ];
 
 export interface Student {

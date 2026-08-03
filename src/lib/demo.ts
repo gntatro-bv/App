@@ -147,23 +147,79 @@ function demoStudents(): Student[] {
   });
 }
 
-/** One student shows off the PT / OT / Speech-Language routine sections. */
+/** Therapy routines across several kids so the PT / OT / Speech-Language
+ * sections have something to show on the student cards and the para page.
+ * Each entry is [studentId, therapy, items]. */
+const ROUTINES: [
+  string,
+  "pt" | "ot" | "slp",
+  { id: string; label: string; weeklyTarget?: number }[],
+][] = [
+  ["finley", "pt", [
+    { id: "pt-stand", label: "Stander — 20 min", weeklyTarget: 5 },
+    { id: "pt-floor", label: "Floor time / side-lying — 15 min", weeklyTarget: 3 },
+  ]],
+  ["finley", "ot", [
+    { id: "ot-grip", label: "Pencil grip warm-up", weeklyTarget: 5 },
+    { id: "ot-brush", label: "Brushing protocol", weeklyTarget: 5 },
+  ]],
+  ["finley", "slp", [
+    { id: "slp-core", label: "Core board — model 10 words", weeklyTarget: 5 },
+  ]],
+  ["quinn", "pt", [
+    { id: "pt-gait", label: "Gait trainer — one lap", weeklyTarget: 4 },
+  ]],
+  ["quinn", "slp", [
+    { id: "slp-aac", label: "AAC device — 5 requests", weeklyTarget: 5 },
+    { id: "slp-s", label: "/s/ sound practice — 10 trials", weeklyTarget: 3 },
+  ]],
+  ["devon", "ot", [
+    { id: "ot-sensory", label: "Sensory bin — 10 min", weeklyTarget: 3 },
+    { id: "ot-cut", label: "Scissor skills strip", weeklyTarget: 2 },
+  ]],
+  ["blake", "slp", [
+    { id: "slp-artic", label: "Artic cards — 20 trials", weeklyTarget: 4 },
+  ]],
+  ["emery", "ot", [
+    { id: "ot-write", label: "Handwriting warm-up", weeklyTarget: 5 },
+  ]],
+  ["harper", "pt", [
+    { id: "pt-walk", label: "Hallway walk with walker", weeklyTarget: 5 },
+  ]],
+];
+
 function withRoutines(students: Student[]): Student[] {
-  const target = students.find((s) => s.id === "finley") ?? students[0];
-  if (!target) return students;
   const today = iso(new Date());
-  target.ptEnabled = true;
-  target.ptItems = [
-    { id: "pt1", label: "Stander — 20 min", weeklyTarget: 5 },
-    { id: "pt2", label: "Floor time / side-lying", weeklyTarget: 3 },
-  ];
-  target.ptLog = { pt1: { [today]: { by: "Dana" } } };
-  target.otEnabled = true;
-  target.otItems = [{ id: "ot1", label: "Pencil grip warm-up", weeklyTarget: 5 }];
-  target.otLog = {};
-  target.slpEnabled = true;
-  target.slpItems = [{ id: "slp1", label: "Core board — 10 models", weeklyTarget: 5 }];
-  target.slpLog = { slp1: { [today]: { by: "Priya" } } };
+  const yesterday = iso(addDays(new Date(), -1));
+  const by = ["Dana", "Priya", "Marco", "Jess"];
+  let n = 0;
+  for (const [id, therapy, items] of ROUTINES) {
+    const st = students.find((s) => s.id === id);
+    if (!st) continue;
+    // Some tasks are already checked off today and some only yesterday,
+    // so the para page shows both a done state and one still open.
+    const log: Record<string, Record<string, { by: string }>> = {};
+    items.forEach((item, i) => {
+      const who = by[n++ % by.length];
+      log[item.id] =
+        (n + i) % 3 === 0
+          ? { [yesterday]: { by: who } }
+          : { [today]: { by: who } };
+    });
+    if (therapy === "pt") {
+      st.ptEnabled = true;
+      st.ptItems = items;
+      st.ptLog = log;
+    } else if (therapy === "ot") {
+      st.otEnabled = true;
+      st.otItems = items;
+      st.otLog = log;
+    } else {
+      st.slpEnabled = true;
+      st.slpItems = items;
+      st.slpLog = log;
+    }
+  }
   return students;
 }
 
@@ -238,6 +294,20 @@ export function demoState() {
     staff: DEMO_STAFF,
     staffTime: demoStaffTime(),
     breakLog: demoBreakLog(),
+    // Without these the demo would inherit the seeded bus list, which
+    // carries real rider names.
+    buses: [
+      { id: "demo-bus-1", label: "Bus 12", riders: "Owen, Leo" },
+      { id: "demo-bus-2", label: "Bus 40", riders: "Ava, Ethan" },
+      { id: "demo-bus-3", label: "Bus 07", riders: "Noah (AM)" },
+      { id: "demo-bus-4", label: "Bus 55", riders: "Caleb, Nate, Noah (PM)" },
+      { id: "demo-bus-5", label: "Walkers", riders: "Ellis, Miles" },
+    ],
+    specials: [
+      { id: "demo-sp-1", label: "A Day", times: "Open gym 9:00–9:30; PE 1:30–2:00" },
+      { id: "demo-sp-2", label: "B Day", times: "Open gym 10:30–11:00; Music 2:00–2:30" },
+      { id: "demo-sp-3", label: "Lunch", times: "11:45–12:15 (all grades)" },
+    ],
     serviceProviders: {
       speech: "Ms. Alvarez, SLP",
       ot: "Mr. Boone, OTR",

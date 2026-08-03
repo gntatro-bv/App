@@ -67,6 +67,51 @@ function weekdaysBetween(start: Date, end: Date): string[] {
 let seedN = 20260817;
 const rnd = () => (seedN = (seedN * 9301 + 49297) % 233280) / 233280;
 
+/**
+ * Score-history shapes. A demo where every line marches up and to the
+ * right isn't convincing — real caseloads have kids who plateau, kids
+ * who bounce around, and kids who slide. Each goal gets one of these.
+ */
+type Shape =
+  | "growth"      // steady climb — the textbook case
+  | "slow"        // creeping up from a low baseline
+  | "plateau"     // climbs, then levels off partway through
+  | "flat"        // holds at baseline, no real movement
+  | "erratic"     // all over the place, no trend
+  | "dip"         // climbing, loses ground mid-quarter, recovers
+  | "regress"     // sliding backwards — the one to catch early
+  | "spiky";      // mostly high with occasional bad days
+
+const SHAPES: Shape[] = [
+  "growth", "flat", "erratic", "plateau", "slow", "dip", "regress", "spiky",
+];
+
+/** Value at progress `t` (0→1) for a percent/numeric goal. */
+function shapeValue(shape: Shape, t: number, base: number, max: number): number {
+  const noise = (amt: number) => (rnd() * 2 - 1) * amt;
+  switch (shape) {
+    case "growth":
+      return base + (max * 0.45) * t + noise(max * 0.06);
+    case "slow":
+      return base * 0.7 + (max * 0.2) * t + noise(max * 0.05);
+    case "plateau":
+      return base + (max * 0.35) * Math.min(1, t * 2.2) + noise(max * 0.05);
+    case "flat":
+      return base + noise(max * 0.07);
+    case "erratic":
+      return base + (max * 0.1) * t + noise(max * 0.28);
+    case "dip":
+      return (
+        base + (max * 0.4) * t - (max * 0.3) * Math.exp(-(((t - 0.5) / 0.16) ** 2)) +
+        noise(max * 0.05)
+      );
+    case "regress":
+      return base + max * 0.15 - (max * 0.28) * t + noise(max * 0.06);
+    case "spiky":
+      return base + max * 0.3 + (rnd() < 0.22 ? -max * 0.35 : 0) + noise(max * 0.05);
+  }
+}
+
 // ------------------------------------------------------------- the data
 function demoStudents(): Student[] {
   const today = new Date();
@@ -97,24 +142,29 @@ function demoStudents(): Student[] {
       dataNotes: {},
     };
 
-    // A rising score history on every goal the student already has.
+    // Every goal gets its own shape and its own scoring rhythm, so the
+    // demo reads like a real caseload instead of one trend repeated.
     st.goals.forEach((goal, gi) => {
-      // Each goal is scored on its own two or three days a week.
-      const cadence = 2 + (gi % 2);
-      const dates = days.filter((_, i) => i % Math.round(5 / cadence) === 0);
+      const shape = SHAPES[(idx * 3 + gi) % SHAPES.length];
+      // Scored anywhere from most days to about once a week; one goal per
+      // student is deliberately thin, the way a hard-to-catch goal is.
+      const everyNth = 1 + ((idx + gi * 2) % 4);
+      const thin = gi > 0 && (idx + gi) % 5 === 0;
+      const dates = days.filter(
+        (_, i) => i % everyNth === 0 && (!thin || i % 9 === 0),
+      );
       const series: Record<string, number> = {};
-      const climbing = goal.type !== "count";
+      const base = goal.max * (0.3 + ((idx + gi) % 4) * 0.06);
       dates.forEach((d, i) => {
         const t = i / Math.max(1, dates.length - 1);
-        if (climbing) {
-          const from = 35 + ((idx + gi) % 4) * 5;
-          const to = from + 38;
-          const v = from + (to - from) * t + (rnd() * 12 - 6);
-          series[d] = Math.max(0, Math.min(goal.max, Math.round(v)));
+        if (goal.type === "count") {
+          // Count goals improve by going DOWN (fewer prompts), so the
+          // same shapes are read upside-down.
+          const up = shapeValue(shape, t, goal.max * 0.35, goal.max);
+          series[d] = Math.max(0, Math.round(goal.max - up * 0.9));
         } else {
-          // count goals improve by going down (fewer prompts)
-          const v = goal.max * 0.8 - goal.max * 0.55 * t + (rnd() * 2 - 1);
-          series[d] = Math.max(0, Math.round(v));
+          const v = shapeValue(shape, t, base, goal.max);
+          series[d] = Math.max(0, Math.min(goal.max, Math.round(v)));
         }
       });
       out.data[goal.id] = series;

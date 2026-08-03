@@ -51,6 +51,7 @@ import {
 } from "../lib/defaults";
 import { textToMaterials } from "../lib/materials";
 import { flaggedGroups } from "../lib/scheduling";
+import { DEMO, DEMO_STORE_KEY, demoState } from "../lib/demo";
 import { MORSE_SEED, seedMasterSchedule, seedStudents } from "../lib/morseSeed";
 import { seedCalendar } from "../lib/calendarSeed";
 import type { ParaEntry, SyncConfig } from "../lib/sync";
@@ -444,6 +445,8 @@ export const usePlanStore = create<PlanStore>()(
       breakLog: {},
       ...seedRoomInfo(),
       serviceProviders: {},
+      // A ?demo=1 link replaces the whole classroom with invented people.
+      ...(DEMO ? demoState() : {}),
       paraHideScored: true,
       appTheme: null,
       planSort: "week-asc" as PlanSort,
@@ -1264,7 +1267,7 @@ export const usePlanStore = create<PlanStore>()(
         })),
     }),
     {
-      name: "lesson-plan-app",
+      name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
       version: 11,
       partialize: (state) => ({
         plans: state.plans,

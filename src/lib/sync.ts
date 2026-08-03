@@ -1,4 +1,10 @@
 import type { GoalDef, PtItem } from "../types";
+import {
+  DEMO,
+  demoEntriesForDate,
+  demoInsertEntries,
+  demoRoomState,
+} from "./demo";
 
 /**
  * Para-sync over Supabase's REST API (plain fetch — no SDK).
@@ -157,6 +163,7 @@ export async function pushRoomState(
 export async function fetchRoomState(
   cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
 ): Promise<RoomState | null> {
+  if (DEMO) return demoRoomState();
   const res = await fetch(
     rest(cfg, `rooms?id=eq.${cfg.roomId}&select=state`),
     { headers: headers(cfg) },
@@ -171,6 +178,7 @@ export async function insertEntries(
   entries: ParaEntry[],
 ): Promise<void> {
   if (entries.length === 0) return;
+  if (DEMO) return demoInsertEntries(entries);
   const post = (body: ParaEntry[]) =>
     fetch(rest(cfg, "entries"), {
       method: "POST",
@@ -214,6 +222,7 @@ export async function fetchEntriesForDate(
   cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
   date: string,
 ): Promise<ParaEntry[]> {
+  if (DEMO) return demoEntriesForDate(date);
   const res = await fetch(
     rest(
       cfg,

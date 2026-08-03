@@ -73,7 +73,19 @@ function demoStudents(): Student[] {
   const termStart = addDays(today, -70);
   const days = weekdaysBetween(termStart, today);
 
-  return seedStudents().map((st, idx) => {
+  return seedStudents().map((seeded, idx) => {
+    // A seeded kid with no goals would open as an empty card on the para
+    // page, so the demo gives those two of their own.
+    const st: Student =
+      seeded.goals.length > 0
+        ? seeded
+        : {
+            ...seeded,
+            goals: [
+              { id: `${seeded.id}-d1`, label: "Follows 2-step directions", type: "percent", max: 100 },
+              { id: `${seeded.id}-d2`, label: "Independent work minutes", type: "numeric", max: 20 },
+            ],
+          };
     const name = NAMES[st.id] ?? st.name;
     const out: Student = {
       ...st,

@@ -28,8 +28,46 @@ import { SettingsView } from "./components/SettingsView";
 import { useAutoSync } from "./lib/useAutoSync";
 import { useAppTheme } from "./lib/useAppTheme";
 
+import { DEMO, resetDemo } from "./lib/demo";
+
 function getRoute(): string {
   return window.location.hash.replace(/^#/, "") || "/";
+}
+
+/**
+ * Standing reminder that nothing on screen is real, plus one-tap hops
+ * between the two demo surfaces. Never rendered outside demo mode.
+ */
+function DemoBanner() {
+  const onPara = window.location.hash.startsWith("#/para-entry");
+  const go = (hash: string) => {
+    window.location.href = `${window.location.pathname}?demo=1${hash}`;
+    window.location.reload();
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 bg-amber-400 px-3 py-1.5 text-xs font-medium text-amber-950 no-print">
+      <span className="font-bold">DEMO</span>
+      <span>Invented students and staff — no real data here.</span>
+      <div className="ml-auto flex gap-1.5">
+        <button
+          onClick={() => go(onPara ? "#/" : "#/para-entry")}
+          className="rounded bg-white/70 px-2 py-0.5 hover:bg-white"
+        >
+          {onPara ? "Teacher view" : "Para view"}
+        </button>
+        <button
+          onClick={() => {
+            resetDemo();
+            window.location.reload();
+          }}
+          title="Put the demo classroom back the way it started"
+          className="rounded bg-white/70 px-2 py-0.5 hover:bg-white"
+        >
+          ↺ Reset demo
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
@@ -55,6 +93,17 @@ export default function App() {
   const courseMatch = route.match(/^\/course\/([^/]+)$/);
   const lessonMatch = route.match(/^\/lesson\/([^/]+)\/([^/]+)$/);
 
+  const screen = renderRoute();
+  return DEMO ? (
+    <>
+      <DemoBanner />
+      {screen}
+    </>
+  ) : (
+    screen
+  );
+
+  function renderRoute() {
   if (planMatch) return <WeeklyGrid planId={planMatch[1]} />;
   if (dayMatch) return <DailyView planId={dayMatch[1]} />;
   if (paraMatch) return <ParaView planId={paraMatch[1]} />;
@@ -86,4 +135,5 @@ export default function App() {
   if (dayPrintMatch)
     return <DayPrint planId={dayPrintMatch[1]} day={dayPrintMatch[2] as never} />;
   return <PlanList />;
+  }
 }

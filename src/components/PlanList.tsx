@@ -322,6 +322,12 @@ export function PlanList() {
           </details>
         )}
       </section>
+
+      {/* Which build this device is running — makes "did the deploy land?"
+          answerable at a glance instead of by guessing. */}
+      <p className="mt-6 text-center text-xs text-slate-400 no-print">
+        build {__BUILD_STAMP__}
+      </p>
     </div>
   );
 }

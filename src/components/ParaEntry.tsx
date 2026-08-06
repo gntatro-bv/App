@@ -929,6 +929,10 @@ function EntryScreen({
         <button onClick={onRefresh} className="underline">
           Refresh names & goals
         </button>
+        <br />
+        <span title="Which version of the app this device is running">
+          build {__BUILD_STAMP__}
+        </span>
       </p>
 
       {pending && (

@@ -43,3 +43,4 @@ reasoning about the diff. Browsers are at `/opt/pw-browsers/`.
   the rest 15 (`slotMinutes`), totalling 425.
 - Store changes that reshape persisted data need a `migrate` step —
   teachers have a year of real data in local storage.
+

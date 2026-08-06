@@ -35,7 +35,7 @@ const NAMES: Record<string, string> = {
 
 /** Invented staff. The teacher is first; Robin is half-time (no lunch). */
 const DEMO_STAFF = [
-  { id: "tatro", name: "Mr. Rivera", color: "#faca9c", isTeacher: true, active: true },
+  { id: "teacher", name: "Mr. Rivera", color: "#faca9c", isTeacher: true, active: true },
   { id: "para-dana", name: "Dana", color: "#bfdbfe", active: true },
   { id: "para-priya", name: "Priya", color: "#bbf7d0", active: true },
   { id: "para-marco", name: "Marco", color: "#e9d5ff", active: true },

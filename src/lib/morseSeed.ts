@@ -5904,7 +5904,7 @@ export const MORSE_SEED: MorseSeed = {
       "16": "Lunch"
     }
   },
-  "classInfo": "STAFF: Tatro, Carol, Airi, Dany, Ellie (8:15-11:15), Stephanie (11:45 - 4:00), RSPs\n\nBus 312: Devon\nBus 318: Finley\nBus 222: Blake (AM)\nBus 341: Jordan, Harper\nBus 342: Emery, Casey, Blake (PM)\nBlue Stem Walker: Quinn\nOpen Gym Times: A Day\n8:55-9:55; 12:30-1:00; 3:00-3:30, B Day\n10:55-11:55; PE 1:30-2:00; , C Day\n1:00-1:30; 2:30-3:00, D Day\n9:55-10:55; 2:00-2:30; "
+  "classInfo": "STAFF: Teacher, Para 1, Para 2, Para 3, Para 4 (AM), Para 5 (PM), RSPs\n\nBus 10: Devon\nBus 20: Finley\nBus 30: Blake (AM)\nBus 40: Jordan, Harper\nBus 50: Emery, Casey, Blake (PM)\nWalkers: Quinn\nOpen Gym Times: A Day 9:00-10:00; 12:30-1:00, B Day 11:00-12:00; PE 1:30-2:00, C Day 1:00-1:30; 2:30-3:00, D Day 10:00-11:00; 2:00-2:30"
 };
 
 export function seedMasterSchedule(): MasterSchedule {

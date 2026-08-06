@@ -44,7 +44,7 @@ interface Selection {
 
 /**
  * Program schedule editor. Students as columns, 15-minute slots as rows.
- * Cell colors follow the PERSON covering the block (Tatro/paras);
+ * Cell colors follow the PERSON covering the block (teacher/paras);
  * SLP, OT, and PT blocks are always orange. Service tags still drive
  * the minutes dashboard.
  *
@@ -75,7 +75,7 @@ export function ScheduleView() {
   const [tool, setTool] = useState<Tool>("select");
   const [activity, setActivity] = useState("IEP Work");
   const [service, setService] = useState<Service | "">("sped");
-  const [staffId, setStaffId] = useState<string>("tatro");
+  const [staffId, setStaffId] = useState<string>("teacher");
   const [painting, setPainting] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editActivity, setEditActivity] = useState("");
@@ -1088,7 +1088,7 @@ function DayCopyChips({
   );
 }
 
-/** Roster of who covers blocks: Tatro + up to 6 paras with hex colors. */
+/** Roster of who covers blocks: teacher + up to 6 paras with hex colors. */
 function StaffPanel() {
   const staff = usePlanStore((s) => s.staff);
   const addStaff = usePlanStore((s) => s.addStaff);

@@ -260,7 +260,7 @@ export function BreakLog() {
                       onChange={(e) =>
                         setBreakLog(date, { note: e.target.value })
                       }
-                      placeholder="e.g. covered Carol's group, no sub"
+                      placeholder="e.g. covered a para's group, no sub"
                       className="w-full bg-transparent p-1.5 text-xs placeholder:text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-400"
                     />
                   </td>

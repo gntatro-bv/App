@@ -114,12 +114,12 @@ export function seedRoomInfo(): { buses: BusRoute[]; specials: SpecialSlot[] } {
   const s = (label: string, times: string): SpecialSlot => ({ id: uid(), label, times });
   return {
     buses: [
-      b("Bus 312", "Devon"),
-      b("Bus 318", "Finley"),
-      b("Bus 222", "Blake (AM)"),
-      b("Bus 341", "Jordan, Harper"),
-      b("Bus 342", "Emery, Casey, Blake (PM)"),
-      b("Blue Stem Walker", "Quinn"),
+      b("Bus 10", "Devon"),
+      b("Bus 20", "Finley"),
+      b("Bus 30", "Blake (AM)"),
+      b("Bus 40", "Jordan, Harper"),
+      b("Bus 50", "Emery, Casey, Blake (PM)"),
+      b("Walkers", "Quinn"),
     ],
     specials: [
       s("A Day", "Open gym 8:55–9:55; 12:30–1:00; 3:00–3:30"),
@@ -135,7 +135,7 @@ interface ScheduleSnapshot {
   scheduleOverrides: ScheduleOverrides;
 }
 
-/** Tatro first, then the paras from the Morse schedule (unchecked). */
+/** The teacher first, then the paras (unchecked until you pick them). */
 export function seedStaff(): StaffMember[] {
   const para = (name: string, color: string): StaffMember => ({
     id: uid(),
@@ -144,12 +144,12 @@ export function seedStaff(): StaffMember[] {
     active: false,
   });
   return [
-    { id: "tatro", name: "Tatro", color: "#faca9c", isTeacher: true, active: true },
-    para("Carol", "#bfdbfe"),
-    para("Airi", "#bbf7d0"),
-    para("Dany", "#e9d5ff"),
-    para("Ellie", "#fecdd3"),
-    para("Stephanie", "#fef08a"),
+    { id: "teacher", name: "Teacher", color: "#faca9c", isTeacher: true, active: true },
+    para("Para 1", "#bfdbfe"),
+    para("Para 2", "#bbf7d0"),
+    para("Para 3", "#e9d5ff"),
+    para("Para 4", "#fecdd3"),
+    para("Para 5", "#fef08a"),
   ];
 }
 
@@ -1388,7 +1388,7 @@ export const usePlanStore = create<PlanStore>()(
             ? state.templates
             : defaultTemplates(),
           // v5: staff roster — cell colors follow the person, not the
-          // service. Tatro first, paras from the Morse schedule.
+          // service. The teacher first, then paras.
           staff: state.staff?.length ? state.staff : seedStaff(),
           // v6: per-date schedule overrides on top of the default week.
           scheduleOverrides: state.scheduleOverrides ?? {},

@@ -152,7 +152,7 @@ export function YearHub() {
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="New course name (e.g. Maggie Reading)"
+            placeholder="New course name (e.g. Emery Reading)"
             className="w-72 rounded border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
           />
           <button className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">

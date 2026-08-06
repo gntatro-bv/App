@@ -43,9 +43,9 @@ export const MORSE_SEED: MorseSeed = {
   ],
   "students": [
     {
-      "id": "ahmed",
-      "name": "Ahmed",
-      "fullName": "Ahmed Ali",
+      "id": "avery",
+      "name": "Avery",
+      "fullName": "Avery",
       "targets": {
         "sped": 0,
         "genEd": 0,
@@ -57,9 +57,9 @@ export const MORSE_SEED: MorseSeed = {
       "goals": []
     },
     {
-      "id": "aarush",
-      "name": "Aarush",
-      "fullName": "Aarush Ramabhotla",
+      "id": "blake",
+      "name": "Blake",
+      "fullName": "Blake",
       "targets": {
         "sped": 675,
         "genEd": 1330,
@@ -70,25 +70,25 @@ export const MORSE_SEED: MorseSeed = {
       },
       "goals": [
         {
-          "id": "aarush-g1",
+          "id": "blake-g1",
           "label": "Rhyme Production",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "aarush-g2",
+          "id": "blake-g2",
           "label": "Onset Isolation",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "aarush-g3",
+          "id": "blake-g3",
           "label": "Final Phoneme Isolation",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "aarush-g4",
+          "id": "blake-g4",
           "label": "Executive Functioning",
           "type": "numeric",
           "max": 25
@@ -96,9 +96,9 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     {
-      "id": "aiden",
-      "name": "Aiden",
-      "fullName": "Aiden Hoffman",
+      "id": "casey",
+      "name": "Casey",
+      "fullName": "Casey",
       "targets": {
         "sped": 910,
         "genEd": 1095,
@@ -109,37 +109,37 @@ export const MORSE_SEED: MorseSeed = {
       },
       "goals": [
         {
-          "id": "aiden-g1",
+          "id": "casey-g1",
           "label": "Rhyme Identification",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "aiden-g2",
+          "id": "casey-g2",
           "label": "Onset Isolation",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "aiden-g3",
+          "id": "casey-g3",
           "label": "Compound Word Blending",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "aiden-g4",
+          "id": "casey-g4",
           "label": "Final Phoneme Isolation",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "aiden-g5",
+          "id": "casey-g5",
           "label": "CVC Word Spelling",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "aiden-g6",
+          "id": "casey-g6",
           "label": "Subitizing",
           "type": "percent",
           "max": 100
@@ -147,9 +147,9 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     {
-      "id": "dylan",
-      "name": "Dylan",
-      "fullName": "Dylan Sharpe",
+      "id": "devon",
+      "name": "Devon",
+      "fullName": "Devon",
       "targets": {
         "sped": 700,
         "genEd": 705,
@@ -160,37 +160,37 @@ export const MORSE_SEED: MorseSeed = {
       },
       "goals": [
         {
-          "id": "dylan-g1",
+          "id": "devon-g1",
           "label": "Executive Functioning",
           "type": "numeric",
           "max": 20
         },
         {
-          "id": "dylan-g2",
+          "id": "devon-g2",
           "label": "CVC Word Reading",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "dylan-g3",
+          "id": "devon-g3",
           "label": "Rhyme Production",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "dylan-g4",
+          "id": "devon-g4",
           "label": "Final Phoneme Isolation",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "dylan-g5",
+          "id": "devon-g5",
           "label": "Onset-Rime Blending",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "dylan-g6",
+          "id": "devon-g6",
           "label": "Syllable Substitution",
           "type": "percent",
           "max": 100
@@ -198,9 +198,9 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     {
-      "id": "maggie",
-      "name": "Maggie",
-      "fullName": "Maggie Flanagan",
+      "id": "emery",
+      "name": "Emery",
+      "fullName": "Emery",
       "targets": {
         "sped": 805,
         "genEd": 1200,
@@ -211,37 +211,37 @@ export const MORSE_SEED: MorseSeed = {
       },
       "goals": [
         {
-          "id": "maggie-g1",
+          "id": "emery-g1",
           "label": "Final Phoneme Isolation",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "maggie-g2",
+          "id": "emery-g2",
           "label": "Onset-Rime Blending",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "maggie-g3",
+          "id": "emery-g3",
           "label": "Onset-Rime Segmentation",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "maggie-g4",
+          "id": "emery-g4",
           "label": "Word/Syllable Addition",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "maggie-g5",
+          "id": "emery-g5",
           "label": "CVC Word Reading",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "maggie-g6",
+          "id": "emery-g6",
           "label": "Number ID to 20",
           "type": "percent",
           "max": 100
@@ -249,9 +249,9 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     {
-      "id": "jabali",
-      "name": "Jabali",
-      "fullName": "Jabali Ouma",
+      "id": "finley",
+      "name": "Finley",
+      "fullName": "Finley",
       "targets": {
         "sped": 1230,
         "genEd": 825,
@@ -262,7 +262,7 @@ export const MORSE_SEED: MorseSeed = {
       },
       "goals": [
         {
-          "id": "jabali-g1",
+          "id": "finley-g1",
           "label": "Read Aloud Main Idea",
           "type": "percent",
           "max": 100
@@ -270,9 +270,9 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     {
-      "id": "wyatt",
-      "name": "Wyatt",
-      "fullName": "Wyatt Ragsdale",
+      "id": "harper",
+      "name": "Harper",
+      "fullName": "Harper",
       "targets": {
         "sped": 1240,
         "genEd": 825,
@@ -283,13 +283,13 @@ export const MORSE_SEED: MorseSeed = {
       },
       "goals": [
         {
-          "id": "wyatt-g1",
+          "id": "harper-g1",
           "label": "Recognize New Object",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "wyatt-g2",
+          "id": "harper-g2",
           "label": "Recognize Different Object",
           "type": "percent",
           "max": 100
@@ -297,9 +297,9 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     {
-      "id": "will",
-      "name": "Will",
-      "fullName": "William Ragsdale",
+      "id": "jordan",
+      "name": "Jordan",
+      "fullName": "Jordan",
       "targets": {
         "sped": 1240,
         "genEd": 825,
@@ -310,13 +310,13 @@ export const MORSE_SEED: MorseSeed = {
       },
       "goals": [
         {
-          "id": "will-g1",
+          "id": "jordan-g1",
           "label": "Recognize Familiar",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "will-g2",
+          "id": "jordan-g2",
           "label": "Recognize Separate or Whole",
           "type": "percent",
           "max": 100
@@ -324,9 +324,9 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     {
-      "id": "muhammad",
-      "name": "Muhammad",
-      "fullName": "Muhammad Ali",
+      "id": "quinn",
+      "name": "Quinn",
+      "fullName": "Quinn",
       "targets": {
         "sped": 995,
         "genEd": 950,
@@ -337,37 +337,37 @@ export const MORSE_SEED: MorseSeed = {
       },
       "goals": [
         {
-          "id": "muhammad-g1",
+          "id": "quinn-g1",
           "label": "Final Phoneme Deletion",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "muhammad-g2",
+          "id": "quinn-g2",
           "label": "Medial Phoneme Substitution",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "muhammad-g3",
+          "id": "quinn-g3",
           "label": "2nd Phoneme Deletion",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "muhammad-g4",
+          "id": "quinn-g4",
           "label": "2nd Phoneme Substitution",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "muhammad-g5",
+          "id": "quinn-g5",
           "label": "Compare 2 Digit Numbers",
           "type": "percent",
           "max": 100
         },
         {
-          "id": "muhammad-g6",
+          "id": "quinn-g6",
           "label": "2 Digit Add. w/ Regrouping",
           "type": "percent",
           "max": 100
@@ -377,7 +377,7 @@ export const MORSE_SEED: MorseSeed = {
   ],
   "schedule": {
     "mon": {
-      "ahmed": [
+      "avery": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -499,7 +499,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "aarush": [
+      "blake": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -621,7 +621,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "aiden": [
+      "casey": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -743,7 +743,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "dylan": [
+      "devon": [
         {
           "activity": "Arrival",
           "service": ""
@@ -865,7 +865,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "maggie": [
+      "emery": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -987,7 +987,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "jabali": [
+      "finley": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -1109,7 +1109,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "wyatt": [
+      "harper": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -1231,7 +1231,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "will": [
+      "jordan": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -1353,7 +1353,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "muhammad": [
+      "quinn": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -1477,7 +1477,7 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     "tue": {
-      "ahmed": [
+      "avery": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -1599,7 +1599,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "aarush": [
+      "blake": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -1721,7 +1721,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "aiden": [
+      "casey": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -1843,7 +1843,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "dylan": [
+      "devon": [
         {
           "activity": "Arrival",
           "service": ""
@@ -1965,7 +1965,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "maggie": [
+      "emery": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -2087,7 +2087,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "jabali": [
+      "finley": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -2209,7 +2209,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "wyatt": [
+      "harper": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -2331,7 +2331,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "will": [
+      "jordan": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -2453,7 +2453,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "muhammad": [
+      "quinn": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -2577,7 +2577,7 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     "wed": {
-      "ahmed": [
+      "avery": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -2699,7 +2699,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "aarush": [
+      "blake": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -2821,7 +2821,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "aiden": [
+      "casey": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -2943,7 +2943,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "dylan": [
+      "devon": [
         {
           "activity": "Arrival",
           "service": ""
@@ -3065,7 +3065,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "maggie": [
+      "emery": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -3187,7 +3187,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "jabali": [
+      "finley": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -3309,7 +3309,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "wyatt": [
+      "harper": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -3431,7 +3431,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "will": [
+      "jordan": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -3553,7 +3553,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "muhammad": [
+      "quinn": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -3677,7 +3677,7 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     "thu": {
-      "ahmed": [
+      "avery": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -3799,7 +3799,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "aarush": [
+      "blake": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -3921,7 +3921,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "aiden": [
+      "casey": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -4043,7 +4043,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "dylan": [
+      "devon": [
         {
           "activity": "Arrival",
           "service": ""
@@ -4165,7 +4165,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "maggie": [
+      "emery": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -4287,7 +4287,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "jabali": [
+      "finley": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -4409,7 +4409,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "wyatt": [
+      "harper": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -4531,7 +4531,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "will": [
+      "jordan": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -4653,7 +4653,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "muhammad": [
+      "quinn": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -4777,7 +4777,7 @@ export const MORSE_SEED: MorseSeed = {
       ]
     },
     "fri": {
-      "ahmed": [
+      "avery": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -4899,7 +4899,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "aarush": [
+      "blake": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -5021,7 +5021,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "aiden": [
+      "casey": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -5143,7 +5143,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "dylan": [
+      "devon": [
         {
           "activity": "Arrival",
           "service": ""
@@ -5265,7 +5265,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "maggie": [
+      "emery": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -5387,7 +5387,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "jabali": [
+      "finley": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -5509,7 +5509,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "wyatt": [
+      "harper": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -5631,7 +5631,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "will": [
+      "jordan": [
         {
           "activity": "Arrival/RR/Act. Chair",
           "service": "genEd"
@@ -5753,7 +5753,7 @@ export const MORSE_SEED: MorseSeed = {
           "service": ""
         }
       ],
-      "muhammad": [
+      "quinn": [
         {
           "activity": "Arrival",
           "service": "genEd"
@@ -5904,7 +5904,7 @@ export const MORSE_SEED: MorseSeed = {
       "16": "Lunch"
     }
   },
-  "classInfo": "STAFF: Tatro, Carol, Airi, Dany, Ellie (8:15-11:15), Stephanie (11:45 - 4:00), RSPs\n\nBus 312: Dylan\nBus 318: JJ\nBus 222: Aarush (AM)\nBus 341: Will, Wyatt\nBus 342: Maggie, Aiden, Aarush (PM)\nBlue Stem Walker: Muhammad\nJJ's Water/Food: Am - 120 mL Water, 12:00 - 240 mL Food, PM - 120 mL Water\nOpen Gym Times: A Day\n8:55-9:55; 12:30-1:00; 3:00-3:30, B Day\n10:55-11:55; PE 1:30-2:00; , C Day\n1:00-1:30; 2:30-3:00, D Day\n9:55-10:55; 2:00-2:30; "
+  "classInfo": "STAFF: Teacher, Para 1, Para 2, Para 3, Para 4 (AM), Para 5 (PM), RSPs\n\nBus 10: Devon\nBus 20: Finley\nBus 30: Blake (AM)\nBus 40: Jordan, Harper\nBus 50: Emery, Casey, Blake (PM)\nWalkers: Quinn\nOpen Gym Times: A Day 9:00-10:00; 12:30-1:00, B Day 11:00-12:00; PE 1:30-2:00, C Day 1:00-1:30; 2:30-3:00, D Day 10:00-11:00; 2:00-2:30"
 };
 
 export function seedMasterSchedule(): MasterSchedule {

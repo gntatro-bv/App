@@ -98,7 +98,7 @@ export const THERAPIES: { key: TherapyKey; label: string; icon: string }[] = [
 
 export interface Student {
   id: string;
-  /** Short display name used in schedule columns (e.g. "Maggie"). */
+  /** Short display name used in schedule columns (e.g. "Emery"). */
   name: string;
   fullName: string;
   /** Hex color for this student's lessons on the Calendar. */

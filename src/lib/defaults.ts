@@ -104,59 +104,59 @@ export function buildDefaultPlan(weekOf: string): WeeklyPlan {
   rounds.days = {
     mon: cell("Rounds"),
     tue: cell("PLC"),
-    wed: cell("Will & Wyatt Late\nRounds"),
+    wed: cell("Jordan & Harper Late\nRounds"),
     thu: cell("Rounds"),
     fri: cell("Rounds"),
   };
 
-  const maggieReading = makeRow("Maggie Reading", "reading");
-  const dylanArrives = makeRow("Dylan Arrives 9:15", "transition");
+  const maggieReading = makeRow("Emery Reading", "reading");
+  const dylanArrives = makeRow("Devon Arrives 9:15", "transition");
 
-  const dylanReading = makeRow("Dylan Reading (9:25–9:50)", "reading");
-  const maggieInd = makeRow("Maggie Ind. or Para", "para");
+  const dylanReading = makeRow("Devon Reading (9:25–9:50)", "reading");
+  const maggieInd = makeRow("Emery Ind. or Para", "para");
 
-  const dalilahMath1 = makeRow("Dalilah Math", "math");
-  const dylanIready1 = makeRow("Dylan iReady/Speech/OT, etc.", "independent");
+  const dalilahMath1 = makeRow("Rowan Math", "math");
+  const dylanIready1 = makeRow("Devon iReady/Speech/OT, etc.", "independent");
   dylanIready1.days = {
-    mon: cell("Dylan Speech", "pullout"),
+    mon: cell("Devon Speech", "pullout"),
     tue: cell("My Path"),
-    wed: cell("Dylan OT", "pullout"),
-    thu: cell("Dylan Speech", "pullout"),
-    fri: cell("Dylan OT", "pullout"),
+    wed: cell("Devon OT", "pullout"),
+    thu: cell("Devon Speech", "pullout"),
+    fri: cell("Devon OT", "pullout"),
   };
-  const maggieIready1 = makeRow("Maggie iReady/Speech/OT, etc.", "independent");
+  const maggieIready1 = makeRow("Emery iReady/Speech/OT, etc.", "independent");
   maggieIready1.days = {
-    mon: cell("Maggie Speech", "pullout"),
+    mon: cell("Emery Speech", "pullout"),
     tue: cell("My Path/Snack"),
     wed: cell("", "unavailable"),
     thu: cell("", "unavailable"),
     fri: cell("", "unavailable"),
   };
 
-  const dalilahReading = makeRow("Dalilah Reading", "reading");
-  const dylanIready2 = makeRow("Dylan iReady/Speech/OT, etc.", "independent");
+  const dalilahReading = makeRow("Rowan Reading", "reading");
+  const dylanIready2 = makeRow("Devon iReady/Speech/OT, etc.", "independent");
   dylanIready2.days = {
     mon: cell("My Path"),
     tue: cell("Math Bin with Para"),
     wed: cell("My Path"),
     thu: cell("My Path"),
-    fri: cell("Dylan OT", "pullout"),
+    fri: cell("Devon OT", "pullout"),
   };
-  const maggieIready2 = makeRow("Maggie iReady/Speech/OT, etc.", "independent");
+  const maggieIready2 = makeRow("Emery iReady/Speech/OT, etc.", "independent");
   maggieIready2.days = {
     mon: cell("Math Bin with Para"),
     tue: cell("Math Bin with Para"),
     wed: cell("Math Bin with Para"),
     thu: cell("", "unavailable"),
-    fri: cell("Maggie Speech", "pullout"),
+    fri: cell("Emery Speech", "pullout"),
   };
-  const wyattJJ = makeRow("Wyatt and JJ", "independent");
+  const wyattJJ = makeRow("Harper and Finley", "independent");
   wyattJJ.days = {
     mon: cell("Floor Time"),
     tue: cell("Floor Time"),
-    wed: cell("Wyatt OT", "pullout"),
-    thu: cell("Wyatt OT", "pullout"),
-    fri: cell("Will OT", "pullout"),
+    wed: cell("Harper OT", "pullout"),
+    thu: cell("Harper OT", "pullout"),
+    fri: cell("Jordan OT", "pullout"),
   };
 
   const gr2Math = makeRow("2nd Gr Math Group or Amplify", "math");
@@ -164,13 +164,13 @@ export function buildDefaultPlan(weekOf: string): WeeklyPlan {
   const k1Reading = makeRow("K/1 Reading Group", "reading");
 
   const sharedReading = makeRow("Shared Reading", "reading");
-  const jjAidenSpeech = makeRow("", "independent");
-  jjAidenSpeech.days = {
-    mon: cell("JJ Speech", "pullout"),
+  const finleyCaseySpeech = makeRow("", "independent");
+  finleyCaseySpeech.days = {
+    mon: cell("Finley Speech", "pullout"),
     tue: cell("", "unavailable"),
-    wed: cell("Aiden Speech", "pullout"),
-    thu: cell("JJ Speech", "pullout"),
-    fri: cell("Aiden Speech", "pullout"),
+    wed: cell("Casey Speech", "pullout"),
+    thu: cell("Finley Speech", "pullout"),
+    fri: cell("Casey Speech", "pullout"),
   };
 
   const k1Sel = makeRow("K/1 SEL", "sel");
@@ -178,26 +178,26 @@ export function buildDefaultPlan(weekOf: string): WeeklyPlan {
   const kinderMath = makeRow("Kinder Math", "math");
 
   const readingComp = makeRow("Reading Comp", "reading");
-  const willWyatt = makeRow("Will / Wyatt", "independent");
-  willWyatt.days = {
-    mon: cell("Will/Wyatt Speech", "pullout"),
+  const jordanHarper = makeRow("Jordan / Harper", "independent");
+  jordanHarper.days = {
+    mon: cell("Jordan/Harper Speech", "pullout"),
     tue: cell("", "unavailable"),
     wed: cell("", "unavailable"),
-    thu: cell("Will/Wyatt Speech", "pullout"),
-    fri: cell("Will OT", "pullout"),
+    thu: cell("Jordan/Harper Speech", "pullout"),
+    fri: cell("Jordan OT", "pullout"),
   };
 
-  const muhammadReading = makeRow("Muhammad Reading", "reading");
+  const muhammadReading = makeRow("Quinn Reading", "reading");
   muhammadReading.days = {
     ...emptyDays(),
-    wed: cell("Muhammad Speech", "pullout"),
+    wed: cell("Quinn Speech", "pullout"),
   };
 
   const writingGroup = makeRow("Writing Group", "writing");
-  const muhammadMath = makeRow("Muhammad Math", "math");
-  muhammadMath.days = { ...emptyDays(), thu: cell("JJ OT", "pullout") };
+  const muhammadMath = makeRow("Quinn Math", "math");
+  muhammadMath.days = { ...emptyDays(), thu: cell("Finley OT", "pullout") };
 
-  const wyattJJLate = makeRow("Wyatt, JJ", "para");
+  const wyattJJLate = makeRow("Harper, Finley", "para");
 
   const timeBlocks: TimeBlock[] = [
     makeBlock("8:30–9:00", [rounds]),
@@ -207,10 +207,10 @@ export function buildDefaultPlan(weekOf: string): WeeklyPlan {
     makeBlock("10:30–11:00", [dalilahReading, dylanIready2, maggieIready2, wyattJJ]),
     makeBlock("11:00–11:30", [gr2Math]),
     makeBlock("11:30–12:00", [k1Reading]),
-    makeBlock("12:00–12:30", [sharedReading, jjAidenSpeech]),
+    makeBlock("12:00–12:30", [sharedReading, finleyCaseySpeech]),
     makeBlock("12:30–1:00", [k1Sel]),
     makeBlock("1:00–1:30", [kinderMath]),
-    makeBlock("1:30–2:00", [readingComp, willWyatt]),
+    makeBlock("1:30–2:00", [readingComp, jordanHarper]),
     makeBlock("2:00–2:30", [muhammadReading]),
     makeBlock("2:30–3:00", [writingGroup, muhammadMath]),
     makeBlock("3:00–3:30", [wyattJJLate]),

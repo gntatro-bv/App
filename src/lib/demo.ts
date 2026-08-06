@@ -22,20 +22,20 @@ const DEMO_PIN = "1234";
 
 /** Invented first names, one per seeded student id. */
 const NAMES: Record<string, string> = {
-  ahmed: "Miles",
-  aarush: "Noah",
-  aiden: "Ethan",
-  dylan: "Owen",
-  maggie: "Ava",
-  jabali: "Leo",
-  wyatt: "Caleb",
-  will: "Nate",
-  muhammad: "Ellis",
+  avery: "Miles",
+  blake: "Noah",
+  casey: "Ethan",
+  devon: "Owen",
+  emery: "Ava",
+  finley: "Leo",
+  harper: "Caleb",
+  jordan: "Nate",
+  quinn: "Ellis",
 };
 
 /** Invented staff. The teacher is first; Robin is half-time (no lunch). */
 const DEMO_STAFF = [
-  { id: "tatro", name: "Mr. Rivera", color: "#faca9c", isTeacher: true, active: true },
+  { id: "teacher", name: "Mr. Rivera", color: "#faca9c", isTeacher: true, active: true },
   { id: "para-dana", name: "Dana", color: "#bfdbfe", active: true },
   { id: "para-priya", name: "Priya", color: "#bbf7d0", active: true },
   { id: "para-marco", name: "Marco", color: "#e9d5ff", active: true },
@@ -207,35 +207,35 @@ const ROUTINES: [
   "pt" | "ot" | "slp",
   { id: string; label: string; weeklyTarget?: number }[],
 ][] = [
-  ["jabali", "pt", [
+  ["finley", "pt", [
     { id: "pt-stand", label: "Stander — 20 min", weeklyTarget: 5 },
     { id: "pt-floor", label: "Floor time / side-lying — 15 min", weeklyTarget: 3 },
   ]],
-  ["jabali", "ot", [
+  ["finley", "ot", [
     { id: "ot-grip", label: "Pencil grip warm-up", weeklyTarget: 5 },
     { id: "ot-brush", label: "Brushing protocol", weeklyTarget: 5 },
   ]],
-  ["jabali", "slp", [
+  ["finley", "slp", [
     { id: "slp-core", label: "Core board — model 10 words", weeklyTarget: 5 },
   ]],
-  ["muhammad", "pt", [
+  ["quinn", "pt", [
     { id: "pt-gait", label: "Gait trainer — one lap", weeklyTarget: 4 },
   ]],
-  ["muhammad", "slp", [
+  ["quinn", "slp", [
     { id: "slp-aac", label: "AAC device — 5 requests", weeklyTarget: 5 },
     { id: "slp-s", label: "/s/ sound practice — 10 trials", weeklyTarget: 3 },
   ]],
-  ["dylan", "ot", [
+  ["devon", "ot", [
     { id: "ot-sensory", label: "Sensory bin — 10 min", weeklyTarget: 3 },
     { id: "ot-cut", label: "Scissor skills strip", weeklyTarget: 2 },
   ]],
-  ["aarush", "slp", [
+  ["blake", "slp", [
     { id: "slp-artic", label: "Artic cards — 20 trials", weeklyTarget: 4 },
   ]],
-  ["maggie", "ot", [
+  ["emery", "ot", [
     { id: "ot-write", label: "Handwriting warm-up", weeklyTarget: 5 },
   ]],
-  ["wyatt", "pt", [
+  ["harper", "pt", [
     { id: "pt-walk", label: "Hallway walk with walker", weeklyTarget: 5 },
   ]],
 ];
@@ -291,12 +291,12 @@ function demoSchedule(): MasterSchedule {
     for (let i = from; i <= to; i++)
       col[i] = { activity, service, staffId: undefined };
   };
-  put("mon", "jabali", 3, 4, "speech", "Speech pull-out");
-  put("wed", "jabali", 3, 3, "speech", "Speech pull-out");
-  put("tue", "muhammad", 9, 10, "speech", "Speech pull-out");
-  put("thu", "aarush", 6, 6, "ot", "OT");
-  put("mon", "dylan", 12, 13, "ot", "OT");
-  put("fri", "jabali", 8, 9, "pt", "PT — stander");
+  put("mon", "finley", 3, 4, "speech", "Speech pull-out");
+  put("wed", "finley", 3, 3, "speech", "Speech pull-out");
+  put("tue", "quinn", 9, 10, "speech", "Speech pull-out");
+  put("thu", "blake", 6, 6, "ot", "OT");
+  put("mon", "devon", 12, 13, "ot", "OT");
+  put("fri", "finley", 8, 9, "pt", "PT — stander");
   return grid;
 }
 

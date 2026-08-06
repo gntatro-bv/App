@@ -102,6 +102,7 @@ function StudentCard({ student }: { student: Student }) {
   const calendar = usePlanStore((s) => s.calendar);
   const removeStudent = usePlanStore((s) => s.removeStudent);
   const setStudentArchived = usePlanStore((s) => s.setStudentArchived);
+  const moveStudent = usePlanStore((s) => s.moveStudent);
   const [showGoals, setShowGoals] = useState(false);
 
   const setGoal = (goalId: string, patch: Partial<GoalDef>) =>
@@ -203,6 +204,24 @@ function StudentCard({ student }: { student: Student }) {
           </label>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {!student.archived && (
+            <span className="flex overflow-hidden rounded border border-slate-300">
+              <button
+                onClick={() => moveStudent(student.id, -1)}
+                title="Move earlier — reorders the card, the schedule column, and the para page"
+                className="px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100"
+              >
+                ◀
+              </button>
+              <button
+                onClick={() => moveStudent(student.id, 1)}
+                title="Move later — reorders the card, the schedule column, and the para page"
+                className="border-l border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100"
+              >
+                ▶
+              </button>
+            </span>
+          )}
           <button
             onClick={() =>
               setStudentArchived(student.id, !student.archived)

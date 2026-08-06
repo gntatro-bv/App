@@ -240,6 +240,9 @@ interface PlanStore extends PersistedState {
   addStudent: (name: string) => void;
   removeStudent: (id: string) => void;
   setStudentArchived: (id: string, archived: boolean) => void;
+  /** Move a student one place earlier (-1) or later (+1). The order runs
+   * through the roster cards, the schedule columns, and the para page. */
+  moveStudent: (id: string, dir: -1 | 1) => void;
   /** Log/clear a missed service for a date (minutes owed; null removes). */
   setMissedService: (
     studentId: string,
@@ -334,6 +337,9 @@ interface PlanStore extends PersistedState {
   ) => void;
   setBreakLog: (date: string, patch: Partial<BreakLogEntry>) => void;
   setServiceProvider: (service: Service, name: string) => void;
+  /** Move a para one place up (-1) or down (+1) in the roster. Drives the
+   * order paras see on their own page. */
+  moveStaff: (id: string, dir: -1 | 1) => void;
   setBuses: (buses: BusRoute[]) => void;
   setSpecials: (specials: SpecialSlot[]) => void;
   setParaHideScored: (on: boolean) => void;
@@ -869,6 +875,20 @@ export const usePlanStore = create<PlanStore>()(
           };
         }),
 
+      moveStudent: (id, dir) =>
+        set((state) => {
+          const list = [...state.students];
+          const from = list.findIndex((s) => s.id === id);
+          if (from < 0) return state;
+          // Step over archived students so one click always moves the
+          // card a visible place.
+          let to = from + dir;
+          while (list[to]?.archived) to += dir;
+          if (to < 0 || to >= list.length) return state;
+          [list[from], list[to]] = [list[to], list[from]];
+          return { students: list };
+        }),
+
       setStudentArchived: (id, archived) =>
         set((state) => ({
           students: state.students.map((s) =>
@@ -1210,6 +1230,19 @@ export const usePlanStore = create<PlanStore>()(
         set((state) => ({
           serviceProviders: { ...state.serviceProviders, [service]: name },
         })),
+      moveStaff: (id, dir) =>
+        set((state) => {
+          const list = [...state.staff];
+          const from = list.findIndex((s) => s.id === id);
+          // The teacher stays put; paras reorder among themselves.
+          if (from < 0 || list[from].isTeacher) return state;
+          let to = from + dir;
+          while (list[to]?.isTeacher) to += dir;
+          if (to < 0 || to >= list.length) return state;
+          [list[from], list[to]] = [list[to], list[from]];
+          return { staff: list };
+        }),
+
       setBuses: (buses) => set({ buses }),
       setSpecials: (specials) => set({ specials }),
       setParaHideScored: (on) => set({ paraHideScored: on }),

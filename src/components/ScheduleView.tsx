@@ -62,6 +62,7 @@ export function ScheduleView() {
   const clearScheduleOverride = usePlanStore((s) => s.clearScheduleOverride);
   const copyScheduleDay = usePlanStore((s) => s.copyScheduleDay);
   const copyScheduleSlot = usePlanStore((s) => s.copyScheduleSlot);
+  const moveStudent = usePlanStore((s) => s.moveStudent);
   const beginScheduleStroke = usePlanStore((s) => s.beginScheduleStroke);
   const undoSchedule = usePlanStore((s) => s.undoSchedule);
   const canUndo = usePlanStore((s) => s.scheduleHistory.length > 0);
@@ -824,7 +825,23 @@ export function ScheduleView() {
                   style={{ top: barH }}
                   className="sticky z-20 border border-slate-700 bg-slate-800 p-1 print:static"
                 >
-                  {st.name}
+                  <div className="flex items-center justify-center gap-1">
+                    <button
+                      onClick={() => moveStudent(st.id, -1)}
+                      title={`Move ${st.name} left`}
+                      className="rounded px-1 text-slate-400 hover:bg-slate-700 hover:text-white no-print"
+                    >
+                      ◀
+                    </button>
+                    <span>{st.name}</span>
+                    <button
+                      onClick={() => moveStudent(st.id, 1)}
+                      title={`Move ${st.name} right`}
+                      className="rounded px-1 text-slate-400 hover:bg-slate-700 hover:text-white no-print"
+                    >
+                      ▶
+                    </button>
+                  </div>
                   {st.teacher && (
                     <div className="text-[9px] font-normal text-slate-300">
                       {st.teacher}
@@ -1077,6 +1094,7 @@ function StaffPanel() {
   const addStaff = usePlanStore((s) => s.addStaff);
   const updateStaff = usePlanStore((s) => s.updateStaff);
   const removeStaff = usePlanStore((s) => s.removeStaff);
+  const moveStaff = usePlanStore((s) => s.moveStaff);
   const [newName, setNewName] = useState("");
 
   const paras = staff.filter((s) => !s.isTeacher);
@@ -1146,6 +1164,24 @@ function StaffPanel() {
                 title="Personal PIN — this para types it once on their phone before logging scores. Leave blank for none. Push in Data Tracker after changing."
                 className="w-20 rounded border border-slate-200 px-2 py-1 text-xs tracking-widest focus:outline-none focus:ring-1 focus:ring-indigo-400"
               />
+            )}
+            {!s.isTeacher && (
+              <span className="flex overflow-hidden rounded border border-slate-300">
+                <button
+                  onClick={() => moveStaff(s.id, -1)}
+                  title="Move up — this is the order paras see on their own page"
+                  className="px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100"
+                >
+                  ▲
+                </button>
+                <button
+                  onClick={() => moveStaff(s.id, 1)}
+                  title="Move down — this is the order paras see on their own page"
+                  className="border-l border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100"
+                >
+                  ▼
+                </button>
+              </span>
             )}
             {!s.isTeacher && (
               <button

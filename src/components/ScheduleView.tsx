@@ -63,6 +63,7 @@ export function ScheduleView() {
   const copyScheduleDay = usePlanStore((s) => s.copyScheduleDay);
   const copyScheduleSlot = usePlanStore((s) => s.copyScheduleSlot);
   const moveStudent = usePlanStore((s) => s.moveStudent);
+  const copyStudentSchedule = usePlanStore((s) => s.copyStudentSchedule);
   const beginScheduleStroke = usePlanStore((s) => s.beginScheduleStroke);
   const undoSchedule = usePlanStore((s) => s.undoSchedule);
   const canUndo = usePlanStore((s) => s.scheduleHistory.length > 0);
@@ -103,6 +104,10 @@ export function ScheduleView() {
   });
   /** Target days for the whole-day copy panel ("Copy day to…"). */
   const [copyDays, setCopyDays] = useState<DayKey[] | null>(null);
+  /** "Copy a student…" panel: who to copy from, onto whom, how much. */
+  const [copyFrom, setCopyFrom] = useState<string | null>(null);
+  const [copyTo, setCopyTo] = useState<string[]>([]);
+  const [copyScope, setCopyScope] = useState<"day" | "week">("week");
   const [showStaff, setShowStaff] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
   /** Where the pointer physically was on the last event we acted on.
@@ -720,6 +725,20 @@ export function ScheduleView() {
           >
             ⧉ Copy {dayLabel(day)} to…
           </button>
+          <button
+            onClick={() => {
+              setCopyFrom(copyFrom ? null : (students[0]?.id ?? null));
+              setCopyTo([]);
+            }}
+            title="Give another student the same blocks — build one schedule, then copy it across"
+            className={`rounded border px-3 py-1.5 text-sm font-medium no-print ${
+              copyFrom
+                ? "border-indigo-500 bg-indigo-600 text-white"
+                : "border-slate-300 bg-white hover:bg-slate-100"
+            }`}
+          >
+            ⧉ Copy a student…
+          </button>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 rounded border-2 border-amber-400 bg-amber-50 px-3 py-2 text-sm no-print">
@@ -801,8 +820,120 @@ export function ScheduleView() {
         </div>
       )}
 
-      {/* The grid scrolls inside this box (not the page) so the student
-          names stay pinned to the top while you work down the day. */}
+      {editDate === null && copyFrom !== null && (
+        <div
+          data-copy-student-panel
+          className="mt-2 flex flex-wrap items-center gap-2 rounded border-2 border-indigo-400 bg-indigo-50 p-2 text-sm no-print"
+        >
+          <span className="font-semibold">Copy</span>
+          <select
+            value={copyFrom}
+            onChange={(e) => {
+              setCopyFrom(e.target.value);
+              setCopyTo((t) => t.filter((id) => id !== e.target.value));
+            }}
+            className="rounded border border-slate-300 px-2 py-1 text-sm"
+          >
+            {students.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.name}
+              </option>
+            ))}
+          </select>
+          <div className="flex overflow-hidden rounded border border-slate-300">
+            {(
+              [
+                ["week", "whole week"],
+                ["day", `just ${dayLabel(day)}`],
+              ] as ["day" | "week", string][]
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setCopyScope(k)}
+                className={`px-2 py-1 text-xs font-medium ${
+                  copyScope === k
+                    ? "bg-slate-800 text-white"
+                    : "bg-white text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="font-semibold">onto:</span>
+          <div className="flex flex-wrap items-center gap-1">
+            {students
+              .filter((st) => st.id !== copyFrom)
+              .map((st) => {
+                const on = copyTo.includes(st.id);
+                return (
+                  <button
+                    key={st.id}
+                    onClick={() =>
+                      setCopyTo((t) =>
+                        on ? t.filter((id) => id !== st.id) : [...t, st.id],
+                      )
+                    }
+                    className={`rounded border px-2 py-1 text-xs font-medium ${
+                      on
+                        ? "border-slate-900 bg-slate-800 text-white"
+                        : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    {st.name}
+                  </button>
+                );
+              })}
+          </div>
+          <span className="text-xs text-slate-600">
+            Replaces their blocks — tweak the differences afterwards.
+          </span>
+          <div className="ml-auto flex gap-1.5">
+            <button
+              disabled={copyTo.length === 0}
+              onClick={() => {
+                const fromName =
+                  students.find((st) => st.id === copyFrom)?.name ?? "";
+                const names = copyTo
+                  .map((id) => students.find((st) => st.id === id)?.name)
+                  .filter(Boolean)
+                  .join(", ");
+                const what = copyScope === "week" ? "whole week" : dayLabel(day);
+                if (
+                  !confirm(
+                    `Give ${names} a copy of ${fromName}'s ${what}?\n\nWhatever they have now is replaced. You can undo this.`,
+                  )
+                )
+                  return;
+                beginScheduleStroke();
+                copyStudentSchedule(
+                  copyFrom,
+                  copyTo,
+                  copyScope === "day" ? day : undefined,
+                );
+                setCopyFrom(null);
+                setCopyTo([]);
+              }}
+              className={`rounded px-3 py-1.5 text-sm font-medium text-white ${
+                copyTo.length
+                  ? "bg-indigo-600 hover:bg-indigo-700"
+                  : "cursor-not-allowed bg-slate-300"
+              }`}
+            >
+              Copy to {copyTo.length || ""}
+            </button>
+            <button
+              onClick={() => setCopyFrom(null)}
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Full height on the page — the header row sticks instead, so the
+          student names stay with you as you work down the day. */}
       <div
         data-schedule-grid
         className="mt-2 rounded border border-slate-500 bg-white"

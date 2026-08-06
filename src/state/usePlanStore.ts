@@ -228,6 +228,13 @@ interface PlanStore extends PersistedState {
     slot: number,
     toDays: DayKey[],
   ) => void;
+  /** Copy one student's painted blocks onto other students — the whole
+   * week, or a single weekday. Overwrites the targets. */
+  copyStudentSchedule: (
+    fromId: string,
+    toIds: string[],
+    day?: DayKey,
+  ) => void;
   /** Copy one day's plan text/style + steps to other days of the week. */
   copyDayContent: (
     planId: string,
@@ -672,6 +679,22 @@ export const usePlanStore = create<PlanStore>()(
         set((state) => {
           const { [date]: _dropped, ...rest } = state.scheduleOverrides;
           return { scheduleOverrides: rest };
+        }),
+
+      copyStudentSchedule: (fromId, toIds, day) =>
+        set((state) => {
+          const days = day ? [day] : DAYS.map((d) => d.key);
+          const masterSchedule = { ...state.masterSchedule };
+          for (const d of days) {
+            const daySched = { ...(masterSchedule[d] ?? {}) };
+            const source = daySched[fromId] ?? Array(SLOT_COUNT).fill(null);
+            for (const to of toIds) {
+              if (to === fromId) continue;
+              daySched[to] = JSON.parse(JSON.stringify(source));
+            }
+            masterSchedule[d] = daySched;
+          }
+          return { masterSchedule };
         }),
 
       copyScheduleDay: (fromDay, toDays) =>

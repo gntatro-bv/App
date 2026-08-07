@@ -49,6 +49,7 @@ export const MORSE_SEED: MorseSeed = {
       "targets": {
         "sped": 0,
         "genEd": 0,
+        "genEdNS": 0,
         "speech": 0,
         "ot": 0,
         "pt": 0,
@@ -63,6 +64,7 @@ export const MORSE_SEED: MorseSeed = {
       "targets": {
         "sped": 675,
         "genEd": 1330,
+        "genEdNS": 0,
         "speech": 60,
         "ot": 60,
         "pt": 0,
@@ -102,6 +104,7 @@ export const MORSE_SEED: MorseSeed = {
       "targets": {
         "sped": 910,
         "genEd": 1095,
+        "genEdNS": 0,
         "speech": 60,
         "ot": 60,
         "pt": 0,
@@ -153,6 +156,7 @@ export const MORSE_SEED: MorseSeed = {
       "targets": {
         "sped": 700,
         "genEd": 705,
+        "genEdNS": 0,
         "speech": 60,
         "ot": 60,
         "pt": 0,
@@ -204,6 +208,7 @@ export const MORSE_SEED: MorseSeed = {
       "targets": {
         "sped": 805,
         "genEd": 1200,
+        "genEdNS": 0,
         "speech": 60,
         "ot": 60,
         "pt": 0,
@@ -255,6 +260,7 @@ export const MORSE_SEED: MorseSeed = {
       "targets": {
         "sped": 1230,
         "genEd": 825,
+        "genEdNS": 0,
         "speech": 40,
         "ot": 30,
         "pt": 0,
@@ -276,6 +282,7 @@ export const MORSE_SEED: MorseSeed = {
       "targets": {
         "sped": 1240,
         "genEd": 825,
+        "genEdNS": 0,
         "speech": 30,
         "ot": 30,
         "pt": 0,
@@ -303,6 +310,7 @@ export const MORSE_SEED: MorseSeed = {
       "targets": {
         "sped": 1240,
         "genEd": 825,
+        "genEdNS": 0,
         "speech": 30,
         "ot": 30,
         "pt": 0,
@@ -330,6 +338,7 @@ export const MORSE_SEED: MorseSeed = {
       "targets": {
         "sped": 995,
         "genEd": 950,
+        "genEdNS": 0,
         "speech": 30,
         "ot": 0,
         "pt": 0,

@@ -766,7 +766,15 @@ export const usePlanStore = create<PlanStore>()(
               id: uid(),
               name,
               fullName: name,
-              targets: { sped: 0, genEd: 0, speech: 0, ot: 0, pt: 0, extra: 0 },
+              targets: {
+                sped: 0,
+                genEd: 0,
+                genEdNS: 0,
+                speech: 0,
+                ot: 0,
+                pt: 0,
+                extra: 0,
+              },
               goals: [],
               data: {},
             },
@@ -1332,7 +1340,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 11,
+      version: 12,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1383,6 +1391,15 @@ export const usePlanStore = create<PlanStore>()(
             for (const day of Object.values(state.staffTime)) {
               for (const id of Object.keys(day)) day[id] = shift(day[id]);
             }
+          }
+        }
+        // v12: Gen Ed (No Support) joined the service list — general-ed
+        // time with no adult from this room, kept apart from supported
+        // inclusion minutes.
+        if (version < 12 && state.students) {
+          for (const st of state.students) {
+            if (st.targets && st.targets.genEdNS === undefined)
+              st.targets.genEdNS = 0;
           }
         }
         // v11: Extracurricular joined the service list (lunch coverage).

@@ -133,6 +133,7 @@ export function seedRoomInfo(): { buses: BusRoute[]; specials: SpecialSlot[] } {
 interface ScheduleSnapshot {
   masterSchedule: MasterSchedule;
   scheduleOverrides: ScheduleOverrides;
+  staffTime: StaffTime;
 }
 
 /** The teacher first, then the paras (unchecked until you pick them). */
@@ -219,6 +220,8 @@ interface PlanStore extends PersistedState {
   clearScheduleOverride: (date: string) => void;
   /** Stamp one weekday's whole grid onto other weekdays of the default
    * week (every student, every block). Overwrites the target days. */
+  /** Copy a whole weekday onto others — the student blocks AND that
+   * day's staff lunch/plan strip, since they're one day's plan. */
   copyScheduleDay: (fromDay: DayKey, toDays: DayKey[]) => void;
   /** Stamp one student's single block onto the same time on other
    * weekdays, leaving the rest of those days alone. */
@@ -646,6 +649,7 @@ export const usePlanStore = create<PlanStore>()(
             {
               masterSchedule: state.masterSchedule,
               scheduleOverrides: state.scheduleOverrides,
+              staffTime: state.staffTime,
             },
           ],
         })),
@@ -657,6 +661,7 @@ export const usePlanStore = create<PlanStore>()(
           return {
             masterSchedule: prev.masterSchedule,
             scheduleOverrides: prev.scheduleOverrides,
+            staffTime: prev.staffTime,
             scheduleHistory: state.scheduleHistory.slice(0, -1),
           };
         }),
@@ -700,12 +705,15 @@ export const usePlanStore = create<PlanStore>()(
       copyScheduleDay: (fromDay, toDays) =>
         set((state) => {
           const source = state.masterSchedule[fromDay] ?? {};
+          const lunches = state.staffTime[fromDay] ?? {};
           const masterSchedule = { ...state.masterSchedule };
+          const staffTime = { ...state.staffTime };
           for (const d of toDays) {
             if (d === fromDay) continue;
             masterSchedule[d] = JSON.parse(JSON.stringify(source));
+            staffTime[d] = JSON.parse(JSON.stringify(lunches));
           }
-          return { masterSchedule };
+          return { masterSchedule, staffTime };
         }),
 
       copyScheduleSlot: (fromDay, studentId, slot, toDays) =>

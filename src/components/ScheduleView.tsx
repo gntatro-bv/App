@@ -783,7 +783,7 @@ export function ScheduleView() {
           </span>
           <DayCopyChips exclude={day} value={copyDays} onChange={setCopyDays} />
           <span className="text-xs text-slate-600">
-            Replaces those days completely.
+            Replaces those days completely — blocks and the lunch/plan strip.
           </span>
           <div className="ml-auto flex gap-1.5">
             <button

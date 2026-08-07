@@ -4,7 +4,15 @@ import { DAYS, SERVICES, slotMinutes } from "../types";
 export type MinutesByService = Record<Service, number>;
 
 export function zeroMinutes(): MinutesByService {
-  return { sped: 0, genEd: 0, speech: 0, ot: 0, pt: 0, extra: 0 };
+  return {
+    sped: 0,
+    genEd: 0,
+    genEdNS: 0,
+    speech: 0,
+    ot: 0,
+    pt: 0,
+    extra: 0,
+  };
 }
 
 /** Weekly scheduled minutes per service for one student (Mon–Fri). */

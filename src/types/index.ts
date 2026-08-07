@@ -10,11 +10,19 @@ export type DayKey = "mon" | "tue" | "wed" | "thu" | "fri";
  * (Extracurricular) covers lunch and other non-instructional coverage:
  * it is staffed and scheduled like everything else, but its minutes are
  * counted separately from instructional service time. */
-export type Service = "sped" | "genEd" | "speech" | "ot" | "pt" | "extra";
+export type Service =
+  | "sped"
+  | "genEd"
+  | "genEdNS"
+  | "speech"
+  | "ot"
+  | "pt"
+  | "extra";
 
 export const SERVICES: { key: Service; label: string }[] = [
   { key: "sped", label: "SPED (INT-R)" },
   { key: "genEd", label: "Gen Ed" },
+  { key: "genEdNS", label: "Gen Ed (No Support)" },
   { key: "speech", label: "Speech/Language" },
   { key: "ot", label: "OT" },
   { key: "pt", label: "PT" },

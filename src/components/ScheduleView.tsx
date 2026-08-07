@@ -413,6 +413,13 @@ export function ScheduleView() {
             🖨 Print today
           </a>
           <a
+            href="#/student-week"
+            title="One student's whole week — times across, days down. Printable for their gen-ed teacher."
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+          >
+            🗓 Student week
+          </a>
+          <a
             href="#/students"
             className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
           >

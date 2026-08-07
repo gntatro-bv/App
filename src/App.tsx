@@ -28,6 +28,7 @@ import { SettingsView } from "./components/SettingsView";
 import { useAutoSync } from "./lib/useAutoSync";
 import { useAppTheme } from "./lib/useAppTheme";
 
+import { StudentWeek } from "./components/StudentWeek";
 import { DEMO, resetDemo } from "./lib/demo";
 
 function getRoute(): string {
@@ -115,6 +116,8 @@ export default function App() {
     return <LessonEditor courseId={lessonMatch[1]} lessonId={lessonMatch[2]} />;
   if (route === "/schedule") return <ScheduleView />;
   if (route === "/students") return <StudentsView />;
+  const weekMatch = route.match(/^\/student-week(?:\/([^/]+))?$/);
+  if (weekMatch) return <StudentWeek studentId={weekMatch[1]} />;
   if (route === "/year") return <YearHub />;
   if (route === "/year/month") return <MonthView />;
   if (route === "/year/calendar") return <CalendarSetup />;

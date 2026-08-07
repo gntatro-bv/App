@@ -10,6 +10,18 @@ import type {
 /** Speech (SLP), OT, and PT blocks are always this color. */
 export const RELATED_SERVICE_COLOR = "#ff9900";
 
+/** Readable text color for a given background hex (dark on light). */
+export function textOn(bg: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(bg);
+  if (!m) return "#0f172a";
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255,
+    g = (n >> 8) & 255,
+    b = n & 255;
+  // relative luminance
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#0f172a" : "#ffffff";
+}
+
 /** Absent blocks are always dark grey (white text). */
 export const ABSENT_COLOR = "#4b5563";
 

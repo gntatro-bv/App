@@ -2,20 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { decodeParaConfig, fetchRoomState, type RoomState } from "../lib/sync";
 import { fmtWhen, todayISO } from "../lib/days";
 import { formatDate } from "../lib/scheduling";
+import { textOn } from "../lib/colors";
 
 type Cfg = { url: string; anonKey: string; roomId: string };
-
-/** Readable text color for a given background hex (dark text on light). */
-function textOn(bg: string): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(bg);
-  if (!m) return "#0f172a";
-  const n = parseInt(m[1], 16);
-  const r = (n >> 16) & 255,
-    g = (n >> 8) & 255,
-    b = n & 255;
-  // relative luminance
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#0f172a" : "#ffffff";
-}
 
 /**
  * A no-login, view-only board of today's schedule — students as columns,

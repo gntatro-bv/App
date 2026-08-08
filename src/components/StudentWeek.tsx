@@ -136,8 +136,8 @@ export function StudentWeek({ studentId }: { studentId?: string }) {
           )}
         </h2>
         <p className="text-xs text-slate-500">
-          Weekly schedule — each block shows the activity, where they are,
-          and who has them.
+          Weekly schedule — each block shows the activity, the time, and
+          where the minutes count.
         </p>
       </div>
 
@@ -170,9 +170,6 @@ export function StudentWeek({ studentId }: { studentId?: string }) {
                   </td>
                   {runsFor(slots).map((run) => {
                     const c = run.cell;
-                    const person = c?.staffId
-                      ? staff.find((x) => x.id === c.staffId)
-                      : undefined;
                     const bg = studentWeekCellColor(c, staff);
                     return (
                       <td
@@ -198,14 +195,14 @@ export function StudentWeek({ studentId }: { studentId?: string }) {
                               className="text-[9px] uppercase tracking-wide"
                               style={{ color: textOn(bg), opacity: 0.8 }}
                             >
+                              {/* No para names — who covers a block changes
+                                  often, and this sheet lives on someone
+                                  else's wall. The color says the rest. */}
                               {c.absent
                                 ? "absent"
-                                : [
-                                    c.service ? serviceLabel[c.service] : null,
-                                    person?.name,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
+                                : c.service
+                                  ? serviceLabel[c.service]
+                                  : ""}
                             </div>
                             <div
                               className="text-[9px] tabular-nums"

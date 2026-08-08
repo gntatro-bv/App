@@ -22,13 +22,13 @@ export function textOn(bg: string): string {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#0f172a" : "#ffffff";
 }
 
-/** Absent blocks are always dark grey (white text). */
-export const ABSENT_COLOR = "#4b5563";
+/** Absent blocks are blacked out (white text). */
+export const ABSENT_COLOR = "#000000";
 
 const RELATED: ReadonlySet<string> = new Set(["speech", "ot", "pt"]);
 
 /**
- * Schedule cell background: absent = dark grey; related services
+ * Schedule cell background: absent = blacked out; related services
  * (SLP/OT/PT) = orange; everything else is colored by the person
  * covering the block. No person assigned = white.
  */
@@ -45,6 +45,31 @@ export function scheduleCellColor(
   return person?.color ?? "#ffffff";
 }
 
+
+/**
+ * The Student Week goes home to a general-ed teacher, who cares what kind
+ * of block it is — not which para is on it. So that one view colors by
+ * service instead of by person: INT-R in the teacher's own color, gen ed
+ * with a para in light blue, gen ed on their own in grey.
+ */
+export const WEEK_GEN_ED_COLOR = "#bfdbfe"; // supported gen ed — light blue
+export const WEEK_GEN_ED_NS_COLOR = "#cbd5e1"; // no support — grey
+export const WEEK_EXTRA_COLOR = "#fef3c7"; // lunch / extracurricular
+
+export function studentWeekCellColor(
+  cell: ScheduleCell | null | undefined,
+  staff: StaffMember[],
+): string {
+  if (!cell) return "#ffffff";
+  if (cell.absent) return ABSENT_COLOR;
+  if (RELATED.has(cell.service)) return RELATED_SERVICE_COLOR;
+  if (cell.service === "genEd") return WEEK_GEN_ED_COLOR;
+  if (cell.service === "genEdNS") return WEEK_GEN_ED_NS_COLOR;
+  if (cell.service === "extra") return WEEK_EXTRA_COLOR;
+  if (cell.service === "sped")
+    return staff.find((s) => s.isTeacher)?.color ?? "#faca9c";
+  return "#ffffff";
+}
 
 export const serviceLabel: Record<Service | "", string> = {
   sped: "INT-R",

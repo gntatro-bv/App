@@ -108,7 +108,11 @@ export function StudentDaySchedule({ day, date, absentIds = [], compact }: Props
                         {r.from}–{r.to}
                       </span>
                       <span className="min-w-0">{r.cell.activity}</span>
-                      <span className="ml-auto shrink-0 text-[9px] font-semibold uppercase tracking-wide text-slate-600">
+                      <span
+                        className={`ml-auto shrink-0 text-[9px] font-semibold uppercase tracking-wide ${
+                          r.cell.absent ? "text-slate-300" : "text-slate-600"
+                        }`}
+                      >
                         {[
                           r.cell.service ? serviceLabel[r.cell.service] : "",
                           person?.name ?? "",

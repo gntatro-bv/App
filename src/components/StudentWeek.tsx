@@ -5,8 +5,11 @@ import { DAYS, SLOT_COUNT } from "../types";
 import {
   ABSENT_COLOR,
   RELATED_SERVICE_COLOR,
-  scheduleCellColor,
+  WEEK_EXTRA_COLOR,
+  WEEK_GEN_ED_COLOR,
+  WEEK_GEN_ED_NS_COLOR,
   serviceLabel,
+  studentWeekCellColor,
   textOn,
 } from "../lib/colors";
 import { MORSE_SEED } from "../lib/morseSeed";
@@ -57,6 +60,9 @@ export function StudentWeek({ studentId }: { studentId?: string }) {
   );
   const student = students.find((s) => s.id === picked) ?? students[0];
   const index = students.findIndex((s) => s.id === student?.id);
+  const teacher = staff.find((s) => s.isTeacher);
+  const teacherColor = teacher?.color ?? "#faca9c";
+  const teacherName = teacher?.name ?? "teacher";
 
   if (!student)
     return (
@@ -167,11 +173,7 @@ export function StudentWeek({ studentId }: { studentId?: string }) {
                     const person = c?.staffId
                       ? staff.find((x) => x.id === c.staffId)
                       : undefined;
-                    const bg = scheduleCellColor(c, staff);
-                    const related =
-                      c?.service === "speech" ||
-                      c?.service === "ot" ||
-                      c?.service === "pt";
+                    const bg = studentWeekCellColor(c, staff);
                     return (
                       <td
                         key={run.start}
@@ -180,23 +182,22 @@ export function StudentWeek({ studentId }: { studentId?: string }) {
                           c ? ` — ${c.activity}` : ""
                         }`}
                         style={{ backgroundColor: bg }}
-                        className={`border border-slate-500 p-1 text-center align-middle leading-tight ${
-                          c?.absent || related ? "" : ""
-                        }`}
+                        className="border border-slate-500 p-1 text-center align-middle leading-tight"
                       >
                         {c ? (
                           <>
                             <div
                               className="font-semibold"
-                              style={{
-                                color: c.absent
-                                  ? "#fff"
-                                  : textOn(related ? RELATED_SERVICE_COLOR : bg),
-                              }}
+                              style={{ color: textOn(bg) }}
                             >
                               {c.activity || "—"}
                             </div>
-                            <div className="text-[9px] uppercase tracking-wide text-slate-700">
+                            {/* Backgrounds run from peach to black here, so
+                                the captions take their ink from the fill. */}
+                            <div
+                              className="text-[9px] uppercase tracking-wide"
+                              style={{ color: textOn(bg), opacity: 0.8 }}
+                            >
                               {c.absent
                                 ? "absent"
                                 : [
@@ -206,7 +207,10 @@ export function StudentWeek({ studentId }: { studentId?: string }) {
                                     .filter(Boolean)
                                     .join(" · ")}
                             </div>
-                            <div className="text-[9px] tabular-nums text-slate-600">
+                            <div
+                              className="text-[9px] tabular-nums"
+                              style={{ color: textOn(bg), opacity: 0.7 }}
+                            >
                               {spanTime(run.start, run.span)}
                             </div>
                           </>
@@ -227,31 +231,24 @@ export function StudentWeek({ studentId }: { studentId?: string }) {
         <span className="font-semibold uppercase tracking-wide text-slate-500">
           Key:
         </span>
-        {staff
-          .filter((s) => s.active)
-          .map((s) => (
-            <span key={s.id} className="flex items-center gap-1.5">
-              <span
-                className="inline-block h-3.5 w-5 rounded border border-slate-400"
-                style={{ backgroundColor: s.color }}
-              />
-              {s.name}
-            </span>
-          ))}
-        <span className="flex items-center gap-1.5">
-          <span
-            className="inline-block h-3.5 w-5 rounded border border-slate-400"
-            style={{ backgroundColor: RELATED_SERVICE_COLOR }}
-          />
-          SLP / OT / PT
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span
-            className="inline-block h-3.5 w-5 rounded border border-slate-400"
-            style={{ backgroundColor: ABSENT_COLOR }}
-          />
-          Absent
-        </span>
+        {(
+          [
+            [teacherColor, `INT-R (${teacherName})`],
+            [WEEK_GEN_ED_COLOR, "Gen Ed — para with them"],
+            [WEEK_GEN_ED_NS_COLOR, "Gen Ed — no support"],
+            [RELATED_SERVICE_COLOR, "SLP / OT / PT"],
+            [WEEK_EXTRA_COLOR, "Lunch / extracurricular"],
+            [ABSENT_COLOR, "Absent"],
+          ] as [string, string][]
+        ).map(([hex, label]) => (
+          <span key={label} className="flex items-center gap-1.5">
+            <span
+              className="inline-block h-3.5 w-5 rounded border border-slate-400"
+              style={{ backgroundColor: hex }}
+            />
+            {label}
+          </span>
+        ))}
       </div>
     </div>
   );

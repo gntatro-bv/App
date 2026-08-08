@@ -1134,7 +1134,7 @@ function PersonChips({
  * The location line under the activity — this alone decides where the
  * student's minutes count. Plain chips: color never comes from here
  * (cell color = covering person; SLP/OT/PT cells go orange on the
- * grid; absent cells dark grey).
+ * grid; absent cells blacked out).
  */
 function LocationChips({
   value,

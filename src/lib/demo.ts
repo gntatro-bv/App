@@ -297,6 +297,10 @@ function demoSchedule(): MasterSchedule {
   put("thu", "blake", 6, 6, "ot", "OT");
   put("mon", "devon", 12, 13, "ot", "OT");
   put("fri", "finley", 8, 9, "pt", "PT — stander");
+  // One kid out for the morning, so the blacked-out absent look is visible.
+  const out = grid.thu?.["harper"];
+  if (out) for (let i = 0; i <= 9; i++)
+    out[i] = { activity: "Absent", service: "", absent: true };
   return grid;
 }
 

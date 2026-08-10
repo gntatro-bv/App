@@ -3,6 +3,7 @@ import { decodeParaConfig, fetchRoomState, type RoomState } from "../lib/sync";
 import { fmtWhen, todayISO } from "../lib/days";
 import { formatDate } from "../lib/scheduling";
 import { textOn } from "../lib/colors";
+import { fmtTime, layoutBoard } from "../lib/board";
 
 type Cfg = { url: string; anonKey: string; roomId: string };
 
@@ -72,12 +73,10 @@ export function ScheduleBoard() {
   const blocks = fresh ? sched!.blocks : [];
   const colors = sched?.staffColors ?? {};
 
-  // Columns = students (roster order), rows = distinct time ranges (blocks
-  // arrive chronologically). Cell = the student's block at that time.
+  // Columns = students (roster order); rows = one shared time axis, with
+  // long blocks spanning the rows they cover.
   const cols = room.students.map((s) => s.name);
-  const times = [...new Set(blocks.map((b) => b.time))];
-  const at = (t: string, student: string) =>
-    blocks.filter((b) => b.time === t && b.student === student);
+  const { rows, cells } = layoutBoard(blocks, cols);
 
   const absentIds =
     room.pushedAt?.slice(0, 10) === today ? room.absentToday ?? [] : [];
@@ -106,7 +105,7 @@ export function ScheduleBoard() {
         </p>
       )}
 
-      {!fresh || times.length === 0 ? (
+      {!fresh || rows.length === 0 ? (
         <p className="rounded-lg border border-slate-200 bg-white p-8 text-center text-slate-500">
           {fresh
             ? "No schedule for today."
@@ -134,19 +133,30 @@ export function ScheduleBoard() {
               </tr>
             </thead>
             <tbody>
-              {times.map((t) => (
-                <tr key={t}>
+              {rows.map((row, ri) => (
+                <tr key={row.from}>
                   <td className="sticky left-0 z-10 whitespace-nowrap border border-slate-200 bg-slate-50 p-1.5 text-center font-medium tabular-nums">
-                    {t}
+                    {fmtTime(row.from)}–{fmtTime(row.to)}
                   </td>
                   {cols.map((c) => {
-                    const cells = at(t, c);
+                    const cell = cells.get(c)?.get(ri);
+                    // null = a block from an earlier row is still covering
+                    // this column, so this row contributes no <td>.
+                    if (cell === null) return null;
+                    if (!cell)
+                      return (
+                        <td
+                          key={c}
+                          className="border border-slate-200 p-1 text-center align-middle leading-tight"
+                        />
+                      );
                     return (
                       <td
                         key={c}
+                        rowSpan={cell.span}
                         className="border border-slate-200 p-1 text-center align-middle leading-tight"
                       >
-                        {cells.map((b, i) => {
+                        {cell.blocks.map((b, i) => {
                           const bg = b.staff ? colors[b.staff] : undefined;
                           return (
                             <div

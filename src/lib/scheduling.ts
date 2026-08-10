@@ -66,6 +66,127 @@ export function mergeStudentDay(
   }));
 }
 
+/**
+ * Minutes past midnight for a school-day clock label ("8:40", "1:15").
+ * The grid's labels carry no am/pm, so anything before 7 is afternoon.
+ */
+export function clockMinutes(label: string): number | null {
+  const m = label.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 12 || min > 59) return null;
+  if (h < 7) h += 12; // 1:15 is after lunch, not before dawn
+  return h * 60 + min;
+}
+
+/** The inverse: 795 → "1:15". */
+export function clockLabel(minutes: number): string {
+  const h = Math.floor(minutes / 60) % 24;
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** A block's "8:40–9:00" range as minutes, or null if it can't be read. */
+export function parseTimeRange(
+  time: string,
+): { start: number; end: number } | null {
+  const parts = time.split(/[–—-]/);
+  if (parts.length !== 2) return null;
+  const start = clockMinutes(parts[0]);
+  const end = clockMinutes(parts[1]);
+  if (start === null || end === null || end <= start) return null;
+  return { start, end };
+}
+
+/** One row of a board: an atomic slice of the day between two
+ * consecutive block boundaries. */
+export interface BoardRow {
+  start: number;
+  end: number;
+  /** "11:00–11:15" */
+  label: string;
+}
+
+/** One table cell: the block(s) starting at this row, and how many rows
+ * they run for. `blocks` is empty for a free period. */
+export interface BoardCell<T> {
+  span: number;
+  blocks: T[];
+}
+
+export interface BoardLayout<T> {
+  rows: BoardRow[];
+  /** columns[i][j] — column i's cells in row order; spans sum to rows.length. */
+  columns: BoardCell<T>[][];
+  /** Blocks in a known column whose time couldn't be read, so the caller
+   * can surface them instead of dropping them. */
+  unplaced: T[];
+}
+
+/**
+ * Lay blocks out as a timetable: one row per distinct start/end boundary
+ * in the day, each block spanning the rows it actually covers.
+ *
+ * A row per distinct *time string* would give an hour-long Special its
+ * own row and scatter the quarter-hour blocks around it, so nothing on
+ * one line happens at the same time. Splitting on boundaries instead
+ * means every column reads down the same clock.
+ */
+export function boardLayout<T extends { time: string }>(
+  blocks: T[],
+  columns: string[],
+  columnOf: (block: T) => string,
+): BoardLayout<T> {
+  const unplaced: T[] = [];
+  const placed: { block: T; start: number; end: number; col: number }[] = [];
+  for (const block of blocks) {
+    const col = columns.indexOf(columnOf(block));
+    if (col < 0) continue; // nobody on the board to show it under
+    const range = parseTimeRange(block.time);
+    if (range) placed.push({ block, col, ...range });
+    else unplaced.push(block);
+  }
+
+  const bounds = [
+    ...new Set(placed.flatMap((p) => [p.start, p.end])),
+  ].sort((a, b) => a - b);
+  const rows: BoardRow[] = bounds.slice(0, -1).map((start, i) => ({
+    start,
+    end: bounds[i + 1],
+    label: `${clockLabel(start)}–${clockLabel(bounds[i + 1])}`,
+  }));
+
+  const laid = columns.map((_, col) => {
+    const mine = placed
+      .filter((p) => p.col === col)
+      .sort((a, b) => a.start - b.start || a.end - b.end);
+    const cells: BoardCell<T>[] = [];
+    let r = 0;
+    while (r < rows.length) {
+      const here = mine.filter((p) => p.start === rows[r].start);
+      if (here.length === 0) {
+        cells.push({ span: 1, blocks: [] });
+        r++;
+        continue;
+      }
+      let end = Math.max(...here.map((p) => p.end));
+      // A double-booking that starts partway through cuts this cell
+      // short, so every column still adds up to the same row count.
+      const next = mine.find((p) => p.start > rows[r].start);
+      if (next && next.start < end) end = next.start;
+      let span = 0;
+      while (r + span < rows.length && rows[r + span].start < end) span++;
+      span = Math.max(1, span);
+      cells.push({ span, blocks: here.map((p) => p.block) });
+      r += span;
+    }
+    return cells;
+  });
+
+  return { rows, columns: laid, unplaced };
+}
+
 /** A distinct instructional group flagged on the schedule as needing a
  * lesson plan: a (time, activity) shared by one or more students. */
 export interface FlaggedGroup {

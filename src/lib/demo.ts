@@ -1,8 +1,11 @@
 import type { DayKey, MasterSchedule, Student } from "../types";
 import { DAYS } from "../types";
 import { seedCalendar } from "./calendarSeed";
-import { seedMasterSchedule, seedStudents } from "./morseSeed";
-import type { ParaEntry, RoomState } from "./sync";
+import { MORSE_SEED, seedMasterSchedule, seedStudents } from "./morseSeed";
+import { serviceLabel } from "./colors";
+import { todayDayKey } from "./days";
+import { mergeStudentDay } from "./scheduling";
+import type { ParaEntry, RoomScheduleBlock, RoomState } from "./sync";
 
 /**
  * Demo mode. A `?demo=1` query param puts the whole app on a throwaway
@@ -383,6 +386,39 @@ export function demoState() {
 }
 
 // ------------------------------------------------------ the demo "room"
+/**
+ * Today's demo schedule as the board wants it — every student's real day
+ * off the demo grid, not a handful of sample blocks. The board's whole
+ * job is holding a full room of overlapping blocks side by side, so a
+ * near-empty demo would show none of it.
+ */
+function demoScheduleBlocks(students: Student[]): RoomScheduleBlock[] {
+  const grid = demoSchedule()[todayDayKey()] ?? {};
+  const blocks: (RoomScheduleBlock & { startSlot: number })[] = [];
+  students.forEach((st, si) => {
+    const slots = grid[st.id];
+    if (!slots) return;
+    mergeStudentDay(slots, st.id, MORSE_SEED.slotTimes).forEach((b, bi) => {
+      // The seeded grid carries no staff, so the demo deals them out —
+      // the same way every load, leaving some blocks uncovered.
+      const covered = (si + bi) % 4 !== 0;
+      const who = covered
+        ? DEMO_STAFF[(si + bi * 2) % DEMO_STAFF.length]
+        : undefined;
+      blocks.push({
+        time: b.time,
+        startSlot: b.startSlot,
+        student: st.name,
+        activity: b.activity,
+        staff: who?.name,
+        service: b.service ? serviceLabel[b.service] : undefined,
+      });
+    });
+  });
+  blocks.sort((a, b) => a.startSlot - b.startSlot);
+  return blocks.map(({ startSlot: _s, ...rest }) => rest);
+}
+
 /** What the para page sees. Built once per demo boot from the same data. */
 function buildDemoRoom(): RoomState {
   const students = withRoutines(demoStudents());
@@ -398,19 +434,12 @@ function buildDemoRoom(): RoomState {
       slp: st.slpEnabled ? st.slpItems : undefined,
     })),
     pushedAt: new Date().toISOString(),
+    // One kid out, so the board's absent banner and greyed column show.
+    absentToday: ["jordan"],
     schedule: {
       date: iso(new Date()),
-      blocks: [
-        { time: "9:00–9:30", student: "Leo", activity: "Speech pull-out", staff: "Priya", service: "Speech/Language" },
-        { time: "9:30–10:00", student: "Noah", activity: "Phonics group", staff: "Dana", service: "INT-R" },
-        { time: "10:00–10:30", student: "Owen", activity: "iReady", staff: "Marco", service: "INT-R" },
-        { time: "10:30–11:00", student: "Ava", activity: "Inclusion — math", staff: "Jess", service: "Gen Ed" },
-        { time: "12:00–12:30", student: "Ellis", activity: "Lunch bunch", staff: "Robin", service: "Extracurricular" },
-        { time: "1:00–1:30", student: "Caleb", activity: "Writing", staff: "Dana", service: "INT-R" },
-      ],
-      staffColors: Object.fromEntries(
-        DEMO_STAFF.filter((s) => !s.isTeacher).map((s) => [s.name, s.color]),
-      ),
+      blocks: demoScheduleBlocks(students),
+      staffColors: Object.fromEntries(DEMO_STAFF.map((s) => [s.name, s.color])),
     },
   };
 }

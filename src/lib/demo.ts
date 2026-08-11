@@ -400,13 +400,23 @@ function buildDemoRoom(): RoomState {
     pushedAt: new Date().toISOString(),
     schedule: {
       date: iso(new Date()),
+      // Deliberately ragged: a long Specials block against neighbours who
+      // switch every 15 minutes, which is what the board's shared time
+      // axis exists to handle. A tidy set here would demo nothing.
       blocks: [
         { time: "9:00–9:30", student: "Leo", activity: "Speech pull-out", staff: "Priya", service: "Speech/Language" },
-        { time: "9:30–10:00", student: "Noah", activity: "Phonics group", staff: "Dana", service: "INT-R" },
-        { time: "10:00–10:30", student: "Owen", activity: "iReady", staff: "Marco", service: "INT-R" },
-        { time: "10:30–11:00", student: "Ava", activity: "Inclusion — math", staff: "Jess", service: "Gen Ed" },
+        { time: "9:30–10:00", student: "Leo", activity: "Phonics group", staff: "Dana", service: "INT-R" },
+        { time: "9:00–10:00", student: "Noah", activity: "Specials", staff: "Jess", service: "Gen Ed" },
+        { time: "9:00–9:15", student: "Owen", activity: "Recess", staff: "Marco", service: "Gen Ed" },
+        { time: "9:15–9:45", student: "Owen", activity: "iReady", staff: "Marco", service: "INT-R" },
+        { time: "9:45–10:00", student: "Owen", activity: "Break", staff: "Marco", service: "INT-R" },
+        { time: "9:00–9:45", student: "Ava", activity: "Inclusion — math", staff: "Jess", service: "Gen Ed" },
+        { time: "9:45–10:00", student: "Ava", activity: "Stander", staff: "Dana", service: "INT-R" },
+        { time: "9:15–9:45", student: "Miles", activity: "Shared reading", staff: "Robin", service: "INT-R" },
+        { time: "9:00–10:00", student: "Ethan", activity: "Science/SS", service: "Gen Ed (No Support)" },
+        { time: "10:00–10:30", student: "Caleb", activity: "Writing", staff: "Dana", service: "INT-R" },
+        { time: "10:00–10:30", student: "Nate", activity: "OT", staff: "Priya", service: "OT" },
         { time: "12:00–12:30", student: "Ellis", activity: "Lunch bunch", staff: "Robin", service: "Extracurricular" },
-        { time: "1:00–1:30", student: "Caleb", activity: "Writing", staff: "Dana", service: "INT-R" },
       ],
       staffColors: Object.fromEntries(
         DEMO_STAFF.filter((s) => !s.isTeacher).map((s) => [s.name, s.color]),

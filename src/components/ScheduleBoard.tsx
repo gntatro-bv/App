@@ -4,6 +4,7 @@ import { fmtWhen, todayISO } from "../lib/days";
 import { formatDate } from "../lib/scheduling";
 import { textOn } from "../lib/colors";
 import { fmtTime, layoutBoard } from "../lib/board";
+import { DEMO } from "../lib/demo";
 
 type Cfg = { url: string; anonKey: string; roomId: string };
 
@@ -15,6 +16,9 @@ type Cfg = { url: string; anonKey: string; roomId: string };
  */
 export function ScheduleBoard() {
   const [cfg] = useState<Cfg | null>(() => {
+    // The demo has no room to encode a link for; fetchRoomState serves it
+    // from local storage, so any config will do to get past this gate.
+    if (DEMO) return { url: "demo", anonKey: "demo", roomId: "demo" };
     const m = window.location.hash.match(/[?&]c=([^&]+)/);
     return m ? decodeParaConfig(m[1]) : null;
   });

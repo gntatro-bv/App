@@ -25,6 +25,14 @@ appear. What needs doing by hand:
 - **New persisted state.** `demoState()` returns the opening classroom;
   add the field there if the demo should show something other than the
   default.
+- **Anything gated on a share link.** The para page and the schedule
+  board normally need a `c=` config decoded from a teacher's link. The
+  demo has no room to encode, so each has to let `DEMO` past that gate —
+  otherwise the page just says "ask the teacher for the link".
+- **Fixtures that would demo nothing.** `buildDemoRoom()`'s blocks are
+  deliberately ragged (a long Specials against neighbours switching every
+  15 minutes) because that is what the board's shared time axis exists to
+  handle. A tidy fixture hides the behavior instead of showing it.
 
 The demo e2e (scratchpad `demo-e2e.mjs`) sweeps every page for real names
 and checks that the real storage slot is untouched. Re-run it after

@@ -308,6 +308,8 @@ function EntryScreen({
       { value: number; by: string; at?: string; c?: number; a?: number; note?: string }
     >
   >({});
+  /** Routine tasks ticked but not yet sent, keyed `${studentId}:${therapy}:${itemId}`. */
+  const [routineChecks, setRoutineChecks] = useState<Record<string, boolean>>({});
   const [outbox, setOutbox] = useState<Entry[]>(
     () => loadJSON<Entry[]>(OUTBOX_KEY) ?? [],
   );
@@ -390,27 +392,48 @@ function EntryScreen({
     return () => window.removeEventListener("online", onOnline);
   }, [flush]);
 
-  /** One tap: mark a routine (PT/OT/Speech) task done today and send it. */
-  const checkRoutine = (therapy: string, itemId: string) => {
+  /**
+   * Ticking a routine (PT/OT/Speech) task only marks it here — it sends
+   * on Save, like the goal scores. Sending on the tick meant a mis-tap
+   * was already recorded and there was no way to take it back.
+   */
+  const toggleRoutine = (therapy: string, itemId: string) => {
     if (!student) return;
-    setSubmitted({
-      ...submitted,
-      [`${student.id}:${therapy}:${itemId}`]: {
-        value: 1,
-        by: name,
-        at: new Date().toISOString(),
-      },
+    const key = `${student.id}:${therapy}:${itemId}`;
+    setRoutineChecks((prev) => {
+      const next = { ...prev };
+      if (next[key]) delete next[key];
+      else next[key] = true;
+      return next;
     });
+  };
+
+  /** Send every ticked task in one therapy section. */
+  const saveRoutines = (therapy: string, itemIds: string[]) => {
+    if (!student) return;
+    const picked = itemIds.filter(
+      (id) => routineChecks[`${student.id}:${therapy}:${id}`],
+    );
+    if (picked.length === 0) return;
+    const at = new Date().toISOString();
+    const nextSubmitted = { ...submitted };
+    const nextChecks = { ...routineChecks };
+    for (const id of picked) {
+      nextSubmitted[`${student.id}:${therapy}:${id}`] = { value: 1, by: name, at };
+      delete nextChecks[`${student.id}:${therapy}:${id}`];
+    }
+    setSubmitted(nextSubmitted);
+    setRoutineChecks(nextChecks);
     flush([
       ...outbox,
-      {
+      ...picked.map((id) => ({
         room_id: cfg.roomId,
         student_id: student.id,
-        goal_id: `${therapy}:${itemId}`,
+        goal_id: `${therapy}:${id}`,
         date: today,
         value: 1,
         para_name: name,
-      },
+      })),
     ]);
   };
 
@@ -873,18 +896,22 @@ function EntryScreen({
           return (
             <section key={key} className="mt-5">
               <h2 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
-                {icon} {label} — tap when done
+                {icon} {label} — tick what's done, then save
               </h2>
               <div className="flex flex-col gap-1.5">
                 {toDo.map((p) => (
                   <label
                     key={p.id}
-                    className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white p-3"
+                    className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${
+                      routineChecks[rowKey(p.id)]
+                        ? "border-emerald-300 bg-emerald-50"
+                        : "border-slate-200 bg-white"
+                    }`}
                   >
                     <input
                       type="checkbox"
-                      checked={false}
-                      onChange={() => checkRoutine(key, p.id)}
+                      checked={!!routineChecks[rowKey(p.id)]}
+                      onChange={() => toggleRoutine(key, p.id)}
                       className="h-5 w-5 accent-emerald-600"
                     />
                     <span className="text-sm font-semibold">{p.label}</span>
@@ -911,6 +938,19 @@ function EntryScreen({
                     )}
                   </label>
                 ))}
+                {(() => {
+                  const ticked = toDo.filter((p) => routineChecks[rowKey(p.id)]);
+                  if (ticked.length === 0) return null;
+                  return (
+                    <button
+                      onClick={() => saveRoutines(key, toDo.map((p) => p.id))}
+                      className="mt-1 rounded-lg bg-indigo-600 px-4 py-3 text-base font-bold text-white hover:bg-indigo-700"
+                    >
+                      Save {ticked.length} {label}
+                      {ticked.length === 1 ? " task" : " tasks"}
+                    </button>
+                  );
+                })()}
                 {toDo.length === 0 && (
                   <p className="rounded border border-emerald-200 bg-emerald-50 p-3 text-center text-sm font-medium text-emerald-800">
                     All of {student.name}'s {label} is done today. 💪

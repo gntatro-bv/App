@@ -160,14 +160,19 @@ export function ScheduleBoard() {
                       <td
                         key={c}
                         rowSpan={cell.span}
-                        className="border border-slate-200 p-1 text-center align-middle leading-tight"
+                        // h-px lets the inner h-full resolve: the row
+                        // layout gives the cell its real height, and the
+                        // block then stretches to fill it rather than
+                        // floating as a chip with dead space around it.
+                        className="h-px border border-slate-200 p-1 text-center align-middle leading-tight"
                       >
+                        <div className="flex h-full flex-col gap-1">
                         {cell.blocks.map((b, i) => {
                           const bg = b.staff ? colors[b.staff] : undefined;
                           return (
                             <div
                               key={i}
-                              className="rounded px-1 py-0.5"
+                              className="flex flex-1 flex-col justify-center rounded px-1 py-0.5"
                               style={
                                 bg
                                   ? { background: bg, color: textOn(bg) }
@@ -184,6 +189,7 @@ export function ScheduleBoard() {
                             </div>
                           );
                         })}
+                        </div>
                       </td>
                     );
                   })}

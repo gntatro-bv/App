@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { GoalDef } from "../types";
 import { THERAPIES } from "../types";
 import { fmtWhen, todayISO } from "../lib/days";
+import { fmtTime, layoutBoard, ownSchedule } from "../lib/board";
 import { formatDate } from "../lib/scheduling";
 import { videoEmbedUrl } from "../lib/video";
 import { NoteBadge } from "./NoteBadge";
@@ -562,28 +563,44 @@ function EntryScreen({
                 {shown.length === 0 ? (
                   <p className="py-2 text-center text-sm text-slate-500">
                     {!fresh
-                      ? "Ask your teacher to push today's schedule."
+                      ? room.teacherName
+                        ? `Tell ${room.teacherName} to push the button.`
+                        : "Ask your teacher to push today's schedule."
                       : schedMine
                         ? "Nothing assigned to you today."
                         : "No schedule for today."}
                   </p>
                 ) : schedMine ? (
-                  <div className="flex flex-col gap-1">
-                    {shown.map((b, i) => (
+                  // The time is said once per block, with everyone the para
+                  // has then gathered under what they're doing — rather than
+                  // one row per child repeating the same time.
+                  <div className="flex flex-col">
+                    {ownSchedule(shown).map((row) => (
                       <div
-                        key={i}
-                        className="flex items-baseline gap-2 border-b border-slate-100 py-1 text-sm last:border-0"
+                        key={row.time}
+                        className="flex items-baseline gap-3 border-b border-slate-100 py-1.5 text-sm last:border-0"
                       >
-                        <span className="w-24 shrink-0 font-medium tabular-nums text-slate-600">
-                          {b.time}
+                        <span className="w-24 shrink-0 font-semibold tabular-nums text-slate-600">
+                          {row.time}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="font-semibold">{b.student}</span>
-                          {" · "}
-                          {b.activity}
-                          {b.service ? (
-                            <span className="text-slate-500"> ({b.service})</span>
-                          ) : null}
+                          {row.groups.map((g, i) => (
+                            <span key={i} className="block leading-snug">
+                              <span className="font-semibold">
+                                {g.students.join(", ")}
+                              </span>
+                              <span className="text-slate-700">
+                                {" · "}
+                                {g.activity}
+                              </span>
+                              {g.service ? (
+                                <span className="text-slate-500">
+                                  {" "}
+                                  ({g.service})
+                                </span>
+                              ) : null}
+                            </span>
+                          ))}
                         </span>
                       </div>
                     ))}
@@ -596,11 +613,14 @@ function EntryScreen({
                       (a, b) =>
                         a === "—" ? 1 : b === "—" ? -1 : a.localeCompare(b),
                     );
-                    const times = [...new Set(all.map((b) => b.time))];
-                    const at = (t: string, col: string) =>
-                      all.filter(
-                        (b) => b.time === t && (b.staff ?? "—") === col,
-                      );
+                    // One shared time axis: paras merge their days
+                    // differently, so a row per distinct time string leaves
+                    // the table full of holes.
+                    const { rows, cells } = layoutBoard(
+                      all,
+                      cols,
+                      (b) => b.staff ?? "—",
+                    );
                     return (
                       <div className="-mx-1 overflow-x-auto">
                         <table className="w-full border-collapse text-xs">
@@ -620,21 +640,34 @@ function EntryScreen({
                             </tr>
                           </thead>
                           <tbody>
-                            {times.map((t) => (
-                              <tr key={t} className="border-t border-slate-100">
+                            {rows.map((row, ri) => (
+                              <tr
+                                key={row.from}
+                                className="border-t border-slate-100"
+                              >
                                 <td className="sticky left-0 z-10 whitespace-nowrap bg-white p-1 font-medium tabular-nums text-slate-600">
-                                  {t}
+                                  {fmtTime(row.from)}–{fmtTime(row.to)}
                                 </td>
                                 {cols.map((c) => {
+                                  const cell = cells.get(c)?.get(ri);
+                                  // null = still covered by a block above.
+                                  if (cell === null) return null;
                                   const mineCol = c === name;
+                                  const tint = mineCol ? "bg-indigo-50" : "";
+                                  if (!cell)
+                                    return (
+                                      <td
+                                        key={c}
+                                        className={`p-1 text-center align-top ${tint}`}
+                                      />
+                                    );
                                   return (
                                     <td
                                       key={c}
-                                      className={`p-1 text-center align-top ${
-                                        mineCol ? "bg-indigo-50" : ""
-                                      }`}
+                                      rowSpan={cell.span}
+                                      className={`p-1 text-center align-top ${tint}`}
                                     >
-                                      {at(t, c).map((b, i) => (
+                                      {cell.blocks.map((b, i) => (
                                         <div key={i} className="leading-tight">
                                           <span className="font-semibold">
                                             {b.student}

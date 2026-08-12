@@ -88,6 +88,8 @@ export function SyncPanel() {
 
   const buildRoomState = (): RoomState => ({
     pin: syncConfig?.pin ?? pin,
+    // Travels with the room so the para page can name who to go ask.
+    teacherName: staff.find((s) => s.isTeacher)?.name,
     paras: activeParas.map((s) => s.name),
     paraPins: Object.fromEntries(
       activeParas

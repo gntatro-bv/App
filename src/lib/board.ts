@@ -33,6 +33,45 @@ export function fmtTime(mins: number): string {
   return `${h > 12 ? h - 12 : h}:${String(mins % 60).padStart(2, "0")}`;
 }
 
+/** One time row of a single para's day: what they run, and with whom. */
+export interface OwnRow {
+  time: string;
+  from: number;
+  groups: { activity: string; service?: string; students: string[] }[];
+}
+
+/**
+ * One para's own schedule, grouped by time instead of listed per child.
+ * Two kids in the same Morning Meeting used to be two rows that repeated
+ * the time; here the time is said once and the children gather under the
+ * activity, which is how a para actually reads their day.
+ */
+export function ownSchedule<
+  B extends { time: string; student: string; activity: string; service?: string },
+>(blocks: B[]): OwnRow[] {
+  const byTime = new Map<string, OwnRow>();
+  for (const b of blocks) {
+    const r = parseRange(b.time);
+    if (!r) continue;
+    const row =
+      byTime.get(b.time) ?? { time: b.time, from: r[0], groups: [] };
+    const g = row.groups.find(
+      (x) => x.activity === b.activity && x.service === b.service,
+    );
+    if (g) {
+      if (!g.students.includes(b.student)) g.students.push(b.student);
+    } else {
+      row.groups.push({
+        activity: b.activity,
+        service: b.service,
+        students: [b.student],
+      });
+    }
+    byTime.set(b.time, row);
+  }
+  return [...byTime.values()].sort((a, b) => a.from - b.from);
+}
+
 /** A block on the board: the content, and how many rows it covers. */
 export interface Placed<B> {
   blocks: B[];
@@ -54,9 +93,12 @@ export interface BoardLayout<B> {
  * consecutive boundaries; a block spans the rows it covers. Rows that no
  * block touches never appear, so the axis stays as coarse as the data.
  */
-export function layoutBoard<B extends { time: string; student: string }>(
+export function layoutBoard<B extends { time: string }>(
   blocks: B[],
   cols: string[],
+  /** Which column a block belongs in — students on the board, staff on
+   *  the para page's "Everyone" table. */
+  colOf: (b: B) => string,
 ): BoardLayout<B> {
   const parsed = blocks
     .map((b) => ({ b, r: parseRange(b.time) }))
@@ -72,7 +114,7 @@ export function layoutBoard<B extends { time: string; student: string }>(
     // Which start-row owns each row, so two blocks over the same stretch
     // stack in the cell already there instead of colliding with it.
     const owner = new Map<number, number>();
-    for (const { b, r } of parsed.filter((x) => x.b.student === col)) {
+    for (const { b, r } of parsed.filter((x) => colOf(x.b) === col)) {
       const start = bounds.indexOf(r[0]);
       const end = bounds.indexOf(r[1]);
       if (start < 0 || end <= start) continue;

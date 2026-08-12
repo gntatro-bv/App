@@ -80,7 +80,7 @@ export function ScheduleBoard() {
   // Columns = students (roster order); rows = one shared time axis, with
   // long blocks spanning the rows they cover.
   const cols = room.students.map((s) => s.name);
-  const { rows, cells } = layoutBoard(blocks, cols);
+  const { rows, cells } = layoutBoard(blocks, cols, (b) => b.student);
 
   const absentIds =
     room.pushedAt?.slice(0, 10) === today ? room.absentToday ?? [] : [];
@@ -113,7 +113,9 @@ export function ScheduleBoard() {
         <p className="rounded-lg border border-slate-200 bg-white p-8 text-center text-slate-500">
           {fresh
             ? "No schedule for today."
-            : "Today's schedule hasn't been pushed yet — ask the teacher to push it."}
+            : room.teacherName
+              ? `Tell ${room.teacherName} to push the button.`
+              : "Today's schedule hasn't been pushed yet — ask the teacher to push it."}
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-300 bg-white">

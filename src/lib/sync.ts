@@ -53,6 +53,9 @@ export interface RoomState {
     slp?: PtItem[];
   }[];
   pushedAt: string;
+  /** The teacher's name, so "ask the teacher" can name them instead. The
+   * demo leaves it unset on purpose and keeps the generic wording. */
+  teacherName?: string;
   /** Move already-scored goals to a separate section on the para page. */
   hideScored?: boolean;
   /** Student ids marked absent on the day this state was pushed. The

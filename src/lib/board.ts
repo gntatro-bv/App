@@ -40,6 +40,66 @@ export interface OwnRow {
   groups: { activity: string; service?: string; students: string[] }[];
 }
 
+/** A child's stretch in one activity, after touching blocks are joined. */
+interface Stretch {
+  student: string;
+  from: number;
+  to: number;
+  service?: string;
+  activity: string;
+}
+
+/**
+ * The activity without a leading routine flag. A restroom run is written
+ * onto the front of the block it interrupts — "RR/Lunch" then "Lunch" is
+ * one trip to lunch, not two things.
+ */
+const baseActivity = (a: string) => a.replace(/^RR\s*\/\s*/i, "").trim();
+
+/**
+ * Join a child's back-to-back blocks that are really the same thing.
+ * Blocks arrive already merged where they are byte-identical, so what is
+ * left to join is a stretch flagged on only one of its slots: a para
+ * reads 12:30–1:00 at lunch better than 12:30–12:45 then 12:45–1:00.
+ *
+ * The comparison is deliberately narrow — same child, same service, same
+ * activity once the routine flag is off, and touching end to end. Three
+ * different gen-ed subjects in a row are three rows, not one.
+ */
+function joinStretches<
+  B extends { time: string; student: string; activity: string; service?: string },
+>(blocks: B[]): Stretch[] {
+  const out: Stretch[] = [];
+  const parsed = blocks
+    .map((b) => ({ b, r: parseRange(b.time) }))
+    .filter((x): x is { b: B; r: [number, number] } => x.r !== null)
+    .sort((a, z) => a.r[0] - z.r[0]);
+  for (const { b, r } of parsed) {
+    const prev = out.find(
+      (s) =>
+        s.student === b.student &&
+        s.service === b.service &&
+        s.to === r[0] &&
+        baseActivity(s.activity) === baseActivity(b.activity),
+    );
+    if (prev) {
+      prev.to = r[1];
+      // Keep whichever label carries the routine flag, so the restroom
+      // run doesn't vanish when the two rows become one.
+      if (b.activity.length > prev.activity.length) prev.activity = b.activity;
+    } else {
+      out.push({
+        student: b.student,
+        from: r[0],
+        to: r[1],
+        service: b.service,
+        activity: b.activity,
+      });
+    }
+  }
+  return out;
+}
+
 /**
  * One para's own schedule, grouped by time instead of listed per child.
  * Two kids in the same Morning Meeting used to be two rows that repeated
@@ -50,24 +110,19 @@ export function ownSchedule<
   B extends { time: string; student: string; activity: string; service?: string },
 >(blocks: B[]): OwnRow[] {
   const byTime = new Map<string, OwnRow>();
-  for (const b of blocks) {
-    const r = parseRange(b.time);
-    if (!r) continue;
-    const row =
-      byTime.get(b.time) ?? { time: b.time, from: r[0], groups: [] };
+  for (const s of joinStretches(blocks)) {
+    const time = `${fmtTime(s.from)}–${fmtTime(s.to)}`;
+    const activity = s.activity;
+    const row = byTime.get(time) ?? { time, from: s.from, groups: [] };
     const g = row.groups.find(
-      (x) => x.activity === b.activity && x.service === b.service,
+      (x) => x.activity === activity && x.service === s.service,
     );
     if (g) {
-      if (!g.students.includes(b.student)) g.students.push(b.student);
+      if (!g.students.includes(s.student)) g.students.push(s.student);
     } else {
-      row.groups.push({
-        activity: b.activity,
-        service: b.service,
-        students: [b.student],
-      });
+      row.groups.push({ activity, service: s.service, students: [s.student] });
     }
-    byTime.set(b.time, row);
+    byTime.set(time, row);
   }
   return [...byTime.values()].sort((a, b) => a.from - b.from);
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
+import { usePushRoom } from "../state/usePushRoom";
 import type { DayKey, Service, StaffMember } from "../types";
 import { DAYS, MAX_PARAS, SERVICES } from "../types";
 import {
@@ -118,6 +119,41 @@ export function ScheduleView() {
    * never covers it. */
   const [barH, setBarH] = useState(0);
   const [showRoomInfo, setShowRoomInfo] = useState(false);
+
+  // Pushing from here, so a schedule change reaches the paras without a
+  // detour through Settings.
+  const { ready: pushReady, push } = usePushRoom();
+  const [pushState, setPushState] = useState<
+    "idle" | "pushing" | "done" | "error"
+  >("idle");
+  const [pushMsg, setPushMsg] = useState("");
+
+  const pushSchedule = async () => {
+    if (!pushReady) {
+      setPushState("error");
+      setPushMsg(
+        "No room is set up yet — open the Data Tracker → 🔗 Para sync and save one first.",
+      );
+      return;
+    }
+    setPushState("pushing");
+    setPushMsg("");
+    try {
+      await push();
+      setPushState("done");
+      setPushMsg(
+        `Pushed at ${new Date().toLocaleTimeString([], {
+          hour: "numeric",
+          minute: "2-digit",
+        })} — paras and the board now show today's schedule.`,
+      );
+    } catch (err) {
+      setPushState("error");
+      setPushMsg(
+        `Push failed: ${err instanceof Error ? err.message : "error"}. Try again, or check 🔗 Para sync on the Data Tracker.`,
+      );
+    }
+  };
   const [showServices, setShowServices] = useState(false);
 
   useEffect(() => {
@@ -363,6 +399,18 @@ export function ScheduleView() {
       onMouseUp={endDrag}
       onMouseLeave={endDrag}
     >
+      {pushMsg && (
+        <p
+          data-push-status
+          className={`mb-2 rounded px-3 py-1.5 text-sm no-print ${
+            pushState === "error"
+              ? "bg-rose-50 text-rose-800"
+              : "bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          {pushMsg}
+        </p>
+      )}
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3 no-print">
         <div className="flex items-center gap-3">
           <a
@@ -404,6 +452,22 @@ export function ScheduleView() {
             className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
           >
             🚌 Buses & specials
+          </button>
+          <button
+            onClick={pushSchedule}
+            disabled={pushState === "pushing"}
+            title={
+              pushReady
+                ? "Send today's schedule to the paras' phones and the board"
+                : "Set up Para sync on the Data Tracker first"
+            }
+            className={`rounded px-3 py-1.5 text-sm font-medium ${
+              pushState === "pushing"
+                ? "cursor-wait bg-emerald-600/70 text-white"
+                : "bg-emerald-600 text-white hover:bg-emerald-700"
+            }`}
+          >
+            {pushState === "pushing" ? "Pushing…" : "📤 Push schedule"}
           </button>
           <a
             href={`#/schedule/print/${todayISO()}`}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import {
+  MIRROR_NAME,
   SETUP_SQL,
   UPGRADE_SQL,
   encodeBoardLink,
@@ -24,7 +25,6 @@ import { usePushRoom } from "../state/usePushRoom";
 export function SyncPanel() {
   const syncConfig = usePlanStore((s) => s.syncConfig);
   const setSyncConfig = usePlanStore((s) => s.setSyncConfig);
-  const staff = usePlanStore((s) => s.staff);
   const lastPulledAt = usePlanStore((s) => s.lastPulledAt);
   const applyParaEntries = usePlanStore((s) => s.applyParaEntries);
   const paraHideScored = usePlanStore((s) => s.paraHideScored);
@@ -40,8 +40,6 @@ export function SyncPanel() {
   const [pin, setPin] = useState(syncConfig?.pin ?? "");
   const [status, setStatus] = useState("");
   const { buildRoomState } = usePushRoom();
-
-  const teacherName = staff.find((s) => s.isTeacher)?.name ?? "Teacher";
 
 
   const save = () => {
@@ -121,8 +119,10 @@ export function SyncPanel() {
     setStatus("Checking for new scores…");
     try {
       const entries = await fetchEntriesSince(syncConfig, lastPulledAt);
-      const fromParas = entries.filter((e) => e.para_name !== teacherName);
-      applyParaEntries(entries, teacherName);
+      // Only the teacher's own mirrored Data Tracker scores are skipped —
+      // anything they logged from the para page has to merge back.
+      const fromParas = entries.filter((e) => e.para_name !== MIRROR_NAME);
+      applyParaEntries(entries, MIRROR_NAME);
       setStatus(
         fromParas.length === 0
           ? "No new scores."

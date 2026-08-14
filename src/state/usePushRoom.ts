@@ -76,15 +76,20 @@ export function usePushRoom() {
 
   const buildRoomState = useCallback(
     (pinFallback = ""): RoomState => {
-      const activeParas = staff.filter((s) => s.active && !s.isTeacher);
+      // The teacher is on the list too: scoring from the para page is
+      // quicker than the Data Tracker, and their own name is how those
+      // entries come back tagged. Teacher first, then the paras in order.
+      const people = staff
+        .filter((s) => s.active)
+        .sort((a, b) => Number(!!b.isTeacher) - Number(!!a.isTeacher));
       return {
         pin: syncConfig?.pin ?? pinFallback,
         // Travels with the room so the para page can name who to go ask.
         teacherName: staff.find((s) => s.isTeacher)?.name,
         sessionEpoch: syncConfig?.sessionEpoch ?? 0,
-        paras: activeParas.map((s) => s.name),
+        paras: people.map((s) => s.name),
         paraPins: Object.fromEntries(
-          activeParas
+          people
             .filter((s) => s.pin?.trim())
             .map((s) => [s.name, s.pin!.trim()]),
         ),

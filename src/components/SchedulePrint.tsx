@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import {
   ABSENT_COLOR,
@@ -15,10 +15,33 @@ import {
 } from "../lib/scheduling";
 import { entriesFor, specialsLabels } from "../lib/specials";
 
+type Orient = "landscape" | "portrait";
+
+const ORIENT_KEY = "schedule-print-orient";
+
+/** Letter paper, and the margins the @page rule below asks for. */
+const PAPER = { landscape: [11, 8.5], portrait: [8.5, 11] } as const;
+const MARGIN = { x: 0.25, top: 0.2, bottom: 0.12 };
+const DPI = 96;
+
+/** The printable box in CSS pixels — what the sheet has to fit inside. */
+function pageBox(orient: Orient): { w: number; h: number } {
+  const [w, h] = PAPER[orient];
+  return {
+    w: (w - MARGIN.x * 2) * DPI,
+    h: (h - MARGIN.top - MARGIN.bottom) * DPI,
+  };
+}
+
 /**
  * One-page printable day schedule (override-aware) with the color key.
  * A real page instead of a mode switch, so "Print today" always lands
  * somewhere visibly printable.
+ *
+ * Fitting is measured, not guessed: the sheet is laid out at the exact
+ * width of the printable area, its real height is read off the DOM, and
+ * the zoom is whatever makes it land inside one page — key and buses
+ * included. A fixed zoom looked right until a roster grew.
  */
 export function SchedulePrint({ date }: { date?: string }) {
   const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
@@ -37,36 +60,132 @@ export function SchedulePrint({ date }: { date?: string }) {
   const modified = !!overrides[day];
   const activeStaff = staff.filter((s) => s.active);
 
+  const [orient, setOrient] = useState<Orient>(() =>
+    localStorage.getItem(ORIENT_KEY) === "portrait" ? "portrait" : "landscape",
+  );
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<{ scale: number; width: number } | null>(null);
+  const box = pageBox(orient);
+
+  /**
+   * Print lays out a little taller than screen does, so aim at slightly
+   * less than the true page height — landing exactly on the boundary is
+   * how a sheet quietly becomes two pages.
+   */
+  const SAFETY = 0.975;
+
+  // Measured on the live node in its final configuration: guessing at row
+  // heights fails as soon as the roster, the names, or the font change.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = boxRef.current;
+      if (!el) return;
+      const { w: bw, h: bh } = pageBox(orient);
+      const target = bh * SAFETY;
+      el.style.zoom = "1";
+      el.style.width = `${bw}px`;
+      const scale = Math.min(
+        1,
+        target / el.scrollHeight,
+        bw / el.scrollWidth,
+      );
+      // Zooming down would leave the right half of the sheet empty, so
+      // widen by the same factor and let the zoom bring it back. A wider
+      // layout never needs MORE height, but check rather than assume.
+      let width = bw;
+      if (scale < 1) {
+        el.style.width = `${bw / scale}px`;
+        if (el.scrollHeight * scale <= target) width = bw / scale;
+        else el.style.width = `${bw}px`;
+      }
+      el.style.zoom = String(scale);
+      setFit({ scale, width });
+    };
+    measure();
+    // Fonts land after first paint and take every row height with them.
+    document.fonts?.ready.then(measure).catch(() => {});
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [orient, day, students.length, buses.length, activeStaff.length, grid]);
+
+  const scale = fit?.scale ?? 0;
+
   useEffect(() => {
+    localStorage.setItem(ORIENT_KEY, orient);
+  }, [orient]);
+
+  // Don't open the print dialog until the sheet has been fitted, or the
+  // preview shows the unscaled version.
+  useEffect(() => {
+    if (!scale) return;
     const t = setTimeout(() => window.print(), 400);
     return () => clearTimeout(t);
-  }, [day]);
+    // Only on first fit for this date — not every time orientation changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day, scale > 0]);
 
   return (
     <div className="mx-auto max-w-[1400px] p-3 print:p-0">
-      {/* Use nearly the whole sheet: slim margins (especially the bottom)
-          and a print scale tuned so the schedule, key, and bus list fill
-          ONE page as large as possible. */}
+      {/* Slim margins, and a zoom measured from the real content so the
+          schedule, key, and bus list land on ONE page. Widening by 1/zoom
+          gets the space back that the zoom takes away — a wider layout
+          never needs more height than the narrower one it was measured
+          at, so the fit still holds. */}
       <style>{`@media print {
-        @page { size: letter landscape; margin: 0.2in 0.25in 0.12in 0.25in; }
-        .sched-fit { zoom: 0.95; }
+        @page { size: letter ${orient}; margin: ${MARGIN.top}in ${MARGIN.x}in ${MARGIN.bottom}in ${MARGIN.x}in; }
       }`}</style>
-      <header className="mb-2 flex items-center justify-between gap-2 no-print">
+      <header className="mb-2 flex flex-wrap items-center justify-between gap-2 no-print">
         <a
           href="#/schedule"
           className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
         >
           ← Back to editing
         </a>
-        <button
-          onClick={() => window.print()}
-          className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
-        >
-          🖨 Print
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="flex overflow-hidden rounded border border-slate-300">
+            {(
+              [
+                ["landscape", "▭ Landscape"],
+                ["portrait", "▯ Portrait"],
+              ] as [Orient, string][]
+            ).map(([o, label]) => (
+              <button
+                key={o}
+                data-orient={o}
+                onClick={() => setOrient(o)}
+                className={`px-3 py-1.5 text-sm font-medium ${
+                  orient === o
+                    ? "bg-indigo-600 text-white"
+                    : "bg-white text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span data-fit className="text-xs text-slate-500">
+            {scale
+              ? scale >= 0.999
+                ? "fits at full size"
+                : `scaled to ${Math.round(scale * 100)}% to fit one page`
+              : "measuring…"}
+          </span>
+          <button
+            onClick={() => window.print()}
+            className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            🖨 Print
+          </button>
+        </div>
       </header>
 
-      <div className="sched-fit">
+      <div
+        ref={boxRef}
+        className="sched-fit"
+        // Same width and zoom on screen as on paper, so what is previewed
+        // is the page — and so the measurement is of the real thing.
+        style={{ width: fit?.width ?? box.w, zoom: fit?.scale ?? 1 }}
+      >
       <h1 className="mb-0.5 text-xl font-bold">
         Program Schedule — {dayLabel(weekday)}, {formatDate(day)}
         {modified && (

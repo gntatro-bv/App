@@ -30,6 +30,8 @@ export interface SyncConfig {
   /** Private row id for the teacher's cloud backup. Never shared —
    * unlike roomId it is not put into para links. */
   backupId?: string;
+  /** Incremented to sign every para device out of this room. */
+  sessionEpoch?: number;
 }
 
 /** A goal as the para page needs it: the definition plus the last date it
@@ -56,6 +58,9 @@ export interface RoomState {
   /** The teacher's name, so "ask the teacher" can name them instead. The
    * demo leaves it unset on purpose and keeps the generic wording. */
   teacherName?: string;
+  /** Bumped to sign every para device out: a device that authenticated
+   * under an older epoch clears its stored PIN and name and re-gates. */
+  sessionEpoch?: number;
   /** Move already-scored goals to a separate section on the para page. */
   hideScored?: boolean;
   /** Student ids marked absent on the day this state was pushed. The
@@ -311,6 +316,18 @@ export function encodeBoardLink(cfg: SyncConfig, appUrl: string): string {
     JSON.stringify({ u: cfg.url, k: cfg.anonKey, r: cfg.roomId }),
   );
   return `${appUrl}#/board?c=${payload}`;
+}
+
+/** Remove a room row, so links pointing at it stop resolving. */
+export async function deleteRoom(
+  cfg: Pick<SyncConfig, "url" | "anonKey">,
+  roomId: string,
+): Promise<void> {
+  const res = await fetch(rest(cfg, `rooms?id=eq.${roomId}`), {
+    method: "DELETE",
+    headers: headers(cfg),
+  });
+  if (!res.ok) throw new Error(`Could not remove the old room (${res.status})`);
 }
 
 export function decodeParaConfig(

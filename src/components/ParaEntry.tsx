@@ -23,6 +23,8 @@ function tallyPct(t: boolean[]): number {
 const CFG_KEY = "para-entry-config";
 const NAME_KEY = "para-entry-name";
 const PIN_KEY = "para-entry-pin";
+/** Which sign-out epoch this device last authenticated under. */
+const EPOCH_KEY = "para-entry-epoch";
 const OUTBOX_KEY = "para-entry-outbox";
 /** Personal PIN accepted on this device, keyed per para name. */
 const PPIN_KEY = (name: string) => `para-entry-ppin:${name}`;
@@ -72,6 +74,20 @@ export function ParaEntry() {
       const state = await fetchRoomState(cfg);
       if (!state) {
         setError("This room isn't live yet — ask the teacher to Push first.");
+        return;
+      }
+      // The teacher can sign every device out by bumping the epoch; a
+      // device holding an older one drops its PIN and name and re-gates.
+      const epoch = String(state.sessionEpoch ?? 0);
+      if (localStorage.getItem(EPOCH_KEY) !== epoch) {
+        for (const k of Object.keys(localStorage))
+          if (k.startsWith("para-entry-ppin:")) localStorage.removeItem(k);
+        localStorage.removeItem(PIN_KEY);
+        localStorage.removeItem(NAME_KEY);
+        localStorage.setItem(EPOCH_KEY, epoch);
+        setName("");
+        setPinOk(false);
+        setRoom(state);
         return;
       }
       setRoom(state);

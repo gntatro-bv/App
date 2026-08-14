@@ -7,6 +7,7 @@ import {
   encodeParaLink,
   fetchEntriesSince,
   fetchTeacherBackup,
+  deleteRoom,
   newRoomId,
   pushRoomState,
   pushTeacherBackup,
@@ -129,6 +130,68 @@ export function SyncPanel() {
       );
     } catch (err) {
       setStatus(`Pull failed: ${err instanceof Error ? err.message : "error"}`);
+    }
+  };
+
+  /** Bump the epoch and push: every para device re-enters PIN and name.
+   *  The link keeps working — this is the "someone shouldn't be in" case
+   *  where re-issuing links to everyone would be overkill. */
+  const signOutParas = async () => {
+    if (!syncConfig) return;
+    if (
+      !confirm(
+        "Sign every para out?\n\nEach device re-enters the room PIN and picks their name again. The link they already have keeps working.",
+      )
+    )
+      return;
+    const next = { ...syncConfig, sessionEpoch: (syncConfig.sessionEpoch ?? 0) + 1 };
+    setStatus("Signing everyone out…");
+    try {
+      await pushRoomState(next, {
+        ...buildRoomState(pin),
+        sessionEpoch: next.sessionEpoch,
+      });
+      setSyncConfig(next);
+      setStatus("Everyone signed out — devices re-gate next time they open.");
+    } catch (err) {
+      setStatus(`Couldn't sign out: ${err instanceof Error ? err.message : "error"}`);
+    }
+  };
+
+  /** Move to a brand-new room and delete the old one, so every link
+   *  already handed out stops resolving. */
+  const newParaLink = async () => {
+    if (!syncConfig) return;
+    if (
+      !confirm(
+        "Issue a new para link?\n\nEvery link already sent out STOPS WORKING, including the schedule board link. You'll need to send the new one to each para.",
+      )
+    )
+      return;
+    const oldRoom = syncConfig.roomId;
+    const next = {
+      ...syncConfig,
+      roomId: newRoomId(),
+      sessionEpoch: (syncConfig.sessionEpoch ?? 0) + 1,
+    };
+    setStatus("Issuing a new link…");
+    try {
+      await pushRoomState(next, {
+        ...buildRoomState(pin),
+        sessionEpoch: next.sessionEpoch,
+      });
+      setSyncConfig(next);
+      // Best effort: the new room already works even if this fails.
+      try {
+        await deleteRoom(next, oldRoom);
+        setStatus("New link issued and the old one deleted — copy it below and send it out.");
+      } catch {
+        setStatus(
+          "New link issued — copy it below. The old room could not be deleted; delete its row in Supabase to be sure.",
+        );
+      }
+    } catch (err) {
+      setStatus(`Couldn't issue a link: ${err instanceof Error ? err.message : "error"}`);
     }
   };
 
@@ -264,6 +327,20 @@ export function SyncPanel() {
                 className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
               >
                 🔗 Copy para link
+              </button>
+              <button
+                onClick={signOutParas}
+                title="Every para device re-enters the PIN and picks their name again. The link keeps working."
+                className="rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-800 hover:bg-amber-100"
+              >
+                🚪 Sign all paras out
+              </button>
+              <button
+                onClick={newParaLink}
+                title="Move to a new room and delete the old one. Every link already sent out stops working."
+                className="rounded border border-rose-300 bg-rose-50 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-100"
+              >
+                ♻ New para link
               </button>
               <button
                 onClick={() => copy(boardLink, "Schedule board link")}

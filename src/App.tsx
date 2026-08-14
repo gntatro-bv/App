@@ -19,6 +19,7 @@ import { MonthView } from "./components/MonthView";
 import { DataDashboard } from "./components/DataDashboard";
 import { ParaEntry } from "./components/ParaEntry";
 import { ScheduleBoard } from "./components/ScheduleBoard";
+import { TeacherGate } from "./components/TeacherLock";
 import { BreakLog } from "./components/BreakLog";
 import { ParentReport } from "./components/ParentReport";
 import { DistrictReport } from "./components/DistrictReport";
@@ -95,13 +96,20 @@ export default function App() {
   const lessonMatch = route.match(/^\/lesson\/([^/]+)\/([^/]+)$/);
 
   const screen = renderRoute();
+  // The para page and the schedule board open from a link on someone
+  // else's phone, and the demo is meant to be handed round — none of
+  // those sit behind the teacher's passcode.
+  const shared =
+    DEMO || route.startsWith("/para-entry") || route.startsWith("/board");
   return DEMO ? (
     <>
       <DemoBanner />
       {screen}
     </>
-  ) : (
+  ) : shared ? (
     screen
+  ) : (
+    <TeacherGate>{screen}</TeacherGate>
   );
 
   function renderRoute() {

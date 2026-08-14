@@ -1,6 +1,7 @@
 import { usePlanStore } from "../state/usePlanStore";
 import { dataUrlBytes, downscaleToDataUrl } from "../lib/images";
 import { THEME_PRESETS } from "../lib/themes";
+import { PasscodePanel } from "./TeacherLock";
 
 const MAX_BG_BYTES = 350_000;
 
@@ -48,6 +49,8 @@ export function SettingsView() {
         </a>
         <h1 className="text-xl font-bold">Settings</h1>
       </header>
+
+      <PasscodePanel />
 
       <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="mb-1 text-lg font-semibold">Background</h2>

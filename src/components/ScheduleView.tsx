@@ -1416,16 +1416,22 @@ function StaffPanel() {
                 🍎 Lunch
               </label>
             )}
-            {!s.isTeacher && (
-              <input
-                value={s.pin ?? ""}
-                onChange={(e) => updateStaff(s.id, { pin: e.target.value })}
-                inputMode="numeric"
-                placeholder="🔒 PIN"
-                title="Personal PIN — this para types it once on their phone before logging scores. Leave blank for none. Push in Data Tracker after changing."
-                className="w-20 rounded border border-slate-200 px-2 py-1 text-xs tracking-widest focus:outline-none focus:ring-1 focus:ring-indigo-400"
-              />
-            )}
+            <input
+              value={s.pin ?? ""}
+              onChange={(e) => updateStaff(s.id, { pin: e.target.value })}
+              inputMode="numeric"
+              placeholder="🔒 PIN"
+              title={
+                s.isTeacher
+                  ? "Your personal PIN for the para page. You're on its name list so you can score there — without a PIN, anyone holding the link can tap your name. Push after changing."
+                  : "Personal PIN — this para types it once on their phone before logging scores. Leave blank for none. Push in Data Tracker after changing."
+              }
+              className={`w-20 rounded border px-2 py-1 text-xs tracking-widest focus:outline-none focus:ring-1 focus:ring-indigo-400 ${
+                s.isTeacher && !s.pin?.trim()
+                  ? "border-amber-400 bg-amber-50"
+                  : "border-slate-200"
+              }`}
+            />
             {!s.isTeacher && (
               <span className="flex overflow-hidden rounded border border-slate-300">
                 <button

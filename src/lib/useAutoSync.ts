@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import { fetchEntriesSince, pushTeacherBackup } from "./sync";
+import { MIRROR_NAME, fetchEntriesSince, pushTeacherBackup } from "./sync";
 
 const INTERVAL_MS = 120_000; // every 2 minutes
 const BACKUP_EVERY_MS = 20 * 60 * 60 * 1000; // ~daily (20h)
@@ -40,12 +40,13 @@ export function useAutoSync() {
     const pull = async () => {
       const s = usePlanStore.getState();
       if (!s.syncConfig) return;
-      const teacherName =
-        s.staff.find((m) => m.isTeacher)?.name ?? "Teacher";
       try {
         const entries = await fetchEntriesSince(s.syncConfig, s.lastPulledAt);
         if (cancelled) return;
-        s.applyParaEntries(entries, teacherName);
+        // Skip only the teacher's mirrored Data Tracker scores. Their real
+        // name belongs to scores they logged from the para page, and those
+        // exist nowhere else — skipping those would lose them.
+        s.applyParaEntries(entries, MIRROR_NAME);
         s.setLastAutoSyncAt(
           new Date().toLocaleTimeString([], {
             hour: "numeric",

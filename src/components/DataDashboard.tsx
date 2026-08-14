@@ -5,7 +5,10 @@ import { MISSED_SERVICES, THERAPIES, therapyOf } from "../types";
 import { absentMapFromPlans } from "../lib/absences";
 import { fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
 import { formatDate, sessionDays } from "../lib/scheduling";
-import { insertEntries } from "../lib/sync";
+import {
+  MIRROR_NAME,
+  insertEntries,
+} from "../lib/sync";
 import { usePlanStore as store } from "../state/usePlanStore";
 import { SyncPanel } from "./SyncPanel";
 import { NoteBadge } from "./NoteBadge";
@@ -166,9 +169,8 @@ function mirrorEntry(
   value: number,
   trials?: { c: number; a: number },
 ) {
-  const { syncConfig, staff } = store.getState();
+  const { syncConfig } = store.getState();
   if (!syncConfig) return;
-  const teacherName = staff.find((s) => s.isTeacher)?.name ?? "Teacher";
   insertEntries(syncConfig, [
     {
       room_id: syncConfig.roomId,
@@ -176,7 +178,7 @@ function mirrorEntry(
       goal_id: goalId,
       date,
       value,
-      para_name: teacherName,
+      para_name: MIRROR_NAME,
       ...(trials ? { correct: trials.c, attempts: trials.a } : {}),
     },
   ]).catch(() => {});

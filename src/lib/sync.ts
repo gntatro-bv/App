@@ -88,6 +88,15 @@ export interface RoomScheduleBlock {
   service?: string;
 }
 
+/**
+ * para_name on a score the TEACHER typed into the Data Tracker, mirrored
+ * to the cloud so para screens can see the goal is already done. It is
+ * deliberately not the teacher's real name: the pull skips this marker to
+ * avoid an old mirror overwriting a newer local edit, and the teacher
+ * also logs from the para page under their real name — those must merge.
+ */
+export const MIRROR_NAME = "__teacher-mirror";
+
 export interface ParaEntry {
   id?: number;
   room_id: string;

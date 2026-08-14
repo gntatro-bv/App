@@ -22,6 +22,7 @@ import type {
   SessionRow,
   SessionTypeDef,
   SpecialSlot,
+  SpecialsGrid,
   StaffMember,
   StaffTime,
   MissedServiceKey,
@@ -51,6 +52,7 @@ import {
 } from "../lib/defaults";
 import { textToMaterials } from "../lib/materials";
 import { flaggedGroups } from "../lib/scheduling";
+import { emptySpecialsGrid } from "../lib/specials";
 import { DEMO, DEMO_STORE_KEY, demoState } from "../lib/demo";
 import { MORSE_SEED, seedMasterSchedule, seedStudents } from "../lib/morseSeed";
 import { seedCalendar } from "../lib/calendarSeed";
@@ -84,7 +86,10 @@ export interface PersistedState {
   /** dateISO → teacher's got/missed record for lunch and plan. */
   breakLog: Record<string, BreakLogEntry>;
   buses: BusRoute[];
-  specials: SpecialSlot[];
+  /** Which special each child has on each rotation day. */
+  specialsGrid: SpecialsGrid;
+  /** dateISO → rotation day label; "" = marked as having no specials. */
+  specialsDayByDate: Record<string, string>;
   /** Who provides each related service, e.g. speech -> "Mrs. Kim".
    * Display only — blocks are still tagged by service. */
   serviceProviders: Partial<Record<Service, string>>;
@@ -108,10 +113,9 @@ export interface PersistedState {
   sessionTypes: SessionTypeDef[];
 }
 
-/** Bus riders + specials from the Morse schedule footer. */
-export function seedRoomInfo(): { buses: BusRoute[]; specials: SpecialSlot[] } {
+/** Bus riders from the Morse schedule footer. */
+export function seedRoomInfo(): { buses: BusRoute[] } {
   const b = (label: string, riders: string): BusRoute => ({ id: uid(), label, riders });
-  const s = (label: string, times: string): SpecialSlot => ({ id: uid(), label, times });
   return {
     buses: [
       b("Bus 10", "Devon"),
@@ -120,12 +124,6 @@ export function seedRoomInfo(): { buses: BusRoute[]; specials: SpecialSlot[] } {
       b("Bus 40", "Jordan, Harper"),
       b("Bus 50", "Emery, Casey, Blake (PM)"),
       b("Walkers", "Quinn"),
-    ],
-    specials: [
-      s("A Day", "Open gym 8:55–9:55; 12:30–1:00; 3:00–3:30"),
-      s("B Day", "Open gym 10:55–11:55; PE 1:30–2:00"),
-      s("C Day", "Open gym 1:00–1:30; 2:30–3:00"),
-      s("D Day", "Open gym 9:55–10:55; 2:00–2:30"),
     ],
   };
 }
@@ -351,7 +349,9 @@ interface PlanStore extends PersistedState {
    * order paras see on their own page. */
   moveStaff: (id: string, dir: -1 | 1) => void;
   setBuses: (buses: BusRoute[]) => void;
-  setSpecials: (specials: SpecialSlot[]) => void;
+  setSpecialsDays: (days: string[]) => void;
+  setSpecialsCell: (day: string, studentId: string, entries: string[]) => void;
+  setSpecialsDayForDate: (date: string, day: string | null) => void;
   setParaHideScored: (on: boolean) => void;
   setAppTheme: (t: AppTheme | null) => void;
   setPlanSort: (s: PlanSort) => void;
@@ -445,6 +445,8 @@ export const usePlanStore = create<PlanStore>()(
   persist(
     (set) => ({
       plans: [],
+      specialsGrid: emptySpecialsGrid(),
+      specialsDayByDate: {},
       students: seedStudents(),
       masterSchedule: seedMasterSchedule(),
       classInfo: MORSE_SEED.classInfo,
@@ -997,7 +999,8 @@ export const usePlanStore = create<PlanStore>()(
           staffTime: data.staffTime ?? emptyStaffTime(),
           breakLog: data.breakLog ?? {},
           buses: data.buses ?? seedRoomInfo().buses,
-          specials: data.specials ?? seedRoomInfo().specials,
+          specialsGrid: data.specialsGrid ?? emptySpecialsGrid(),
+          specialsDayByDate: data.specialsDayByDate ?? {},
           serviceProviders: data.serviceProviders ?? {},
           paraHideScored: data.paraHideScored ?? true,
           appTheme: data.appTheme ?? null,
@@ -1283,7 +1286,29 @@ export const usePlanStore = create<PlanStore>()(
         }),
 
       setBuses: (buses) => set({ buses }),
-      setSpecials: (specials) => set({ specials }),
+      setSpecialsDays: (days) =>
+        set((state) => ({ specialsGrid: { ...state.specialsGrid, days } })),
+
+      setSpecialsCell: (day, studentId, entries) =>
+        set((state) => ({
+          specialsGrid: {
+            ...state.specialsGrid,
+            cells: {
+              ...state.specialsGrid.cells,
+              [day]: { ...state.specialsGrid.cells[day], [studentId]: entries },
+            },
+          },
+        })),
+
+      /** null clears the mark for that date and falls back to plain
+       *  "Specials"; "" means the day is explicitly a no-specials day. */
+      setSpecialsDayForDate: (date, day) =>
+        set((state) => {
+          const next = { ...state.specialsDayByDate };
+          if (day === null) delete next[date];
+          else next[date] = day;
+          return { specialsDayByDate: next };
+        }),
       setParaHideScored: (on) => set({ paraHideScored: on }),
       setAppTheme: (t) => set({ appTheme: t }),
       setPlanSort: (sort) => set({ planSort: sort }),
@@ -1340,7 +1365,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 12,
+      version: 13,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1357,7 +1382,8 @@ export const usePlanStore = create<PlanStore>()(
         staffTime: state.staffTime,
         breakLog: state.breakLog,
         buses: state.buses,
-        specials: state.specials,
+        specialsGrid: state.specialsGrid,
+        specialsDayByDate: state.specialsDayByDate,
         serviceProviders: state.serviceProviders,
         paraHideScored: state.paraHideScored,
         appTheme: state.appTheme,
@@ -1392,6 +1418,23 @@ export const usePlanStore = create<PlanStore>()(
               for (const id of Object.keys(day)) day[id] = shift(day[id]);
             }
           }
+        }
+        // v13: Specials became a per-student grid. The old rows were
+        // free text ("Open gym 8:55-9:55"); their labels are worth
+        // keeping as the rotation days, the times are not.
+        if (version < 13) {
+          const legacy = (state as unknown as { specials?: SpecialSlot[] })
+            .specials;
+          if (!state.specialsGrid) {
+            const days = (legacy ?? [])
+              .map((x) => x.label.trim())
+              .filter(Boolean);
+            state.specialsGrid = days.length
+              ? { days, cells: {} }
+              : emptySpecialsGrid();
+          }
+          if (!state.specialsDayByDate) state.specialsDayByDate = {};
+          delete (state as unknown as { specials?: SpecialSlot[] }).specials;
         }
         // v12: Gen Ed (No Support) joined the service list — general-ed
         // time with no adult from this room, kept apart from supported
@@ -1448,7 +1491,8 @@ export const usePlanStore = create<PlanStore>()(
           staffTime: state.staffTime ?? emptyStaffTime(),
           breakLog: state.breakLog ?? {},
           buses: state.buses ?? seedRoomInfo().buses,
-          specials: state.specials ?? seedRoomInfo().specials,
+          specialsGrid: state.specialsGrid ?? emptySpecialsGrid(),
+          specialsDayByDate: state.specialsDayByDate ?? {},
           serviceProviders: state.serviceProviders ?? {},
           paraHideScored: state.paraHideScored ?? true,
           appTheme: state.appTheme ?? null,

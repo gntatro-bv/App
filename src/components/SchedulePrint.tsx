@@ -13,6 +13,7 @@ import {
   effectiveDaySchedule,
   formatDate,
 } from "../lib/scheduling";
+import { entriesFor, specialsLabels } from "../lib/specials";
 
 /**
  * One-page printable day schedule (override-aware) with the color key.
@@ -25,9 +26,13 @@ export function SchedulePrint({ date }: { date?: string }) {
   const overrides = usePlanStore((s) => s.scheduleOverrides);
   const staff = usePlanStore((s) => s.staff);
   const buses = usePlanStore((s) => s.buses);
+  const specialsGrid = usePlanStore((s) => s.specialsGrid);
+  const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
 
   const day = date ?? todayISO();
   const weekday = dayKeyOf(day) ?? todayDayKey();
+  // The sheet is for one real date, so Specials can name itself.
+  const rotation = specialsDayByDate[day];
   const grid = effectiveDaySchedule(schedule, overrides, day) ?? schedule[weekday];
   const modified = !!overrides[day];
   const activeStaff = staff.filter((s) => s.active);
@@ -100,6 +105,14 @@ export function SchedulePrint({ date }: { date?: string }) {
               </td>
               {students.map((st) => {
                 const cell = grid?.[st.id]?.[slot] ?? null;
+                const swap =
+                  rotation === undefined
+                    ? undefined
+                    : specialsLabels(
+                        grid?.[st.id] ?? [],
+                        entriesFor(specialsGrid, rotation, st.id),
+                        rotation === "",
+                      )[slot];
                 const person = cell?.staffId
                   ? staff.find((x) => x.id === cell.staffId)
                   : undefined;
@@ -111,7 +124,7 @@ export function SchedulePrint({ date }: { date?: string }) {
                       cell?.absent ? "text-white" : ""
                     }`}
                   >
-                    {cell?.activity}
+                    {swap ?? cell?.activity}
                     {cell?.service && !cell.absent && (
                       <div className="mt-px text-[8px] font-semibold uppercase leading-none tracking-wide text-slate-600">
                         {serviceLabel[cell.service]}

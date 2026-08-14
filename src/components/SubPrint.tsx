@@ -20,7 +20,7 @@ export function SubPrint({ planId }: Props) {
   const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
   const classInfo = usePlanStore((s) => s.classInfo);
   const buses = usePlanStore((s) => s.buses);
-  const specials = usePlanStore((s) => s.specials);
+  const specialsGrid = usePlanStore((s) => s.specialsGrid);
   const [day, setDay] = useState<DayKey>(todayDayKey());
 
   if (!plan) {
@@ -108,13 +108,21 @@ export function SubPrint({ planId }: Props) {
             </table>
             <table className="border-collapse text-sm">
               <tbody>
-                {specials.map((s) => (
-                  <tr key={s.id}>
+                {specialsGrid.days.map((day) => (
+                  <tr key={day}>
                     <td className="border border-slate-300 px-2 py-0.5 font-semibold">
-                      {s.label}
+                      {day}
                     </td>
                     <td className="border border-slate-300 px-2 py-0.5">
-                      {s.times}
+                      {students
+                        .map((st) => {
+                          const has = (specialsGrid.cells[day]?.[st.id] ?? [])
+                            .filter(Boolean)
+                            .join("/");
+                          return has ? `${st.name}: ${has}` : "";
+                        })
+                        .filter(Boolean)
+                        .join(" · ")}
                     </td>
                   </tr>
                 ))}

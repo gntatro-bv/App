@@ -26,6 +26,7 @@ import { DayTabs } from "./DailyView";
 import { RelatedServicesPanel } from "./RelatedServices";
 import { RoomInfoPanel } from "./RoomInfoPanel";
 import { StaffTimeStrip } from "./StaffTimeStrip";
+import { entriesFor, specialsLabels } from "../lib/specials";
 
 type Tool = "select" | "paint" | "absent" | "erase";
 
@@ -120,6 +121,10 @@ export function ScheduleView() {
   const [barH, setBarH] = useState(0);
   const [showRoomInfo, setShowRoomInfo] = useState(false);
 
+  const specialsGrid = usePlanStore((st) => st.specialsGrid);
+  const specialsDayByDate = usePlanStore((st) => st.specialsDayByDate);
+  const setSpecialsDayForDate = usePlanStore((st) => st.setSpecialsDayForDate);
+
   // Pushing from here, so a schedule change reaches the paras without a
   // detour through Settings.
   const { ready: pushReady, push } = usePushRoom();
@@ -183,6 +188,28 @@ export function ScheduleView() {
     : schedule[day];
   const hasOverride = editDate ? !!overrides[editDate] : false;
   const overrideDates = Object.keys(overrides).sort();
+
+  /**
+   * The rotation day belongs to a DATE, not to a weekday: the default
+   * week is a template, so substituting today's specials into Thursday's
+   * tab would be a lie. Only a real date gets the swap — the date being
+   * edited, or today when today's tab is showing.
+   */
+  const specialsDate =
+    editDate ?? (day === todayDayKey() ? todayISO() : null);
+  const rotationDay =
+    specialsDate === null ? undefined : specialsDayByDate[specialsDate];
+  /** studentId → slot → what that Specials block reads today. */
+  const specialLabels: Record<string, Record<number, string>> = {};
+  if (specialsDate !== null && rotationDay !== undefined) {
+    for (const st of students) {
+      specialLabels[st.id] = specialsLabels(
+        grid?.[st.id] ?? [],
+        entriesFor(specialsGrid, rotationDay, st.id),
+        rotationDay === "",
+      );
+    }
+  }
 
   const writeCell = (
     sid: string,
@@ -782,6 +809,38 @@ export function ScheduleView() {
         )}
       </div>
 
+      {specialsDate !== null && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm no-print">
+          <span className="font-semibold text-slate-700">🤸 Specials today:</span>
+          <select
+            data-specials-day
+            value={rotationDay ?? "__unset"}
+            onChange={(e) =>
+              setSpecialsDayForDate(
+                specialsDate,
+                e.target.value === "__unset" ? null : e.target.value,
+              )
+            }
+            className="rounded border border-slate-300 px-2 py-1"
+          >
+            <option value="__unset">— not set —</option>
+            {specialsGrid.days.filter(Boolean).map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+            <option value="">No Specials</option>
+          </select>
+          <span className="text-xs text-slate-500">
+            {rotationDay === undefined
+              ? "Blocks read “Specials” until you pick a day."
+              : rotationDay === ""
+                ? "Specials blocks read “No Specials” today."
+                : `Specials blocks show what each child has on ${rotationDay}.`}
+          </span>
+        </div>
+      )}
+
       {editDate === null ? (
         <div className="flex flex-wrap items-center gap-2">
           <DayTabs day={day} onSelect={setDay} />
@@ -1092,7 +1151,7 @@ export function ScheduleView() {
                           📋
                         </span>
                       )}
-                      {cell?.activity}
+                      {specialLabels[st.id]?.[slot] ?? cell?.activity}
                       {cell?.service && !cell.absent && (
                         <div className="text-[9px] font-semibold uppercase tracking-wide text-slate-600">
                           {serviceLabel[cell.service]}

@@ -359,11 +359,32 @@ export function demoState() {
       { id: "demo-bus-4", label: "Bus 55", riders: "Caleb, Nate, Noah (PM)" },
       { id: "demo-bus-5", label: "Walkers", riders: "Ellis, Miles" },
     ],
-    specials: [
-      { id: "demo-sp-1", label: "A Day", times: "Open gym 9:00–9:30; PE 1:30–2:00" },
-      { id: "demo-sp-2", label: "B Day", times: "Open gym 10:30–11:00; Music 2:00–2:30" },
-      { id: "demo-sp-3", label: "Lunch", times: "11:45–12:15 (all grades)" },
-    ],
+    specialsGrid: {
+      days: ["A Day", "B Day", "C Day", "D Day"],
+      cells: {
+        "A Day": {
+          avery: ["PE", "Music"], blake: ["Art"], casey: ["Spanish", "PE"],
+          devon: ["Music"], emery: ["Music"], finley: ["PE"],
+          harper: ["PE"], jordan: ["PE"], quinn: ["Spanish"],
+        },
+        "B Day": {
+          avery: ["Art"], blake: ["PE", "Spanish"], casey: ["Art"],
+          devon: ["PE", "Spanish"], emery: ["PE", "Spanish"], finley: ["Music"],
+          harper: ["Music"], jordan: ["Music"], quinn: ["Art"],
+        },
+        "C Day": {
+          avery: ["Spanish", "PE"], blake: ["Music"], casey: ["PE", "Spanish"],
+          devon: ["Art"], emery: ["Art"], finley: ["Spanish"],
+          harper: ["Spanish"], jordan: ["Spanish"], quinn: ["PE"],
+        },
+        "D Day": {
+          avery: ["Music", "Spanish"], blake: ["Spanish", "PE"], casey: ["Music"],
+          devon: ["Spanish", "PE"], emery: ["Spanish", "PE"], finley: ["Art"],
+          harper: ["Art"], jordan: ["Art"], quinn: ["Music"],
+        },
+      },
+    },
+    specialsDayByDate: { [iso(new Date())]: "A Day" },
     serviceProviders: {
       speech: "Ms. Alvarez, SLP",
       ot: "Mr. Boone, OTR",

@@ -441,6 +441,19 @@ export interface SpecialSlot {
   times: string;
 }
 
+/**
+ * Which special each child has on each rotation day — the grid the office
+ * hands out. Rows are rotation days, columns are students, and a cell is
+ * the specials that child has that day in the order they happen (a
+ * 60-minute block for the little ones is often two 30-minute specials).
+ */
+export interface SpecialsGrid {
+  /** Rotation day labels in order, e.g. ["A Day","B Day","C Day","D Day"]. */
+  days: string[];
+  /** day label → student id → ordered specials. */
+  cells: Record<string, Record<string, string[]>>;
+}
+
 export function emptyStaffTime(): StaffTime {
   return { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} };
 }

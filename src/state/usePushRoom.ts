@@ -10,6 +10,7 @@ import { todayISO } from "../lib/days";
 import { effectiveDaySchedule, mergeStudentDay } from "../lib/scheduling";
 import { serviceLabel } from "../lib/colors";
 import { MORSE_SEED } from "../lib/morseSeed";
+import { entriesFor, specialsLabels } from "../lib/specials";
 
 /**
  * Building and sending what paras see. This lives outside the Sync panel
@@ -28,6 +29,8 @@ export function usePushRoom() {
   const paraHideScored = usePlanStore((s) => s.paraHideScored);
   const masterSchedule = usePlanStore((s) => s.masterSchedule);
   const scheduleOverrides = usePlanStore((s) => s.scheduleOverrides);
+  const specialsGrid = usePlanStore((s) => s.specialsGrid);
+  const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
 
   /** Today's schedule (its per-date override if one exists, else the
    * default weekday), names resolved, tagged with today's date. */
@@ -37,16 +40,26 @@ export function usePushRoom() {
       id ? staff.find((s) => s.id === id)?.name : undefined;
     const day = effectiveDaySchedule(masterSchedule, scheduleOverrides, date);
     const roster = students.filter((st) => !st.archived);
+    const rotation = specialsDayByDate[date];
     const blocks: (RoomScheduleBlock & { startSlot: number })[] = [];
     for (const st of roster) {
       const slots = day?.[st.id];
       if (!slots) continue;
+      // Paras get what the child actually has, not the word "Specials".
+      const swap =
+        rotation === undefined
+          ? {}
+          : specialsLabels(
+              slots,
+              entriesFor(specialsGrid, rotation, st.id),
+              rotation === "",
+            );
       for (const b of mergeStudentDay(slots, st.id, MORSE_SEED.slotTimes)) {
         blocks.push({
           time: b.time,
           startSlot: b.startSlot,
           student: st.name,
-          activity: b.activity,
+          activity: swap[b.startSlot] ?? b.activity,
           staff: nameOfStaff(b.staffId),
           service: b.service ? serviceLabel[b.service] : undefined,
         });
@@ -59,7 +72,7 @@ export function usePushRoom() {
       blocks: blocks.map(({ startSlot: _s, ...rest }) => rest),
       staffColors,
     };
-  }, [masterSchedule, scheduleOverrides, staff, students]);
+  }, [masterSchedule, scheduleOverrides, specialsDayByDate, specialsGrid, staff, students]);
 
   const buildRoomState = useCallback(
     (pinFallback = ""): RoomState => {

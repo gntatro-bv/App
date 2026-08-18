@@ -33,6 +33,19 @@ const NAMES: Record<string, string> = {
   quinn: "Ellis",
 };
 
+/** Invented general-ed teachers, one per demo student. */
+const GEN_ED: Record<string, string> = {
+  avery: "Ms. Bell — B2",
+  blake: "Mr. Ortiz",
+  casey: "Mr. Ortiz",
+  devon: "Ms. Chen",
+  emery: "Ms. Chen",
+  finley: "Ms. Hargrove",
+  harper: "Ms. Hargrove",
+  jordan: "Mr. Delacroix",
+  quinn: "Ms. Bell — B2",
+};
+
 /** Invented staff. The teacher is first; Robin is half-time (no lunch). */
 const DEMO_STAFF = [
   { id: "teacher", name: "Mr. Rivera", color: "#faca9c", isTeacher: true, active: true },
@@ -136,6 +149,7 @@ function demoStudents(): Student[] {
       ...st,
       name,
       fullName: name,
+      teacher: GEN_ED[st.id],
       iepDate: iso(addDays(today, -120 - idx * 9)),
       data: {},
       dataTrials: {},
@@ -413,6 +427,7 @@ function buildDemoRoom(): RoomState {
     students: students.map((st) => ({
       id: st.id,
       name: st.name,
+      teacher: st.teacher,
       goals: st.goals.filter((g) => !g.teacherOnly),
       pt: st.ptEnabled ? st.ptItems : undefined,
       ot: st.otEnabled ? st.otItems : undefined,

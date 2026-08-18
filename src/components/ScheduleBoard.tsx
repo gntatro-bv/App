@@ -25,6 +25,11 @@ export function ScheduleBoard() {
   const [room, setRoom] = useState<RoomState | null>(null);
   const [error, setError] = useState("");
   const [fetchedAt, setFetchedAt] = useState<string>("");
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
 
   const load = useCallback(async () => {
     if (!cfg) return;
@@ -80,7 +85,14 @@ export function ScheduleBoard() {
   // Columns = students (roster order); rows = one shared time axis, with
   // long blocks spanning the rows they cover.
   const cols = room.students.map((s) => s.name);
+  const teacherOf: Record<string, string | undefined> = Object.fromEntries(
+    room.students.map((s) => [s.name, s.teacher]),
+  );
   const { rows, cells } = layoutBoard(blocks, cols, (b) => b.student);
+
+  const halfStart = Math.floor((now.getHours() * 60 + now.getMinutes()) / 30) * 30;
+  const liveRow = (row: { from: number; to: number }) =>
+    row.from < halfStart + 30 && row.to > halfStart;
 
   const absentIds =
     room.pushedAt?.slice(0, 10) === today ? room.absentToday ?? [] : [];
@@ -134,14 +146,30 @@ export function ScheduleBoard() {
                   >
                     {c}
                     {absentNames.has(c) ? " · abs" : ""}
+                    {teacherOf[c] && (
+                      <div className="text-[10px] font-normal text-slate-300">
+                        {teacherOf[c]}
+                      </div>
+                    )}
                   </th>
                 ))}
+                {/* Times again on the right: on a wide board the left
+                    column is a long way from the last student. */}
+                <th className="border border-slate-700 p-1.5">Time</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, ri) => (
-                <tr key={row.from}>
-                  <td className="sticky left-0 z-10 whitespace-nowrap border border-slate-200 bg-slate-50 p-1.5 text-center font-medium tabular-nums">
+              {rows.map((row, ri) => {
+                const live = liveRow(row);
+                return (
+                <tr key={row.from} className={live ? "bg-slate-300" : ""}>
+                  <td
+                    className={`sticky left-0 z-10 whitespace-nowrap border border-slate-200 p-1.5 text-center tabular-nums ${
+                      live
+                        ? "bg-slate-300 font-bold text-slate-900"
+                        : "bg-slate-50 font-medium"
+                    }`}
+                  >
                     {fmtTime(row.from)}–{fmtTime(row.to)}
                   </td>
                   {cols.map((c) => {
@@ -193,8 +221,18 @@ export function ScheduleBoard() {
                       </td>
                     );
                   })}
+                  <td
+                    className={`whitespace-nowrap border border-slate-200 p-1.5 text-center tabular-nums ${
+                      live
+                        ? "bg-slate-300 font-bold text-slate-900"
+                        : "bg-slate-50 font-medium"
+                    }`}
+                  >
+                    {fmtTime(row.from)}–{fmtTime(row.to)}
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

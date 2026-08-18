@@ -185,43 +185,83 @@ function mirrorEntry(
 }
 
 /**
- * Per-kid missed-services log: for any date, mark which services (INT-R,
- * Gen Ed, Para Support) were missed and the minutes owed. Builds a running
- * "minutes to make up" total per service. Any date is editable after the
- * fact.
+ * Per-kid missed-services log. Each row is one occasion: the date and
+ * clock time it happened, which service was lost, the minutes owed, and
+ * two notes — what was missed and why.
+ *
+ * A list rather than one slot per date+service, because losing INT-R at
+ * 9:15 and again after lunch is two different things to make up, with
+ * two different reasons. The minutes still drive the running "owed"
+ * totals and the District Report; the notes stay on this screen.
  */
 function MissedServices({ student, today }: { student: Student; today: string }) {
-  const setMissedService = usePlanStore((s) => s.setMissedService);
-  const [date, setDate] = useState(today);
-  const [svc, setSvc] = useState<MissedServiceKey>(MISSED_SERVICES[0].key);
-  const [min, setMin] = useState("");
+  const addMissed = usePlanStore((s) => s.addMissedService);
+  const updateMissed = usePlanStore((s) => s.updateMissedService);
+  const removeMissed = usePlanStore((s) => s.removeMissedService);
 
-  const log = student.missedServices ?? {};
-  const dates = Object.keys(log)
-    .filter((d) => Object.keys(log[d]).length > 0)
-    .sort()
-    .reverse();
+  const blank = {
+    date: today,
+    time: "",
+    service: MISSED_SERVICES[0].key,
+    minutes: "",
+    what: "",
+    why: "",
+  };
+  const [draft, setDraft] = useState<{
+    date: string;
+    time: string;
+    service: MissedServiceKey;
+    minutes: string;
+    what: string;
+    why: string;
+  }>(blank);
+  /** id of the row being edited inline, if any. */
+  const [editing, setEditing] = useState<string | null>(null);
+
+  const log = student.missedLog ?? [];
+  // Newest first, and within a date the latest time first — the row you
+  // just logged should be the one at the top.
+  const rows = [...log].sort(
+    (a, b) =>
+      b.date.localeCompare(a.date) || (b.time ?? "").localeCompare(a.time ?? ""),
+  );
 
   const labelOf = (k: MissedServiceKey) =>
     MISSED_SERVICES.find((s) => s.key === k)?.label ?? k;
   const totals = MISSED_SERVICES.map((s) => {
-    let mins = 0;
-    let count = 0;
-    for (const d of dates) {
-      const m = log[d][s.key];
-      if (m != null) {
-        mins += m;
-        count += 1;
-      }
-    }
-    return { ...s, mins, count };
+    const mine = log.filter((m) => m.service === s.key);
+    return {
+      ...s,
+      count: mine.length,
+      mins: mine.reduce((a, m) => a + m.minutes, 0),
+    };
   });
   const grand = totals.reduce((a, t) => a + t.mins, 0);
 
   const add = () => {
-    setMissedService(student.id, date, svc, Math.max(0, Number(min) || 0));
-    setMin("");
+    addMissed(student.id, {
+      date: draft.date || today,
+      time: draft.time || undefined,
+      service: draft.service,
+      minutes: Math.max(0, Number(draft.minutes) || 0),
+      what: draft.what.trim() || undefined,
+      why: draft.why.trim() || undefined,
+    });
+    // Keep the date and service — logging three misses from one morning
+    // shouldn't mean re-picking them each time.
+    setDraft({ ...blank, date: draft.date, service: draft.service });
   };
+
+  /** 24h "13:05" → "1:05 PM", which is how the rest of the app reads. */
+  const clock = (t?: string) => {
+    if (!t) return "";
+    const [h, m] = t.split(":").map(Number);
+    if (Number.isNaN(h)) return t;
+    const ampm = h < 12 ? "AM" : "PM";
+    return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${ampm}`;
+  };
+
+  const field = "rounded border border-slate-300 px-2 py-1 text-sm";
 
   return (
     <section className="mb-4 rounded-lg border border-rose-200 bg-rose-50/40 p-3">
@@ -247,82 +287,178 @@ function MissedServices({ student, today }: { student: Student; today: string })
         </span>
       </div>
 
-      <div className="mb-2 flex flex-wrap items-end gap-2">
-        <label className="flex flex-col text-[11px] text-slate-500">
-          Date
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value || today)}
-            className="rounded border border-slate-300 px-2 py-1 text-sm"
-          />
-        </label>
-        <label className="flex flex-col text-[11px] text-slate-500">
-          Service
-          <select
-            value={svc}
-            onChange={(e) => setSvc(e.target.value as MissedServiceKey)}
-            className="rounded border border-slate-300 px-2 py-1 text-sm"
+      <div className="mb-3 rounded border border-rose-200 bg-white p-2">
+        <div className="mb-1.5 flex flex-wrap items-end gap-2">
+          <label className="flex flex-col text-[11px] text-slate-500">
+            Date
+            <input
+              type="date"
+              data-missed="date"
+              value={draft.date}
+              onChange={(e) =>
+                setDraft({ ...draft, date: e.target.value || today })
+              }
+              className={field}
+            />
+          </label>
+          <label className="flex flex-col text-[11px] text-slate-500">
+            Time
+            <input
+              type="time"
+              data-missed="time"
+              value={draft.time}
+              onChange={(e) => setDraft({ ...draft, time: e.target.value })}
+              className={field}
+            />
+          </label>
+          <label className="flex flex-col text-[11px] text-slate-500">
+            Service
+            <select
+              data-missed="service"
+              value={draft.service}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  service: e.target.value as MissedServiceKey,
+                })
+              }
+              className={field}
+            >
+              {MISSED_SERVICES.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col text-[11px] text-slate-500">
+            Minutes
+            <input
+              type="number"
+              min={0}
+              data-missed="minutes"
+              value={draft.minutes}
+              onChange={(e) => setDraft({ ...draft, minutes: e.target.value })}
+              placeholder="min"
+              className={`${field} w-20 tabular-nums`}
+            />
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <label className="flex min-w-[14rem] flex-1 flex-col text-[11px] text-slate-500">
+            What was missed
+            <input
+              type="text"
+              data-missed="what"
+              value={draft.what}
+              onChange={(e) => setDraft({ ...draft, what: e.target.value })}
+              placeholder="small-group phonics"
+              className={field}
+            />
+          </label>
+          <label className="flex min-w-[14rem] flex-1 flex-col text-[11px] text-slate-500">
+            Why
+            <input
+              type="text"
+              data-missed="why"
+              value={draft.why}
+              onChange={(e) => setDraft({ ...draft, why: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") add();
+              }}
+              placeholder="para out, no coverage"
+              className={field}
+            />
+          </label>
+          <button
+            onClick={add}
+            data-missed="add"
+            className="self-end rounded bg-rose-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-rose-700"
           >
-            {MISSED_SERVICES.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col text-[11px] text-slate-500">
-          Minutes
-          <input
-            type="number"
-            min={0}
-            value={min}
-            onChange={(e) => setMin(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") add();
-            }}
-            placeholder="min"
-            className="w-20 rounded border border-slate-300 px-2 py-1 text-sm tabular-nums"
-          />
-        </label>
-        <button
-          onClick={add}
-          className="rounded bg-rose-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-rose-700"
-        >
-          + Log missed
-        </button>
+            + Log missed
+          </button>
+        </div>
+        <p className="mt-1 text-[11px] text-slate-400">
+          These notes stay here — the District and parent reports show
+          only the counts and minutes.
+        </p>
       </div>
 
-      {dates.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="text-xs text-slate-500">
-          No missed services logged. Pick a date + service above — a past
-          date works too.
+          No missed services logged. Fill the row above — a past date works
+          too, and the same service can be logged more than once a day.
         </p>
       ) : (
         <div className="flex flex-col gap-1">
-          {dates.map((d) => (
-            <div key={d} className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="w-24 shrink-0 font-medium tabular-nums text-slate-600">
-                {formatDate(d)}
-              </span>
-              {MISSED_SERVICES.filter((s) => log[d][s.key] != null).map((s) => (
-                <span
-                  key={s.key}
-                  className="flex items-center gap-1 rounded bg-white px-2 py-0.5 text-xs"
-                >
-                  <span className="font-semibold">{labelOf(s.key)}</span>
-                  <span className="tabular-nums text-slate-600">
-                    {log[d][s.key]} min
-                  </span>
-                  <button
-                    onClick={() => setMissedService(student.id, d, s.key, null)}
-                    title="Remove"
-                    className="text-rose-600 hover:bg-rose-50"
-                  >
-                    ✕
-                  </button>
+          {rows.map((m) => (
+            <div
+              key={m.id}
+              data-missed-row={m.id}
+              className="rounded border border-slate-200 bg-white px-2 py-1.5 text-sm"
+            >
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-medium tabular-nums text-slate-600">
+                  {formatDate(m.date)}
                 </span>
-              ))}
+                {m.time && (
+                  <span className="tabular-nums text-slate-500">
+                    {clock(m.time)}
+                  </span>
+                )}
+                <span className="rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-800">
+                  {labelOf(m.service)}
+                </span>
+                <span className="tabular-nums text-slate-600">
+                  {m.minutes} min
+                </span>
+                <button
+                  onClick={() => setEditing(editing === m.id ? null : m.id)}
+                  title="Edit the notes"
+                  className="ml-auto rounded px-1 text-xs text-slate-500 hover:bg-slate-100"
+                >
+                  {editing === m.id ? "Done" : "✎"}
+                </button>
+                <button
+                  onClick={() => removeMissed(student.id, m.id)}
+                  title="Remove"
+                  className="rounded px-1 text-rose-600 hover:bg-rose-50"
+                >
+                  ✕
+                </button>
+              </div>
+              {editing === m.id ? (
+                <div className="mt-1 flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={m.what ?? ""}
+                    onChange={(e) =>
+                      updateMissed(student.id, m.id, { what: e.target.value })
+                    }
+                    placeholder="what was missed"
+                    className={`${field} min-w-[12rem] flex-1`}
+                  />
+                  <input
+                    type="text"
+                    value={m.why ?? ""}
+                    onChange={(e) =>
+                      updateMissed(student.id, m.id, { why: e.target.value })
+                    }
+                    placeholder="why"
+                    className={`${field} min-w-[12rem] flex-1`}
+                  />
+                </div>
+              ) : (
+                (m.what || m.why) && (
+                  <div className="mt-0.5 text-xs leading-snug text-slate-600">
+                    {m.what && <span>{m.what}</span>}
+                    {m.what && m.why && (
+                      <span className="text-slate-300"> — </span>
+                    )}
+                    {m.why && <span className="italic">{m.why}</span>}
+                  </div>
+                )
+              )}
             </div>
           ))}
         </div>

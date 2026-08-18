@@ -39,7 +39,7 @@ export function SyncPanel() {
   const [anonKey, setAnonKey] = useState(syncConfig?.anonKey ?? "");
   const [pin, setPin] = useState(syncConfig?.pin ?? "");
   const [status, setStatus] = useState("");
-  const { buildRoomState } = usePushRoom();
+  const { buildRoomState, pushPhotos, dropPhotos } = usePushRoom();
 
 
   const save = () => {
@@ -108,6 +108,9 @@ export function SyncPanel() {
     setStatus("Pushing…");
     try {
       await pushRoomState(syncConfig, buildRoomState(pin));
+      // Photos live in their own rows; without this the panel's push
+      // would leave every ⓘ sheet empty.
+      await pushPhotos();
       setStatus("Pushed — paras now see the current names and goals.");
     } catch (err) {
       setStatus(`Push failed: ${err instanceof Error ? err.message : "error"}`);
@@ -180,9 +183,13 @@ export function SyncPanel() {
         ...buildRoomState(pin),
         sessionEpoch: next.sessionEpoch,
       });
+      // The photo rows are keyed by room id, so a new room has none of
+      // them yet — re-upload before telling anyone the link is ready.
+      await pushPhotos(next);
       setSyncConfig(next);
       // Best effort: the new room already works even if this fails.
       try {
+        await dropPhotos(next, oldRoom);
         await deleteRoom(next, oldRoom);
         setStatus("New link issued and the old one deleted — copy it below and send it out.");
       } catch {

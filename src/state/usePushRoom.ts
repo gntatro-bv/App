@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { usePlanStore } from "./usePlanStore";
+import type { SyncConfig } from "../lib/sync";
 import {
   deleteGoalPhotos,
   pushGoalPhotos,
@@ -46,7 +47,7 @@ function stripPhotos<T extends { photos?: string[] }>(
  * push to, and the caller should say so rather than fail silently.
  */
 export function usePushRoom() {
-  const syncConfig = usePlanStore((s) => s.syncConfig);
+  const storedConfig = usePlanStore((s) => s.syncConfig);
   const students = usePlanStore((s) => s.students);
   const staff = usePlanStore((s) => s.staff);
   const plans = usePlanStore((s) => s.plans);
@@ -107,10 +108,10 @@ export function usePushRoom() {
         .filter((s) => s.active)
         .sort((a, b) => Number(!!b.isTeacher) - Number(!!a.isTeacher));
       return {
-        pin: syncConfig?.pin ?? pinFallback,
+        pin: storedConfig?.pin ?? pinFallback,
         // Travels with the room so the para page can name who to go ask.
         teacherName: staff.find((s) => s.isTeacher)?.name,
-        sessionEpoch: syncConfig?.sessionEpoch ?? 0,
+        sessionEpoch: storedConfig?.sessionEpoch ?? 0,
         paras: people.map((s) => s.name),
         paraPins: Object.fromEntries(
           people
@@ -158,7 +159,7 @@ export function usePushRoom() {
         schedule: buildSchedule(),
       };
     },
-    [buildSchedule, paraHideScored, plans, staff, students, syncConfig],
+    [buildSchedule, paraHideScored, plans, staff, students, storedConfig],
   );
 
   /**
@@ -168,7 +169,10 @@ export function usePushRoom() {
    * uploads nothing — otherwise every push would re-send megabytes over
    * school wifi just to redraw the same board.
    */
-  const pushPhotos = useCallback(async () => {
+  const pushPhotos = useCallback(async (override?: SyncConfig) => {
+    // `override` is for the moment a new room is minted: the config is
+    // not in the store yet, but its photos still have to go up.
+    const syncConfig = override ?? storedConfig;
     if (!syncConfig) return;
     const seen = usePlanStore.getState().photoSync;
     const next = { ...seen };
@@ -199,15 +203,48 @@ export function usePushRoom() {
       }
     }
     usePlanStore.getState().setPhotoSync(next);
-  }, [students, syncConfig]);
+  }, [students, storedConfig]);
+
+  /**
+   * Delete every photo row belonging to a room being abandoned. Without
+   * this the pictures outlive the link that was revoked: the row ids are
+   * derived from the old room id, so whoever kept the old link could
+   * still read them long after the room itself was deleted.
+   */
+  const dropPhotos = useCallback(
+    async (cfg: SyncConfig, oldRoomId: string) => {
+      const seen = usePlanStore.getState().photoSync;
+      const next = { ...seen };
+      const prefix = `${oldRoomId}:`;
+      for (const key of Object.keys(seen)) {
+        if (!key.startsWith(prefix)) continue;
+        try {
+          await deleteGoalPhotos({ ...cfg, roomId: oldRoomId }, key.slice(prefix.length));
+        } catch {
+          /* the room row is going anyway; a stray photo row is not worth
+             failing the re-issue over */
+        }
+        delete next[key];
+      }
+      usePlanStore.getState().setPhotoSync(next);
+    },
+    [],
+  );
 
   const push = useCallback(async () => {
-    if (!syncConfig) throw new Error("no room configured");
-    await pushRoomState(syncConfig, buildRoomState());
+    if (!storedConfig) throw new Error("no room configured");
+    await pushRoomState(storedConfig, buildRoomState());
     // After the room state, never before: paras get a working page even
     // if the pictures are still going up.
     await pushPhotos();
-  }, [buildRoomState, pushPhotos, syncConfig]);
+  }, [buildRoomState, pushPhotos, storedConfig]);
 
-  return { ready: !!syncConfig, push, pushPhotos, buildRoomState, buildSchedule };
+  return {
+    ready: !!storedConfig,
+    push,
+    pushPhotos,
+    dropPhotos,
+    buildRoomState,
+    buildSchedule,
+  };
 }

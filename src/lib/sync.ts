@@ -250,19 +250,40 @@ export async function fetchEntriesSince(
   return (await res.json()) as ParaEntry[];
 }
 
-/** Every entry logged for one date, by anyone (teacher included). */
+/** The columns the para page actually reads. Naming them instead of
+ * `*` drops `id` and `room_id` — a third of every row, on a request that
+ * repeats all day. */
+const ENTRY_COLS = "student_id,goal_id,date,value,para_name,created_at";
+const ENTRY_EXTRAS = ",correct,attempts,note";
+
+/**
+ * Entries for one date, by anyone (teacher included).
+ *
+ * `since` makes the repeat polls incremental: entries are append-only —
+ * a re-score inserts a newer row rather than editing the old one — so
+ * everything after the newest row already seen is enough to keep the
+ * page current. A quiet minute then costs an empty array instead of the
+ * whole day's scores over and over.
+ */
 export async function fetchEntriesForDate(
   cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
   date: string,
+  since = "",
 ): Promise<ParaEntry[]> {
-  if (DEMO) return demoEntriesForDate(date);
-  const res = await fetch(
-    rest(
-      cfg,
-      `entries?room_id=eq.${cfg.roomId}&date=eq.${date}&order=created_at.asc&select=*`,
-    ),
-    { headers: headers(cfg) },
-  );
+  if (DEMO) return demoEntriesForDate(date, since);
+  const after = since ? `&created_at=gt.${encodeURIComponent(since)}` : "";
+  const get = (cols: string) =>
+    fetch(
+      rest(
+        cfg,
+        `entries?room_id=eq.${cfg.roomId}&date=eq.${date}${after}&order=created_at.asc&select=${cols}`,
+      ),
+      { headers: headers(cfg) },
+    );
+  let res = await get(ENTRY_COLS + ENTRY_EXTRAS);
+  // A room whose entries table predates trial counts + notes rejects the
+  // named columns (PostgREST 400), where select=* used to tolerate them.
+  if (!res.ok && res.status === 400) res = await get(ENTRY_COLS);
   if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
   return (await res.json()) as ParaEntry[];
 }

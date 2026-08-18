@@ -54,6 +54,14 @@ id) and load on the tap that opens the ⓘ sheet. Before putting anything
 bulky in the room state, ask whether the board needs it — and if only
 one screen does, fetch it from that screen instead.
 
+The same logic applies to the para phones' own polling. `fetchEntriesForDate`
+takes a `since` watermark and asks only for entries newer than the last
+one merged — entries are append-only, so a re-score is a new row and
+merging beats rebuilding. Re-reading the whole day every 60 seconds on
+every phone was ~600MB/month on its own. Photos fetched for the ⓘ sheet
+are cached for the life of the page (`photoCache`), because the sheet
+unmounts on close and a para opens the same one all day.
+
 ## Verify by driving the app
 
 Changes get checked with Playwright against `npm run preview`, not by

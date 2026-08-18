@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GoalDef } from "../types";
 import { THERAPIES } from "../types";
 import { fmtWhen, todayISO } from "../lib/days";
@@ -349,17 +349,24 @@ function EntryScreen({
   const absentIds =
     room.pushedAt?.slice(0, 10) === today ? room.absentToday ?? [] : [];
 
+  /** created_at of the newest entry already merged, so the repeat polls
+   * ask only for what came after it. Empty = fetch the whole day. */
+  const seenThrough = useRef("");
+
   // Everything logged today by ANYONE (teacher included) + own outbox,
   // so already-covered goals can move to the "done" section. Refreshes
   // when switching students, on focus, and every minute — so a score
   // the teacher types on her dashboard shows up here without reloading.
+  //
+  // Only the first call pulls the day; after that it asks for entries
+  // newer than the last one seen. Entries are append-only — a re-score
+  // is a new row, not an edit — so merging the newer ones over the map
+  // lands in the same place as rebuilding it, for a fraction of the
+  // bytes. This runs on every para phone all day, so the difference is
+  // the bulk of what the room costs.
   const refreshEntries = useCallback(async () => {
     try {
-      const all = await fetchEntriesForDate(cfg, today);
-      const map: Record<
-        string,
-        { value: number; by: string; at?: string; c?: number; a?: number; note?: string }
-      > = {};
+      const fresh = await fetchEntriesForDate(cfg, today, seenThrough.current);
       const toRow = (e: Entry) => ({
         value: e.value,
         by: e.para_name,
@@ -369,13 +376,30 @@ function EntryScreen({
           : {}),
         ...(e.note ? { note: e.note } : {}),
       });
-      for (const e of all) map[`${e.student_id}:${e.goal_id}`] = toRow(e);
-      for (const e of loadJSON<Entry[]>(OUTBOX_KEY) ?? [])
-        map[`${e.student_id}:${e.goal_id}`] = toRow(e);
-      setSubmitted(map);
+      for (const e of fresh)
+        if (e.created_at && e.created_at > seenThrough.current)
+          seenThrough.current = e.created_at;
+      setSubmitted((prev) => {
+        // The outbox is re-applied every time, not merged once: its rows
+        // are the ones NOT yet on the server, and they must keep winning
+        // until they are.
+        const map = { ...prev };
+        for (const e of fresh) map[`${e.student_id}:${e.goal_id}`] = toRow(e);
+        for (const e of loadJSON<Entry[]>(OUTBOX_KEY) ?? [])
+          map[`${e.student_id}:${e.goal_id}`] = toRow(e);
+        return map;
+      });
     } catch {
       /* offline is fine — outbox still shows */
     }
+  }, [cfg, today]);
+
+  // A new date means a new day's scores: drop the watermark and the map
+  // so the next poll re-reads from scratch rather than carrying
+  // yesterday's "already scored" marks past midnight.
+  useEffect(() => {
+    seenThrough.current = "";
+    setSubmitted({});
   }, [cfg, today]);
 
   useEffect(() => {
@@ -1088,6 +1112,24 @@ function EntryScreen({
 }
 
 /**
+ * Photos already fetched, kept for the life of the page.
+ *
+ * The ⓘ sheet unmounts when it closes, so without this a para checking
+ * the same stander setup six times in a day pulls the same ~70KB six
+ * times. Bounded because a phone should not end the day holding every
+ * picture in the room; oldest out first.
+ */
+const photoCache = new Map<string, string[]>();
+const PHOTO_CACHE_MAX = 24;
+
+function rememberPhotos(key: string, photos: string[]): void {
+  photoCache.delete(key); // re-insert so it counts as most recent
+  photoCache.set(key, photos);
+  while (photoCache.size > PHOTO_CACHE_MAX)
+    photoCache.delete(photoCache.keys().next().value!);
+}
+
+/**
  * One example photo, or the space it will occupy while it loads. The
  * placeholder is 3:2 — the shape a downscaled phone photo lands in — so
  * the directions do not jump around when the picture arrives.
@@ -1145,12 +1187,23 @@ function HelpSheet({
   onClose: () => void;
 }) {
   const embed = videoUrl?.trim() ? videoEmbedUrl(videoUrl.trim()) : null;
-  const [loaded, setLoaded] = useState<string[] | null>(null);
-  const [failed, setFailed] = useState(false);
   const want = photoCount ?? 0;
+  const cacheKey = `${cfg.roomId}:${ownerId}`;
+  // Seeded from the cache so a second open paints immediately instead of
+  // flashing placeholders at a picture the phone already has.
+  const [loaded, setLoaded] = useState<string[] | null>(
+    () => photoCache.get(cacheKey) ?? null,
+  );
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!want) return;
+    const hit = photoCache.get(cacheKey);
+    if (hit) {
+      setLoaded(hit);
+      setFailed(false);
+      return;
+    }
     let off = false;
     setLoaded(null);
     setFailed(false);
@@ -1160,14 +1213,16 @@ function HelpSheet({
         setLoaded(p);
         // Fewer than promised means the row isn't up yet — most likely
         // the teacher hasn't pushed since photos moved out of the room
-        // state. Say so in the slot rather than leaving a bare marker.
+        // state. Say so in the slot rather than leaving a bare marker,
+        // and don't cache it: a push should fix it without a reload.
         if (p.length < want) setFailed(true);
+        else rememberPhotos(cacheKey, p);
       })
       .catch(() => !off && setFailed(true));
     return () => {
       off = true;
     };
-  }, [cfg, ownerId, want]);
+  }, [cacheKey, cfg, ownerId, want]);
 
   // Until they land, stand in placeholders so the "Photo N:" markers
   // still resolve and the directions read in the right order. Padded to

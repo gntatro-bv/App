@@ -1,4 +1,4 @@
-import type { DayKey, MasterSchedule, Student } from "../types";
+import type { DayKey, MasterSchedule, MissedService, Student } from "../types";
 import { DAYS } from "../types";
 import { seedCalendar } from "./calendarSeed";
 import { seedMasterSchedule, seedStudents } from "./morseSeed";
@@ -199,14 +199,38 @@ function demoStudents(): Student[] {
     });
 
     // Missed services on a few students so the reports have something.
+    // Times and reasons are filled in because a log of bare minutes
+    // demonstrates none of what the notes are for; one date carries two
+    // INT-R misses, which is the case the old one-per-day shape couldn't
+    // hold at all.
     if (idx % 3 === 0) {
-      const missed: NonNullable<Student["missedServices"]> = {};
+      const REASONS = [
+        ["small-group phonics", "para out, no coverage"],
+        ["inclusion math", "assembly ran long"],
+        ["1:1 reading", "left early — appointment"],
+        ["social skills group", "behaviour support elsewhere"],
+      ];
+      const missed: MissedService[] = [];
       days
         .filter((_, i) => i % 7 === idx % 7)
         .forEach((d, i) => {
-          missed[d] = i % 2 === 0 ? { intr: 30 } : { genEd: 45, para: 30 };
+          const [what, why] = REASONS[(idx + i) % REASONS.length];
+          if (i % 2 === 0) {
+            missed.push({ id: `${out.id}-ms${i}a`, date: d, time: "09:15",
+              service: "intr", minutes: 30, what, why });
+            if (i % 4 === 0)
+              missed.push({ id: `${out.id}-ms${i}b`, date: d, time: "13:30",
+                service: "intr", minutes: 15,
+                what: "afternoon check-in", why: "sub unfamiliar with schedule" });
+          } else {
+            missed.push({ id: `${out.id}-ms${i}c`, date: d, time: "10:45",
+              service: "genEd", minutes: 45, what, why });
+            missed.push({ id: `${out.id}-ms${i}d`, date: d, time: "14:00",
+              service: "para", minutes: 30, what: "afternoon para support",
+              why: "pulled to cover another room" });
+          }
         });
-      out.missedServices = missed;
+      out.missedLog = missed;
     }
 
     return out;

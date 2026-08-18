@@ -97,6 +97,28 @@ export const MISSED_SERVICES: { key: MissedServiceKey; label: string }[] = [
   { key: "para", label: "Para Support" },
 ];
 
+/**
+ * One missed session. A list rather than a date→service map, because a
+ * kid can lose the same service twice in a day (pulled at 9:15, again
+ * after lunch) and each occasion has its own time and its own reason.
+ */
+export interface MissedService {
+  id: string;
+  /** ISO date it was missed. */
+  date: string;
+  /** Clock time it happened, "HH:MM" 24h as <input type="time"> gives it.
+   * Optional: a miss noticed after the fact may not have one. */
+  time?: string;
+  service: MissedServiceKey;
+  /** Minutes owed — what the comp-ed totals and District Report count. */
+  minutes: number;
+  /** What was missed, in your words ("small-group phonics"). */
+  what?: string;
+  /** Why it was missed ("para out, no coverage"). Stays on this screen —
+   * deliberately not in the District or parent reports. */
+  why?: string;
+}
+
 export type TherapyKey = "pt" | "ot" | "slp";
 export const THERAPIES: { key: TherapyKey; label: string; icon: string }[] = [
   { key: "pt", label: "PT", icon: "🦵" },
@@ -130,7 +152,11 @@ export interface Student {
   dataTrials?: Record<string, Record<string, { c: number; a: number }>>;
   /** Para note sent with a score: goalId → dateISO → text. */
   dataNotes?: Record<string, Record<string, string>>;
-  /** Missed-services log: dateISO → service → minutes owed. */
+  /** Missed-services log, newest first is a display choice — stored as
+   * logged. Replaced `missedServices` in v15. */
+  missedLog?: MissedService[];
+  /** Legacy (pre-v15): dateISO → service → minutes owed. Read only by the
+   * migration that folds it into `missedLog`. */
   missedServices?: Record<string, Partial<Record<MissedServiceKey, number>>>;
   /** Show the PT/OT/Speech routine sections on the para page (per therapy). */
   ptEnabled?: boolean;

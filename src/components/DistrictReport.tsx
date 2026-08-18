@@ -104,15 +104,14 @@ export function DistrictReport() {
     const svcByStudent = roster.map((st) => {
       const per: Record<MissedServiceKey, number> = { intr: 0, genEd: 0, para: 0 };
       let count = 0;
-      const log = st.missedServices ?? {};
-      for (const d of Object.keys(log)) {
-        if (!inRange(d, q.start, q.end)) continue;
-        for (const k of Object.keys(log[d]) as MissedServiceKey[]) {
-          per[k] += log[d][k]!;
-          svc[k].min += log[d][k]!;
-          svc[k].count += 1;
-          count += 1;
-        }
+      // Counts and minutes only: the log's "what"/"why" notes are for the
+      // teacher's own screen and deliberately never reach this report.
+      for (const m of st.missedLog ?? []) {
+        if (!inRange(m.date, q.start, q.end)) continue;
+        per[m.service] += m.minutes;
+        svc[m.service].min += m.minutes;
+        svc[m.service].count += 1;
+        count += 1;
       }
       return { st, per, count, total: per.intr + per.genEd + per.para };
     });

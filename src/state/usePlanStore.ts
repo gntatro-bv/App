@@ -25,6 +25,7 @@ import type {
   SpecialsGrid,
   StaffMember,
   StaffTime,
+  MissedService,
   MissedServiceKey,
   Student,
   TherapyKey,
@@ -256,12 +257,16 @@ interface PlanStore extends PersistedState {
    * through the roster cards, the schedule columns, and the para page. */
   moveStudent: (id: string, dir: -1 | 1) => void;
   /** Log/clear a missed service for a date (minutes owed; null removes). */
-  setMissedService: (
+  addMissedService: (
     studentId: string,
-    date: string,
-    service: MissedServiceKey,
-    minutes: number | null,
+    entry: Omit<MissedService, "id">,
   ) => void;
+  updateMissedService: (
+    studentId: string,
+    entryId: string,
+    patch: Partial<Omit<MissedService, "id">>,
+  ) => void;
+  removeMissedService: (studentId: string, entryId: string) => void;
   /** End-of-year: wipe the roster + their schedule columns. Data kept in
    * any saved backup file only. */
   clearAllStudents: () => void;
@@ -444,6 +449,31 @@ function migrateRow(r: Record<string, unknown>): SessionRow {
     materials,
     steps: { ...emptySteps(), ...(r.steps as Record<DayKey, string> | undefined) },
   };
+}
+
+/**
+ * Fold a pre-v15 `missedServices` map into the `missedLog` list.
+ *
+ * Runs from two places: the persist migration, and restoreBackup — a
+ * teacher importing last year's export file would otherwise open it to
+ * an empty log, since that file predates the list.
+ */
+function foldMissedServices(students: Student[]): Student[] {
+  return students.map((st) => {
+    if (!st.missedServices) return st;
+    const rows: MissedService[] = [];
+    for (const date of Object.keys(st.missedServices).sort())
+      for (const [service, minutes] of Object.entries(st.missedServices[date]))
+        if (minutes != null)
+          rows.push({
+            id: uid(),
+            date,
+            service: service as MissedServiceKey,
+            minutes,
+          });
+    const { missedServices: _old, ...rest } = st;
+    return { ...rest, missedLog: [...(st.missedLog ?? []), ...rows] };
+  });
 }
 
 export const usePlanStore = create<PlanStore>()(
@@ -944,18 +974,60 @@ export const usePlanStore = create<PlanStore>()(
           ),
         })),
 
-      setMissedService: (studentId, date, service, minutes) =>
+      addMissedService: (studentId, entry) =>
         set((state) => ({
-          students: state.students.map((st) => {
-            if (st.id !== studentId) return st;
-            const log = { ...(st.missedServices ?? {}) };
-            const day = { ...(log[date] ?? {}) };
-            if (minutes === null) delete day[service];
-            else day[service] = Math.max(0, minutes);
-            if (Object.keys(day).length === 0) delete log[date];
-            else log[date] = day;
-            return { ...st, missedServices: log };
-          }),
+          students: state.students.map((st) =>
+            st.id === studentId
+              ? {
+                  ...st,
+                  missedLog: [
+                    ...(st.missedLog ?? []),
+                    {
+                      ...entry,
+                      id: uid(),
+                      minutes: Math.max(0, entry.minutes),
+                    },
+                  ],
+                }
+              : st,
+          ),
+        })),
+
+      updateMissedService: (studentId, entryId, patch) =>
+        set((state) => ({
+          students: state.students.map((st) =>
+            st.id === studentId
+              ? {
+                  ...st,
+                  missedLog: (st.missedLog ?? []).map((m) =>
+                    m.id === entryId
+                      ? {
+                          ...m,
+                          ...patch,
+                          minutes:
+                            patch.minutes === undefined
+                              ? m.minutes
+                              : Math.max(0, patch.minutes),
+                        }
+                      : m,
+                  ),
+                }
+              : st,
+          ),
+        })),
+
+      removeMissedService: (studentId, entryId) =>
+        set((state) => ({
+          students: state.students.map((st) =>
+            st.id === studentId
+              ? {
+                  ...st,
+                  missedLog: (st.missedLog ?? []).filter(
+                    (m) => m.id !== entryId,
+                  ),
+                }
+              : st,
+          ),
         })),
 
       clearAllStudents: () =>
@@ -992,7 +1064,8 @@ export const usePlanStore = create<PlanStore>()(
       restoreBackup: (data) =>
         set({
           plans: data.plans,
-          students: data.students,
+          // An export from before v15 still carries the old map.
+          students: foldMissedServices(data.students),
           masterSchedule: data.masterSchedule,
           classInfo: data.classInfo,
           calendar: data.calendar ?? seedCalendar(),
@@ -1376,7 +1449,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 14,
+      version: 15,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1409,6 +1482,13 @@ export const usePlanStore = create<PlanStore>()(
       }),
       migrate: (persisted: unknown, version: number) => {
         const state = persisted as Partial<PersistedState>;
+        // v15: the missed-services log became a list, so the same service
+        // can be lost twice in a day and each occasion can carry its own
+        // time and reason. The old map had one slot per date+service and
+        // no room for either — those entries come across with the minutes
+        // intact and the new fields blank.
+        if (version < 15 && state.students)
+          state.students = foldMissedServices(state.students);
         // v10: the student day became 8:40–3:45 (28 slots). Older grids
         // stored 30 slots (8:30–4:00); drop the first and last rows so
         // painted schedules stay aligned.

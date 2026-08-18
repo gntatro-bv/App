@@ -49,6 +49,9 @@ export interface RoomState {
   students: {
     id: string;
     name: string;
+    /** The child's general-ed teacher, shown under their name on the
+     * board the same way the Program Schedule shows it. */
+    teacher?: string;
     goals: PushedGoal[];
     pt?: PtItem[];
     ot?: PtItem[];

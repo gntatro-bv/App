@@ -214,6 +214,11 @@ export function SchedulePrint({ date }: { date?: string }) {
                 )}
               </th>
             ))}
+            {/* Times again on the right — ten columns is a long way back
+                to the left edge when you are reading off paper. */}
+            <th className="w-16 border border-slate-600 p-0.5 text-[12px] leading-tight">
+              Time
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -253,6 +258,9 @@ export function SchedulePrint({ date }: { date?: string }) {
                   </td>
                 );
               })}
+              <td className="border border-slate-300 bg-slate-50 px-0.5 py-px text-center font-medium leading-none">
+                {time}
+              </td>
             </tr>
           ))}
         </tbody>

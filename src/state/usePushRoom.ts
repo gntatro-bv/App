@@ -98,6 +98,7 @@ export function usePushRoom() {
           .map((st) => ({
             id: st.id,
             name: st.name,
+            teacher: st.teacher,
             // Drop teacher-only goals; tag each with when it was last
             // assessed so the para page can float the least-recently-scored
             // goal to the top.

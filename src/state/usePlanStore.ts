@@ -81,6 +81,10 @@ export interface PersistedState {
   lastPulledAt: string;
   /** When the app snapshot was last backed up to the cloud (ISO). */
   lastCloudBackupAt: string;
+  /** `${roomId}:${goalOrItemId}` → fingerprint of the photos last
+   * uploaded for it, so a push only re-sends pictures that changed.
+   * Keying on the room id means re-issuing the link re-uploads. */
+  photoSync: Record<string, string>;
   /** Staff lunch/plan blocks per weekday. */
   staffTime: StaffTime;
   /** dateISO → teacher's got/missed record for lunch and plan. */
@@ -326,6 +330,7 @@ interface PlanStore extends PersistedState {
   ) => void;
   setSyncConfig: (cfg: SyncConfig | null) => void;
   setLastCloudBackupAt: (t: string) => void;
+  setPhotoSync: (m: Record<string, string>) => void;
   /** Merge pulled para entries into student data with attribution.
    * Entries by skipName (the teacher's own mirrored entries) advance
    * the cursor but are not re-merged. */
@@ -458,6 +463,7 @@ export const usePlanStore = create<PlanStore>()(
       syncConfig: null,
       lastPulledAt: "",
       lastCloudBackupAt: "",
+      photoSync: {},
       lastAutoSyncAt: "",
       staffTime: emptyStaffTime(),
       breakLog: {},
@@ -841,6 +847,7 @@ export const usePlanStore = create<PlanStore>()(
 
       setSyncConfig: (cfg) => set({ syncConfig: cfg }),
       setLastCloudBackupAt: (t) => set({ lastCloudBackupAt: t }),
+      setPhotoSync: (m) => set({ photoSync: m }),
       setLastAutoSyncAt: (t) => set({ lastAutoSyncAt: t }),
 
       applyParaEntries: (entries, skipName) =>
@@ -996,6 +1003,10 @@ export const usePlanStore = create<PlanStore>()(
           syncConfig: data.syncConfig ?? null,
           lastPulledAt: data.lastPulledAt ?? "",
           lastCloudBackupAt: data.lastCloudBackupAt ?? "",
+          // Deliberately not carried over: an import may come from another
+          // device whose photo rows this room has never seen. Starting
+          // empty makes the next push re-upload, which is only ever slow.
+          photoSync: {},
           staffTime: data.staffTime ?? emptyStaffTime(),
           breakLog: data.breakLog ?? {},
           buses: data.buses ?? seedRoomInfo().buses,
@@ -1365,7 +1376,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 13,
+      version: 14,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1379,6 +1390,7 @@ export const usePlanStore = create<PlanStore>()(
         syncConfig: state.syncConfig,
         lastPulledAt: state.lastPulledAt,
         lastCloudBackupAt: state.lastCloudBackupAt,
+        photoSync: state.photoSync,
         staffTime: state.staffTime,
         breakLog: state.breakLog,
         buses: state.buses,
@@ -1487,6 +1499,9 @@ export const usePlanStore = create<PlanStore>()(
           syncConfig: state.syncConfig ?? null,
           lastPulledAt: state.lastPulledAt ?? "",
           lastCloudBackupAt: state.lastCloudBackupAt ?? "",
+          // v14: photos moved out of the pushed room state into their own
+          // rows; this tracks which ones are already up there.
+          photoSync: state.photoSync ?? {},
           // v9: staff lunch/plan tracking, break log, room info, quarters.
           staffTime: state.staffTime ?? emptyStaffTime(),
           breakLog: state.breakLog ?? {},

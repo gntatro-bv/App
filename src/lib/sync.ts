@@ -2,6 +2,7 @@ import type { GoalDef, PtItem } from "../types";
 import {
   DEMO,
   demoEntriesForDate,
+  demoGoalPhotos,
   demoInsertEntries,
   demoRoomState,
 } from "./demo";
@@ -19,7 +20,9 @@ import {
  * device in the ROOM state — it carries first names and goal labels only.
  * The teacher's cloud backup (full app snapshot, including full names) is
  * stored under a separate unguessable row id (backupId) that stays on the
- * teacher's device and never appears in para links.
+ * teacher's device and never appears in para links. Goal photos live in
+ * their own rows, keyed by a hash of the room id + the goal id, so the
+ * room state stays small enough to poll all day.
  */
 
 export interface SyncConfig {
@@ -35,8 +38,18 @@ export interface SyncConfig {
 }
 
 /** A goal as the para page needs it: the definition plus the last date it
- * was assessed, so the page can order least-recently-scored goals first. */
-export type PushedGoal = GoalDef & { lastAssessed?: string };
+ * was assessed, so the page can order least-recently-scored goals first.
+ *
+ * Photos are deliberately NOT here — see the photo-row helpers below. */
+export type PushedGoal = Omit<GoalDef, "photos"> & {
+  lastAssessed?: string;
+  /** How many example photos this goal has, so the ⓘ button can promise
+   * them before they are fetched. */
+  photoCount?: number;
+};
+
+/** A routine task as the para page needs it — photos likewise stripped. */
+export type PushedPtItem = Omit<PtItem, "photos"> & { photoCount?: number };
 
 /** What paras need to run their screen: names to pick + goals to score. */
 export interface RoomState {
@@ -53,9 +66,9 @@ export interface RoomState {
      * board the same way the Program Schedule shows it. */
     teacher?: string;
     goals: PushedGoal[];
-    pt?: PtItem[];
-    ot?: PtItem[];
-    slp?: PtItem[];
+    pt?: PushedPtItem[];
+    ot?: PushedPtItem[];
+    slp?: PushedPtItem[];
   }[];
   pushedAt: string;
   /** The teacher's name, so "ask the teacher" can name them instead. The
@@ -269,6 +282,94 @@ export async function fetchOwnEntriesToday(
   );
   if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
   return (await res.json()) as ParaEntry[];
+}
+
+/**
+ * Example photos, kept OUT of the room state.
+ *
+ * They are by far the heaviest thing the app stores — a 900px JPEG data
+ * URL runs 70–140KB, and a caseload's worth came to 1.6MB, which was 99%
+ * of the room payload. The board re-reads that payload every few minutes
+ * and never looks at a photo, so the whole caseload's pictures were being
+ * pulled down all day to draw a timetable. Now each owner's photos sit in
+ * their own row and are fetched once, on the tap that opens the ⓘ sheet.
+ *
+ * The row id is derived from the room id rather than stored: `rooms.id`
+ * is a uuid, so a compound key would need a schema change the teacher
+ * would have to run by hand. Whoever holds the room can compute it and
+ * nobody else can guess it — the same capability the link already grants.
+ */
+const PHOTO_NS = "sped-planner-photos";
+
+export async function photoRowId(
+  roomId: string,
+  ownerId: string,
+): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`${PHOTO_NS}:${roomId}:${ownerId}`),
+  );
+  const b = [...new Uint8Array(digest).slice(0, 16)];
+  b[6] = (b[6] & 0x0f) | 0x50; // version nibble
+  b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
+  const hex = b.map((n) => n.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** Tagged like the backup row so a stray read can't mistake it for one. */
+export interface PhotoRow {
+  kind: "photos";
+  photos: string[];
+}
+
+/** Upsert one goal's (or routine item's) photos into its own row. */
+export async function pushGoalPhotos(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  ownerId: string,
+  photos: string[],
+): Promise<void> {
+  const state: PhotoRow = { kind: "photos", photos };
+  const res = await fetch(rest(cfg, "rooms"), {
+    method: "POST",
+    headers: { ...headers(cfg), Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify([
+      {
+        id: await photoRowId(cfg.roomId, ownerId),
+        state,
+        updated_at: new Date().toISOString(),
+      },
+    ]),
+  });
+  if (!res.ok) throw new Error(`Photo upload failed (${res.status})`);
+}
+
+/** Drop the row for an owner whose photos were all removed. */
+export async function deleteGoalPhotos(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  ownerId: string,
+): Promise<void> {
+  const id = await photoRowId(cfg.roomId, ownerId);
+  const res = await fetch(rest(cfg, `rooms?id=eq.${id}`), {
+    method: "DELETE",
+    headers: headers(cfg),
+  });
+  if (!res.ok) throw new Error(`Photo cleanup failed (${res.status})`);
+}
+
+/** One owner's photos, fetched when their directions are actually opened. */
+export async function fetchGoalPhotos(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  ownerId: string,
+): Promise<string[]> {
+  if (DEMO) return demoGoalPhotos(ownerId);
+  const id = await photoRowId(cfg.roomId, ownerId);
+  const res = await fetch(rest(cfg, `rooms?id=eq.${id}&select=state`), {
+    headers: headers(cfg),
+  });
+  if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+  const rows = (await res.json()) as { state: PhotoRow }[];
+  const state = rows[0]?.state;
+  return state?.kind === "photos" ? state.photos : [];
 }
 
 /** Wrapper stored in the backup row so it can't be mistaken for a room. */

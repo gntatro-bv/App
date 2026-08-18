@@ -9,10 +9,12 @@ import { NoteBadge } from "./NoteBadge";
 import {
   decodeParaConfig,
   fetchEntriesForDate,
+  fetchGoalPhotos,
   fetchRoomState,
   insertEntries,
   type ParaEntry as Entry,
   type RoomState,
+  type SyncConfig,
 } from "../lib/sync";
 
 /** Percent shown for a run of +/− taps: round(100 · correct / attempts). */
@@ -330,12 +332,14 @@ function EntryScreen({
     () => loadJSON<Entry[]>(OUTBOX_KEY) ?? [],
   );
   const [status, setStatus] = useState("");
-  /** ⓘ popup content: directions, photos, and/or a video for one task. */
+  /** ⓘ popup content. Photos are named, not carried: the sheet fetches
+   * them on open so the room state stays small. */
   const [help, setHelp] = useState<{
     title: string;
+    ownerId: string;
     directions?: string;
     videoUrl?: string;
-    photos?: string[];
+    photoCount?: number;
   } | null>(null);
 
   const student = room.students.find((s) => s.id === studentId);
@@ -827,13 +831,14 @@ function EntryScreen({
                 note={goalNotes[g.id] ?? ""}
                 onNote={(v) => setGoalNotes({ ...goalNotes, [g.id]: v })}
                 onHelp={
-                  g.directions?.trim() || g.videoUrl?.trim() || g.photos?.length
+                  g.directions?.trim() || g.videoUrl?.trim() || g.photoCount
                     ? () =>
                         setHelp({
                           title: g.label,
+                          ownerId: g.id,
                           directions: g.directions,
                           videoUrl: g.videoUrl,
-                          photos: g.photos,
+                          photoCount: g.photoCount,
                         })
                     : undefined
                 }
@@ -933,7 +938,7 @@ function EntryScreen({
                     <span className="text-sm font-semibold">{p.label}</span>
                     {(p.directions?.trim() ||
                       p.videoUrl?.trim() ||
-                      p.photos?.length) && (
+                      p.photoCount) && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -941,9 +946,10 @@ function EntryScreen({
                           e.stopPropagation();
                           setHelp({
                             title: p.label,
+                            ownerId: p.id,
                             directions: p.directions,
                             videoUrl: p.videoUrl,
-                            photos: p.photos,
+                            photoCount: p.photoCount,
                           });
                         }}
                         title="Directions"
@@ -1074,28 +1080,102 @@ function EntryScreen({
         </div>
       )}
 
-      {help && <HelpSheet {...help} onClose={() => setHelp(null)} />}
+      {help && (
+        <HelpSheet {...help} cfg={cfg} onClose={() => setHelp(null)} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * One example photo, or the space it will occupy while it loads. The
+ * placeholder is 3:2 — the shape a downscaled phone photo lands in — so
+ * the directions do not jump around when the picture arrives.
+ *
+ * Module level on purpose: declared inside HelpSheet it would be a new
+ * component type on every render, remounting the <img> and re-fetching
+ * the picture each time.
+ */
+function HelpPic({
+  src,
+  alt,
+  failed,
+}: {
+  src: string;
+  alt: string;
+  failed: boolean;
+}) {
+  if (src)
+    return (
+      <img
+        src={src}
+        alt={alt}
+        className="w-full rounded border border-slate-200 object-contain"
+      />
+    );
+  return (
+    <div className="flex aspect-[3/2] w-full items-center justify-center rounded border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-400">
+      {failed ? "Photo didn't load" : "Loading photo…"}
     </div>
   );
 }
 
 /** The ⓘ popup: directions with photos placed at their [photo N] tags,
- * plus an embedded video model. */
+ * plus an embedded video model.
+ *
+ * The photos are fetched here rather than shipped in the room state —
+ * they are big, and most sheets are never opened. `photoCount` comes
+ * down with the goal, so the slots can be held open at the right size
+ * while they load instead of the text jumping when they arrive. */
 function HelpSheet({
   title,
+  ownerId,
   directions,
   videoUrl,
-  photos,
+  photoCount,
+  cfg,
   onClose,
 }: {
   title: string;
+  ownerId: string;
   directions?: string;
   videoUrl?: string;
-  photos?: string[];
+  photoCount?: number;
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">;
   onClose: () => void;
 }) {
   const embed = videoUrl?.trim() ? videoEmbedUrl(videoUrl.trim()) : null;
-  const pics = photos ?? [];
+  const [loaded, setLoaded] = useState<string[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const want = photoCount ?? 0;
+
+  useEffect(() => {
+    if (!want) return;
+    let off = false;
+    setLoaded(null);
+    setFailed(false);
+    fetchGoalPhotos(cfg, ownerId)
+      .then((p) => {
+        if (off) return;
+        setLoaded(p);
+        // Fewer than promised means the row isn't up yet — most likely
+        // the teacher hasn't pushed since photos moved out of the room
+        // state. Say so in the slot rather than leaving a bare marker.
+        if (p.length < want) setFailed(true);
+      })
+      .catch(() => !off && setFailed(true));
+    return () => {
+      off = true;
+    };
+  }, [cfg, ownerId, want]);
+
+  // Until they land, stand in placeholders so the "Photo N:" markers
+  // still resolve and the directions read in the right order. Padded to
+  // the promised count so a short answer keeps its slots too.
+  const pics: string[] = Array.from(
+    { length: Math.max(want, loaded?.length ?? 0) },
+    (_, i) => loaded?.[i] ?? "",
+  );
 
   // "Photo N:" lines place the matching picture right there, with any
   // text after the colon shown as its caption. Legacy [photo N] tags
@@ -1133,11 +1213,11 @@ function HelpSheet({
         );
       }
       blocks.push(
-        <img
+        <HelpPic
           key={`p${li}`}
           src={pics[idx]}
           alt={`${title} example ${m[1]}`}
-          className="w-full rounded border border-slate-200 object-contain"
+          failed={failed}
         />,
       );
     } else {
@@ -1161,11 +1241,11 @@ function HelpSheet({
           <div className="mb-3 flex flex-col gap-2">
             {blocks}
             {extras.map((src, i) => (
-              <img
+              <HelpPic
                 key={`x${i}`}
                 src={src}
                 alt={`${title} example`}
-                className="w-full rounded border border-slate-200 object-contain"
+                failed={failed}
               />
             ))}
           </div>

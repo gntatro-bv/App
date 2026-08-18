@@ -1,6 +1,8 @@
 import { useCallback } from "react";
 import { usePlanStore } from "./usePlanStore";
 import {
+  deleteGoalPhotos,
+  pushGoalPhotos,
   pushRoomState,
   type RoomScheduleBlock,
   type RoomState,
@@ -11,6 +13,28 @@ import { effectiveDaySchedule, mergeStudentDay } from "../lib/scheduling";
 import { serviceLabel } from "../lib/colors";
 import { MORSE_SEED } from "../lib/morseSeed";
 import { entriesFor, specialsLabels } from "../lib/specials";
+
+/**
+ * A cheap fingerprint of one owner's photos. Only used to notice a
+ * change, so speed matters and collision resistance does not.
+ */
+function photoHash(photos: string[]): string {
+  let h = 0x811c9dc5;
+  const joined = photos.join("\u0000");
+  for (let i = 0; i < joined.length; i++) {
+    h ^= joined.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${joined.length.toString(36)}.${(h >>> 0).toString(36)}`;
+}
+
+/** Photos out, a count in — what the para page gets in the room state. */
+function stripPhotos<T extends { photos?: string[] }>(
+  o: T,
+): Omit<T, "photos"> & { photoCount?: number } {
+  const { photos, ...rest } = o;
+  return photos?.length ? { ...rest, photoCount: photos.length } : rest;
+}
 
 /**
  * Building and sending what paras see. This lives outside the Sync panel
@@ -110,11 +134,23 @@ export function usePushRoom() {
                 const dates = Object.keys(st.data?.[g.id] ?? {}).sort();
                 const lastAssessed =
                   dates.length > 0 ? dates[dates.length - 1] : undefined;
-                return { ...g, lastAssessed };
+                // Photos are the one thing that does NOT travel here —
+                // they are 99% of the bytes and the board never reads
+                // them. They come down per goal when a ⓘ sheet opens.
+                return { ...stripPhotos(g), lastAssessed };
               }),
-            pt: st.ptEnabled && st.ptItems?.length ? st.ptItems : undefined,
-            ot: st.otEnabled && st.otItems?.length ? st.otItems : undefined,
-            slp: st.slpEnabled && st.slpItems?.length ? st.slpItems : undefined,
+            pt:
+              st.ptEnabled && st.ptItems?.length
+                ? st.ptItems.map(stripPhotos)
+                : undefined,
+            ot:
+              st.otEnabled && st.otItems?.length
+                ? st.otItems.map(stripPhotos)
+                : undefined,
+            slp:
+              st.slpEnabled && st.slpItems?.length
+                ? st.slpItems.map(stripPhotos)
+                : undefined,
           })),
         pushedAt: new Date().toISOString(),
         hideScored: paraHideScored,
@@ -125,10 +161,53 @@ export function usePushRoom() {
     [buildSchedule, paraHideScored, plans, staff, students, syncConfig],
   );
 
+  /**
+   * Send any photo whose row is missing or out of date, and clear the
+   * row of anything whose photos were all deleted. Fingerprints of what
+   * is already up there are kept in the store, so pushing twice in a row
+   * uploads nothing — otherwise every push would re-send megabytes over
+   * school wifi just to redraw the same board.
+   */
+  const pushPhotos = useCallback(async () => {
+    if (!syncConfig) return;
+    const seen = usePlanStore.getState().photoSync;
+    const next = { ...seen };
+    const owners: { id: string; photos: string[] }[] = [];
+    for (const st of students.filter((x) => !x.archived)) {
+      for (const g of st.goals) owners.push({ id: g.id, photos: g.photos ?? [] });
+      for (const it of [
+        ...(st.ptItems ?? []),
+        ...(st.otItems ?? []),
+        ...(st.slpItems ?? []),
+      ])
+        owners.push({ id: it.id, photos: it.photos ?? [] });
+    }
+    for (const { id, photos } of owners) {
+      const key = `${syncConfig.roomId}:${id}`;
+      const hash = photos.length ? photoHash(photos) : "";
+      if ((seen[key] ?? "") === hash) continue;
+      // One owner failing (a huge photo, a flaky moment) must not stop
+      // the rest: the room state itself is already up, and the next push
+      // retries whatever is still unrecorded.
+      try {
+        if (photos.length) await pushGoalPhotos(syncConfig, id, photos);
+        else await deleteGoalPhotos(syncConfig, id);
+        if (hash) next[key] = hash;
+        else delete next[key];
+      } catch {
+        delete next[key];
+      }
+    }
+    usePlanStore.getState().setPhotoSync(next);
+  }, [students, syncConfig]);
+
   const push = useCallback(async () => {
     if (!syncConfig) throw new Error("no room configured");
     await pushRoomState(syncConfig, buildRoomState());
-  }, [buildRoomState, syncConfig]);
+    // After the room state, never before: paras get a working page even
+    // if the pictures are still going up.
+    await pushPhotos();
+  }, [buildRoomState, pushPhotos, syncConfig]);
 
-  return { ready: !!syncConfig, push, buildRoomState, buildSchedule };
+  return { ready: !!syncConfig, push, pushPhotos, buildRoomState, buildSchedule };
 }

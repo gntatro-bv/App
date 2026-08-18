@@ -541,8 +541,12 @@ export function demoInsertEntries(entries: ParaEntry[]): void {
   );
 }
 
-export const demoEntriesForDate = (date: string): ParaEntry[] =>
-  readJSON<ParaEntry[]>(DEMO_ENTRIES_KEY, []).filter((e) => e.date === date);
+/** Mirrors the real query, `since` filter included, so the demo exercises
+ * the same incremental path the para phones use. */
+export const demoEntriesForDate = (date: string, since = ""): ParaEntry[] =>
+  readJSON<ParaEntry[]>(DEMO_ENTRIES_KEY, []).filter(
+    (e) => e.date === date && (!since || (e.created_at ?? "") > since),
+  );
 
 /** Wipe the demo back to its opening state. */
 export function resetDemo(): void {

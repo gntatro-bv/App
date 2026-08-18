@@ -19,9 +19,10 @@ appear. What needs doing by hand:
   notes. The demo must contain no real name anywhere, including inside
   form-field values, which is where the bus names hid.
 - **New sync calls.** The para demo has no backend: `fetchRoomState`,
-  `insertEntries`, and `fetchEntriesForDate` in `src/lib/sync.ts` each
-  branch on `DEMO` and read local storage instead. A fourth network call
-  needs the same treatment or the para demo will hang on it.
+  `insertEntries`, `fetchEntriesForDate`, and `fetchGoalPhotos` in
+  `src/lib/sync.ts` each branch on `DEMO` and read local storage instead.
+  A fifth network call needs the same treatment or the para demo will
+  hang on it.
 - **New persisted state.** `demoState()` returns the opening classroom;
   add the field there if the demo should show something other than the
   default.
@@ -37,6 +38,21 @@ appear. What needs doing by hand:
 The demo e2e (scratchpad `demo-e2e.mjs`) sweeps every page for real names
 and checks that the real storage slot is untouched. Re-run it after
 changes that touch data.
+
+## Watch what the room state costs
+
+Supabase bills egress, and the room state is **polled all day** — by
+every para phone and by the board, which is the thing most likely to be
+left open from 8:40 to 3:45. Anything added to `RoomState` is therefore
+multiplied by a few hundred fetches a day.
+
+Goal photos taught this the hard way: as data URLs inside `goals` they
+were 99% of a 1.66MB payload and ran up ~15GB in a month, to draw a
+board that never reads a photo. They now live in their own rows
+(`pushGoalPhotos` / `fetchGoalPhotos`, keyed by a hash of room id + goal
+id) and load on the tap that opens the ⓘ sheet. Before putting anything
+bulky in the room state, ask whether the board needs it — and if only
+one screen does, fetch it from that screen instead.
 
 ## Verify by driving the app
 

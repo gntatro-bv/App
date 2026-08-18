@@ -49,7 +49,12 @@ export function ScheduleBoard() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 60_000);
+    // Five minutes, not one. A wall schedule changes when the teacher
+    // pushes it — a handful of times a day — and this board is the thing
+    // most likely to be left open from 8:40 to 3:45, so its poll rate is
+    // multiplied by every hour it hangs there. Focus still refetches, so
+    // walking up to the screen gets you the current version anyway.
+    const timer = setInterval(load, 5 * 60_000);
     const onFocus = () => load();
     window.addEventListener("focus", onFocus);
     return () => {

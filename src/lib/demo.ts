@@ -216,6 +216,59 @@ function demoStudents(): Student[] {
 /** Therapy routines across several kids so the PT / OT / Speech-Language
  * sections have something to show on the student cards and the para page.
  * Each entry is [studentId, therapy, items]. */
+/**
+ * Two invented "example photos" for the ⓘ sheet. Drawn as SVG rather
+ * than shipped as JPEGs: the demo needs to show that photos load on the
+ * tap that opens directions, and a fixture with no photos in it would
+ * demonstrate exactly nothing. No real classroom, no real child.
+ */
+const svgPhoto = (title: string, body: string): string =>
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300">` +
+      `<rect width="480" height="300" fill="#eef2ff"/>` +
+      `<rect x="12" y="12" width="456" height="276" rx="10" fill="#fff" stroke="#c7d2fe" stroke-width="3"/>` +
+      `<text x="240" y="64" text-anchor="middle" font-family="system-ui,sans-serif" font-size="26" font-weight="700" fill="#3730a3">${title}</text>` +
+      body +
+      `</svg>`,
+  );
+
+/** ownerId → the photos that owner's ⓘ sheet loads on demand. */
+const DEMO_PHOTOS: Record<string, string[]> = {
+  "pt-stand": [
+    svgPhoto(
+      "Stander — straps",
+      `<rect x="150" y="100" width="180" height="120" rx="8" fill="#e0e7ff" stroke="#6366f1" stroke-width="3"/>` +
+        `<rect x="168" y="128" width="144" height="16" rx="8" fill="#6366f1"/>` +
+        `<rect x="168" y="176" width="144" height="16" rx="8" fill="#6366f1"/>` +
+        `<text x="240" y="252" text-anchor="middle" font-family="system-ui,sans-serif" font-size="17" fill="#4338ca">chest strap, then hips</text>`,
+    ),
+    svgPhoto(
+      "Tray height",
+      `<rect x="120" y="150" width="240" height="14" rx="7" fill="#6366f1"/>` +
+        `<path d="M175 150 v-42 M325 150 v-42" stroke="#818cf8" stroke-width="7" stroke-linecap="round"/>` +
+        `<text x="240" y="212" text-anchor="middle" font-family="system-ui,sans-serif" font-size="17" fill="#4338ca">level with the elbows</text>`,
+    ),
+  ],
+};
+
+/** The demo has no backend; photos come straight from the fixture. */
+export const demoGoalPhotos = (ownerId: string): string[] =>
+  DEMO_PHOTOS[ownerId] ?? [];
+
+/** Swap a photo array for its count — what actually gets "pushed". */
+export function stripPhotos<T extends { photos?: string[] }>(
+  o: T,
+): Omit<T, "photos"> & { photoCount?: number } {
+  const { photos, ...rest } = o;
+  return photos?.length ? { ...rest, photoCount: photos.length } : rest;
+}
+
+/** Directions to hang the ⓘ button off, for the owners that have photos. */
+const DEMO_DIRECTIONS: Record<string, string> = {
+  "pt-stand": "Chest strap first, then hips — never the other way round.\nPhoto 1: straps in order\nStop at 20 minutes even if it is going well.\nPhoto 2: tray at elbow height",
+};
+
 const ROUTINES: [
   string,
   "pt" | "ot" | "slp",
@@ -272,17 +325,22 @@ function withRoutines(students: Student[]): Student[] {
           ? { [yesterday]: { by: who } }
           : { [today]: { by: who } };
     });
+    const withHelp = items.map((it) =>
+      DEMO_PHOTOS[it.id]
+        ? { ...it, directions: DEMO_DIRECTIONS[it.id], photos: DEMO_PHOTOS[it.id] }
+        : it,
+    );
     if (therapy === "pt") {
       st.ptEnabled = true;
-      st.ptItems = items;
+      st.ptItems = withHelp;
       st.ptLog = log;
     } else if (therapy === "ot") {
       st.otEnabled = true;
-      st.otItems = items;
+      st.otItems = withHelp;
       st.otLog = log;
     } else {
       st.slpEnabled = true;
-      st.slpItems = items;
+      st.slpItems = withHelp;
       st.slpLog = log;
     }
   }
@@ -428,10 +486,12 @@ function buildDemoRoom(): RoomState {
       id: st.id,
       name: st.name,
       teacher: st.teacher,
-      goals: st.goals.filter((g) => !g.teacherOnly),
-      pt: st.ptEnabled ? st.ptItems : undefined,
-      ot: st.otEnabled ? st.otItems : undefined,
-      slp: st.slpEnabled ? st.slpItems : undefined,
+      // Photos are stripped here exactly as the real push strips them,
+      // so the demo exercises the same fetch-on-open path paras get.
+      goals: st.goals.filter((g) => !g.teacherOnly).map(stripPhotos),
+      pt: st.ptEnabled ? st.ptItems?.map(stripPhotos) : undefined,
+      ot: st.otEnabled ? st.otItems?.map(stripPhotos) : undefined,
+      slp: st.slpEnabled ? st.slpItems?.map(stripPhotos) : undefined,
     })),
     pushedAt: new Date().toISOString(),
     schedule: {

@@ -62,6 +62,14 @@ every phone was ~600MB/month on its own. Photos fetched for the ⓘ sheet
 are cached for the life of the page (`photoCache`), because the sheet
 unmounts on close and a para opens the same one all day.
 
+## The board and the para page share one grid
+
+`ScheduleGrid` draws today's schedule as students × time, and both the
+view-only board and the para page's "Everyone" tab render it — same
+columns, staff colours, absent blackout and current-half-hour band, with
+`dense` the only difference (a phone, not a wall). A change to how the
+day is displayed belongs in that component, not in either screen.
+
 ## Verify by driving the app
 
 Changes get checked with Playwright against `npm run preview`, not by

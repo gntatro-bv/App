@@ -1,5 +1,43 @@
 @tailwind base;
 @tailwind components;
+
+/*
+ * Setting colors.
+ *
+ * These are deliberately plain CSS rather than `@layer components`. The class
+ * names are only ever built at runtime (`setting-${kind}`), so Tailwind's
+ * content scanner never sees the literal strings — inside a layer it strips
+ * every one of them from the production build and blocks render white.
+ *
+ * They sit above `@tailwind utilities` so utility classes on the same element
+ * (e.g. the indigo drop-target highlight) still win.
+ */
+.setting-gen-ed {
+  background-color: #d1fae5;
+  border-color: #34d399;
+}
+/* RSP / SpEd resource — bright orange, the one that has to stand out. */
+.setting-sped {
+  background-color: #fb923c;
+  border-color: #ea580c;
+}
+.setting-ot {
+  background-color: #ede9fe;
+  border-color: #a78bfa;
+}
+.setting-speech {
+  background-color: #ffe4e6;
+  border-color: #fb7185;
+}
+.setting-lunch {
+  background-color: #e2e8f0;
+  border-color: #94a3b8;
+}
+.setting-specials {
+  background-color: #e0f2fe;
+  border-color: #38bdf8;
+}
+
 @tailwind utilities;
 
 @layer base {
@@ -13,21 +51,22 @@
   }
 }
 
-@layer components {
-  .setting-gen-ed { @apply bg-emerald-100 border-emerald-400; }
-  .setting-sped { @apply bg-indigo-100 border-indigo-400; }
-  .setting-ot { @apply bg-amber-100 border-amber-400; }
-  .setting-speech { @apply bg-rose-100 border-rose-400; }
-  .setting-lunch { @apply bg-slate-200 border-slate-400; }
-  .setting-specials { @apply bg-sky-100 border-sky-400; }
-}
-
 @media print {
   .no-print { display: none !important; }
   .print-only { display: block !important; }
   @page { size: letter; margin: 0.5in; }
   body { @apply bg-white; }
   .block-card { break-inside: avoid; }
+  /* Browsers drop background fills when printing unless asked not to. */
+  .setting-gen-ed,
+  .setting-sped,
+  .setting-ot,
+  .setting-speech,
+  .setting-lunch,
+  .setting-specials {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }
 
 .print-only { display: none; }

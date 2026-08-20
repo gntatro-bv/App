@@ -1,6 +1,7 @@
 import { useScheduleStore } from "../state/useScheduleStore";
 import { DAYS } from "../domain/constants";
 import type { Warning } from "../domain/types";
+import { paraPrintHref, studentPrintHref } from "../app/routes";
 
 interface Props {
   route: "schedule" | "roster" | "print-student" | "print-para";
@@ -59,13 +60,13 @@ export default function TopBar({ route, warnings }: Props) {
           <div className="absolute right-0 top-full hidden group-hover:block bg-white border rounded shadow z-10 w-56 max-h-96 overflow-auto">
             <div className="px-2 py-1 text-xs text-slate-500">Students</div>
             {students.map((s) => (
-              <a key={s.id} href={`#/print/student/${s.id}`} className="block px-2 py-1 hover:bg-slate-100">
+              <a key={s.id} href={studentPrintHref(s.id)} className="block px-2 py-1 hover:bg-slate-100">
                 {s.name}
               </a>
             ))}
             <div className="px-2 py-1 text-xs text-slate-500 border-t">Paras</div>
             {paras.map((p) => (
-              <a key={p.id} href={`#/print/para/${p.id}`} className="block px-2 py-1 hover:bg-slate-100">
+              <a key={p.id} href={paraPrintHref(p.id)} className="block px-2 py-1 hover:bg-slate-100">
                 {p.name}
               </a>
             ))}

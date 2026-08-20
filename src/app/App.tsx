@@ -12,29 +12,18 @@ import BlockDrawer from "../components/drawers/BlockDrawer";
 import RosterEditor from "../components/roster/RosterEditor";
 import StudentDayPrint from "../components/print/StudentDayPrint";
 import ParaDayPrint from "../components/print/ParaDayPrint";
-
-type Route =
-  | { name: "schedule" }
-  | { name: "roster" }
-  | { name: "print-student"; id: string }
-  | { name: "print-para"; id: string };
-
-function parseHash(): Route {
-  const h = window.location.hash.replace(/^#/, "");
-  if (h.startsWith("/roster")) return { name: "roster" };
-  const ps = h.match(/^\/print\/student\/(.+)$/);
-  if (ps) return { name: "print-student", id: ps[1] };
-  const pp = h.match(/^\/print\/para\/(.+)$/);
-  if (pp) return { name: "print-para", id: pp[1] };
-  return { name: "schedule" };
-}
+import { parseRoute, type Route } from "./routes";
 
 export default function App() {
-  const [route, setRoute] = useState<Route>(parseHash());
+  const [route, setRoute] = useState<Route>(parseRoute());
   useEffect(() => {
-    const onHash = () => setRoute(parseHash());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    const onNavigate = () => setRoute(parseRoute());
+    window.addEventListener("hashchange", onNavigate);
+    window.addEventListener("popstate", onNavigate);
+    return () => {
+      window.removeEventListener("hashchange", onNavigate);
+      window.removeEventListener("popstate", onNavigate);
+    };
   }, []);
 
   const schedule = useScheduleStore((s) => s.schedule);

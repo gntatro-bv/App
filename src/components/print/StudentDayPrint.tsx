@@ -1,6 +1,7 @@
 import { useScheduleStore } from "../../state/useScheduleStore";
 import { DAYS } from "../../domain/constants";
 import { blockDurationMin, formatTime12, slotToMinutes } from "../../domain/timeUtils";
+import { scheduleHref } from "../../app/routes";
 
 export default function StudentDayPrint({ studentId }: { studentId: string }) {
   const student = useScheduleStore((s) => s.roster.students.find((x) => x.id === studentId));
@@ -9,12 +10,12 @@ export default function StudentDayPrint({ studentId }: { studentId: string }) {
   const appSettings = useScheduleStore((s) => s.appSettings);
   const paras = useScheduleStore((s) => s.roster.paras);
 
-  if (!student) return <p className="p-4">Student not found. <a className="text-indigo-700" href="#/">Back</a></p>;
+  if (!student) return <p className="p-4">Student not found. <a className="text-indigo-700" href={scheduleHref()}>Back</a></p>;
 
   return (
     <div className="p-6 max-w-3xl mx-auto">
       <div className="no-print mb-3 flex justify-between">
-        <a href="#/" className="text-indigo-700 text-sm">← Back to schedule</a>
+        <a href={scheduleHref()} className="text-indigo-700 text-sm">← Back to schedule</a>
         <button className="px-3 py-1 bg-slate-900 text-white rounded text-sm" onClick={() => window.print()}>
           Print
         </button>

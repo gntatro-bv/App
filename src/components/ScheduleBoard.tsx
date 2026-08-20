@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { decodeParaConfig, fetchRoomState, type RoomState } from "../lib/sync";
 import { fmtWhen, todayISO } from "../lib/days";
 import { formatDate } from "../lib/scheduling";
-import { textOn } from "../lib/colors";
-import { fmtTime, layoutBoard } from "../lib/board";
+import { ScheduleGrid } from "./ScheduleGrid";
 import { DEMO } from "../lib/demo";
 
 type Cfg = { url: string; anonKey: string; roomId: string };
@@ -25,12 +24,6 @@ export function ScheduleBoard() {
   const [room, setRoom] = useState<RoomState | null>(null);
   const [error, setError] = useState("");
   const [fetchedAt, setFetchedAt] = useState<string>("");
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(t);
-  }, []);
-
   const load = useCallback(async () => {
     if (!cfg) return;
     try {
@@ -87,18 +80,6 @@ export function ScheduleBoard() {
   const blocks = fresh ? sched!.blocks : [];
   const colors = sched?.staffColors ?? {};
 
-  // Columns = students (roster order); rows = one shared time axis, with
-  // long blocks spanning the rows they cover.
-  const cols = room.students.map((s) => s.name);
-  const teacherOf: Record<string, string | undefined> = Object.fromEntries(
-    room.students.map((s) => [s.name, s.teacher]),
-  );
-  const { rows, cells } = layoutBoard(blocks, cols, (b) => b.student);
-
-  const halfStart = Math.floor((now.getHours() * 60 + now.getMinutes()) / 30) * 30;
-  const liveRow = (row: { from: number; to: number }) =>
-    row.from < halfStart + 30 && row.to > halfStart;
-
   const absentIds =
     room.pushedAt?.slice(0, 10) === today ? room.absentToday ?? [] : [];
   const absentNames = new Set(
@@ -126,7 +107,7 @@ export function ScheduleBoard() {
         </p>
       )}
 
-      {!fresh || rows.length === 0 ? (
+      {!fresh || blocks.length === 0 ? (
         <p className="rounded-lg border border-slate-200 bg-white p-8 text-center text-slate-500">
           {fresh
             ? "No schedule for today."
@@ -135,112 +116,12 @@ export function ScheduleBoard() {
               : "Today's schedule hasn't been pushed yet — ask the teacher to push it."}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-300 bg-white">
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-800 text-white">
-                <th className="sticky left-0 z-10 border border-slate-700 bg-slate-800 p-1.5">
-                  Time
-                </th>
-                {cols.map((c) => (
-                  <th
-                    key={c}
-                    className={`border border-slate-700 p-1.5 ${
-                      absentNames.has(c) ? "text-slate-400 line-through" : ""
-                    }`}
-                  >
-                    {c}
-                    {absentNames.has(c) ? " · abs" : ""}
-                    {teacherOf[c] && (
-                      <div className="text-[10px] font-normal text-slate-300">
-                        {teacherOf[c]}
-                      </div>
-                    )}
-                  </th>
-                ))}
-                {/* Times again on the right: on a wide board the left
-                    column is a long way from the last student. */}
-                <th className="border border-slate-700 p-1.5">Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, ri) => {
-                const live = liveRow(row);
-                return (
-                <tr key={row.from} className={live ? "bg-slate-300" : ""}>
-                  <td
-                    className={`sticky left-0 z-10 whitespace-nowrap border border-slate-200 p-1.5 text-center tabular-nums ${
-                      live
-                        ? "bg-slate-300 font-bold text-slate-900"
-                        : "bg-slate-50 font-medium"
-                    }`}
-                  >
-                    {fmtTime(row.from)}–{fmtTime(row.to)}
-                  </td>
-                  {cols.map((c) => {
-                    const cell = cells.get(c)?.get(ri);
-                    // null = a block from an earlier row is still covering
-                    // this column, so this row contributes no <td>.
-                    if (cell === null) return null;
-                    if (!cell)
-                      return (
-                        <td
-                          key={c}
-                          className="border border-slate-200 p-1 text-center align-middle leading-tight"
-                        />
-                      );
-                    return (
-                      <td
-                        key={c}
-                        rowSpan={cell.span}
-                        // h-px lets the inner h-full resolve: the row
-                        // layout gives the cell its real height, and the
-                        // block then stretches to fill it rather than
-                        // floating as a chip with dead space around it.
-                        className="h-px border border-slate-200 p-1 text-center align-middle leading-tight"
-                      >
-                        <div className="flex h-full flex-col gap-1">
-                        {cell.blocks.map((b, i) => {
-                          const bg = b.staff ? colors[b.staff] : undefined;
-                          return (
-                            <div
-                              key={i}
-                              className="flex flex-1 flex-col justify-center rounded px-1 py-0.5"
-                              style={
-                                bg
-                                  ? { background: bg, color: textOn(bg) }
-                                  : undefined
-                              }
-                            >
-                              <div className="font-semibold">{b.activity}</div>
-                              {(b.staff || b.service) && (
-                                <div className="text-[10px] opacity-80">
-                                  {b.service ? `${b.service} · ` : ""}
-                                  {b.staff}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                        </div>
-                      </td>
-                    );
-                  })}
-                  <td
-                    className={`whitespace-nowrap border border-slate-200 p-1.5 text-center tabular-nums ${
-                      live
-                        ? "bg-slate-300 font-bold text-slate-900"
-                        : "bg-slate-50 font-medium"
-                    }`}
-                  >
-                    {fmtTime(row.from)}–{fmtTime(row.to)}
-                  </td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <ScheduleGrid
+          blocks={blocks}
+          students={room.students}
+          colors={colors}
+          absentNames={absentNames}
+        />
       )}
     </div>
   );

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GoalDef } from "../types";
 import { THERAPIES } from "../types";
 import { fmtWhen, todayISO } from "../lib/days";
-import { fmtTime, layoutBoard, ownSchedule } from "../lib/board";
+import { ownSchedule } from "../lib/board";
 import { formatDate } from "../lib/scheduling";
 import { videoEmbedUrl } from "../lib/video";
 import { NoteBadge } from "./NoteBadge";
+import { ScheduleGrid } from "./ScheduleGrid";
 import {
   decodeParaConfig,
   fetchEntriesForDate,
@@ -348,6 +349,10 @@ function EntryScreen({
   // push must not carry yesterday's absent list into today.
   const absentIds =
     room.pushedAt?.slice(0, 10) === today ? room.absentToday ?? [] : [];
+  // The schedule grid works in names, the roster in ids.
+  const absentNames = new Set(
+    room.students.filter((s) => absentIds.includes(s.id)).map((s) => s.name),
+  );
 
   /** created_at of the newest entry already merged, so the repeat polls
    * ask only for what came after it. Empty = fetch the whole day. */
@@ -673,87 +678,20 @@ function EntryScreen({
                     ))}
                   </div>
                 ) : (
-                  (() => {
-                    // Everyone at a glance: time rows × staff columns, so
-                    // concurrent blocks sit side by side instead of scrolling.
-                    const cols = [...new Set(all.map((b) => b.staff ?? "—"))].sort(
-                      (a, b) =>
-                        a === "—" ? 1 : b === "—" ? -1 : a.localeCompare(b),
-                    );
-                    // One shared time axis: paras merge their days
-                    // differently, so a row per distinct time string leaves
-                    // the table full of holes.
-                    const { rows, cells } = layoutBoard(
-                      all,
-                      cols,
-                      (b) => b.staff ?? "—",
-                    );
-                    return (
-                      <div className="-mx-1 overflow-x-auto">
-                        <table className="w-full border-collapse text-xs">
-                          <thead>
-                            <tr>
-                              <th className="sticky left-0 z-10 bg-white p-1 text-left font-semibold text-slate-500">
-                                Time
-                              </th>
-                              {cols.map((c) => (
-                                <th
-                                  key={c}
-                                  className="border-b border-slate-200 p-1 text-center font-semibold text-slate-700"
-                                >
-                                  {c === "—" ? "—" : c}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {rows.map((row, ri) => (
-                              <tr
-                                key={row.from}
-                                className="border-t border-slate-100"
-                              >
-                                <td className="sticky left-0 z-10 whitespace-nowrap bg-white p-1 font-medium tabular-nums text-slate-600">
-                                  {fmtTime(row.from)}–{fmtTime(row.to)}
-                                </td>
-                                {cols.map((c) => {
-                                  const cell = cells.get(c)?.get(ri);
-                                  // null = still covered by a block above.
-                                  if (cell === null) return null;
-                                  const mineCol = c === name;
-                                  const tint = mineCol ? "bg-indigo-50" : "";
-                                  if (!cell)
-                                    return (
-                                      <td
-                                        key={c}
-                                        className={`p-1 text-center align-top ${tint}`}
-                                      />
-                                    );
-                                  return (
-                                    <td
-                                      key={c}
-                                      rowSpan={cell.span}
-                                      className={`p-1 text-center align-top ${tint}`}
-                                    >
-                                      {cell.blocks.map((b, i) => (
-                                        <div key={i} className="leading-tight">
-                                          <span className="font-semibold">
-                                            {b.student}
-                                          </span>
-                                          <div className="text-slate-500">
-                                            {b.activity}
-                                          </div>
-                                        </div>
-                                      ))}
-                                    </td>
-                                  );
-                                })}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    );
-                  })()
+                  // Everyone at a glance, laid out exactly as the board
+                  // link is: a column per child, staff colours, absences
+                  // blacked out, and the current half hour lit. Paras and
+                  // whoever is watching the board are then reading the
+                  // same picture of the day.
+                  <div className="-mx-1">
+                    <ScheduleGrid
+                      dense
+                      blocks={all}
+                      students={room.students}
+                      colors={room.schedule?.staffColors ?? {}}
+                      absentNames={absentNames}
+                    />
+                  </div>
                 )}
               </div>
             </details>

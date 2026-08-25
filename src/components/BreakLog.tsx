@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { BreakLogEntry } from "../types";
 import { todayISO } from "../lib/days";
@@ -76,6 +76,52 @@ function BreakCell({
         </label>
       )}
     </div>
+  );
+}
+
+/**
+ * A note that grows to fit what is written in it.
+ *
+ * This was an <input>, which cannot wrap by definition: on screen you
+ * could scroll along it, and on paper it printed the first line's worth
+ * and clipped the rest mid-word. On a record of missed duty-free time
+ * the note IS the evidence — "Missed due to coverage needs and testing"
+ * losing its second half defeats the point of printing it.
+ *
+ * The textarea handles the screen. Print gets a plain wrapped block
+ * instead: a textarea's height is measured against the screen layout,
+ * and the print column is a different width, so re-measuring at print
+ * time is a race the text sometimes loses.
+ */
+function NoteField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+
+  return (
+    <>
+      <textarea
+        ref={ref}
+        rows={1}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="e.g. covered a para's group, no sub"
+        className="no-print block w-full resize-none overflow-hidden bg-transparent p-1.5 text-xs leading-snug placeholder:text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+      />
+      <div className="hidden whitespace-pre-wrap break-words p-1.5 text-xs leading-snug print:block">
+        {value}
+      </div>
+    </>
   );
 }
 
@@ -197,10 +243,12 @@ export function BreakLog() {
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="bg-slate-800 text-white">
-              <th className="border border-slate-700 p-1.5 text-left">Date</th>
-              <th className="border border-slate-700 p-1.5">Scheduled</th>
-              <th className="border border-slate-700 p-1.5">Lunch</th>
-              <th className="border border-slate-700 p-1.5">Plan</th>
+              {/* Fixed widths for the four narrow columns so the note
+                  takes whatever is left — it is the one that runs long. */}
+              <th className="w-28 border border-slate-700 p-1.5 text-left">Date</th>
+              <th className="w-32 border border-slate-700 p-1.5">Scheduled</th>
+              <th className="w-28 border border-slate-700 p-1.5">Lunch</th>
+              <th className="w-28 border border-slate-700 p-1.5">Plan</th>
               <th className="border border-slate-700 p-1.5 text-left">Note</th>
             </tr>
           </thead>
@@ -254,14 +302,10 @@ export function BreakLog() {
                       onMin={(v) => setBreakLog(date, { planMin: v })}
                     />
                   </td>
-                  <td className="border border-slate-200 p-0">
-                    <input
+                  <td className="border border-slate-200 p-0 align-top">
+                    <NoteField
                       value={entry.note}
-                      onChange={(e) =>
-                        setBreakLog(date, { note: e.target.value })
-                      }
-                      placeholder="e.g. covered a para's group, no sub"
-                      className="w-full bg-transparent p-1.5 text-xs placeholder:text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                      onChange={(v) => setBreakLog(date, { note: v })}
                     />
                   </td>
                 </tr>

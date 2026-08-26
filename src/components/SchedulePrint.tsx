@@ -14,6 +14,7 @@ import {
   formatDate,
 } from "../lib/scheduling";
 import { entriesFor, specialsLabels } from "../lib/specials";
+import { useTestName } from "./ScheduleTestBar";
 
 type Orient = "landscape" | "portrait";
 
@@ -51,6 +52,7 @@ export function SchedulePrint({ date }: { date?: string }) {
   const buses = usePlanStore((s) => s.buses);
   const specialsGrid = usePlanStore((s) => s.specialsGrid);
   const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
+  const testName = useTestName();
 
   const day = date ?? todayISO();
   const weekday = dayKeyOf(day) ?? todayDayKey();
@@ -106,7 +108,7 @@ export function SchedulePrint({ date }: { date?: string }) {
     document.fonts?.ready.then(measure).catch(() => {});
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [orient, day, students.length, buses.length, activeStaff.length, grid]);
+  }, [orient, day, students.length, buses.length, activeStaff.length, grid, testName]);
 
   const scale = fit?.scale ?? 0;
 
@@ -187,6 +189,13 @@ export function SchedulePrint({ date }: { date?: string }) {
         style={{ width: fit?.width ?? box.w, zoom: fit?.scale ?? 1 }}
       >
       <h1 className="mb-0.5 text-xl font-bold">
+        {testName && (
+          // Says so on the paper, because a printed test sheet left on a
+          // desk is otherwise indistinguishable from the real thing.
+          <span className="mr-2 rounded bg-amber-200 px-1.5 py-0.5 text-sm font-extrabold uppercase tracking-wide text-amber-900">
+            🧪 Test — {testName}
+          </span>
+        )}
         Program Schedule — {dayLabel(weekday)}, {formatDate(day)}
         {modified && (
           <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">

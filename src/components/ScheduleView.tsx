@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { usePushRoom } from "../state/usePushRoom";
+import { ScheduleTestBar } from "./ScheduleTestBar";
 import type { DayKey, Service, StaffMember } from "../types";
 import { DAYS, MAX_PARAS, SERVICES } from "../types";
 import {
@@ -127,7 +128,8 @@ export function ScheduleView() {
 
   // Pushing from here, so a schedule change reaches the paras without a
   // detour through Settings.
-  const { ready: pushReady, push } = usePushRoom();
+  const { ready: pushReady, blocked: pushBlocked, push } = usePushRoom();
+  const testing = !!usePlanStore((s) => s.activeScenarioId);
   const [pushState, setPushState] = useState<
     "idle" | "pushing" | "done" | "error"
   >("idle");
@@ -137,7 +139,9 @@ export function ScheduleView() {
     if (!pushReady) {
       setPushState("error");
       setPushMsg(
-        "No room is set up yet — open the Data Tracker → 🔗 Para sync and save one first.",
+        pushBlocked === "test-schedule"
+          ? "This is a test schedule — paras would get a day that isn't happening. Switch back to the real schedule to push."
+          : "No room is set up yet — open the Data Tracker → 🔗 Para sync and save one first.",
       );
       return;
     }
@@ -422,10 +426,17 @@ export function ScheduleView() {
 
   return (
     <div
-      className="mx-auto max-w-[1500px] p-4"
+      // The whole page goes amber while a test is open, not just a
+      // banner: a glance at this screen has to say which week it is.
+      className={`mx-auto max-w-[1500px] p-4 ${
+        testing ? "bg-amber-50 ring-4 ring-inset ring-amber-300" : ""
+      }`}
       onMouseUp={endDrag}
       onMouseLeave={endDrag}
     >
+      <div className="no-print">
+        <ScheduleTestBar />
+      </div>
       {pushMsg && (
         <p
           data-push-status
@@ -486,7 +497,9 @@ export function ScheduleView() {
             title={
               pushReady
                 ? "Send today's schedule to the paras' phones and the board"
-                : "Set up Para sync on the Data Tracker first"
+                : pushBlocked === "test-schedule"
+                  ? "Not while a test schedule is open"
+                  : "Set up Para sync on the Data Tracker first"
             }
             className={`rounded px-3 py-1.5 text-sm font-medium ${
               pushState === "pushing"

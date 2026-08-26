@@ -121,6 +121,9 @@ export function ScheduleView() {
    * never covers it. */
   const [barH, setBarH] = useState(0);
   const [showRoomInfo, setShowRoomInfo] = useState(false);
+  // Open on its own whenever a test is live, so the way back is never
+  // hidden behind a toggle.
+  const [showTests, setShowTests] = useState(false);
 
   const specialsGrid = usePlanStore((st) => st.specialsGrid);
   const specialsDayByDate = usePlanStore((st) => st.specialsDayByDate);
@@ -434,9 +437,6 @@ export function ScheduleView() {
       onMouseUp={endDrag}
       onMouseLeave={endDrag}
     >
-      <div className="no-print">
-        <ScheduleTestBar />
-      </div>
       {pushMsg && (
         <p
           data-push-status
@@ -492,6 +492,18 @@ export function ScheduleView() {
             🚌 Buses & specials
           </button>
           <button
+            onClick={() => setShowTests(!showTests)}
+            data-test-toggle
+            title="Try a week without touching the real schedule"
+            className={`rounded border px-3 py-1.5 text-sm font-medium ${
+              testing
+                ? "border-amber-500 bg-amber-400 text-amber-950 hover:bg-amber-300"
+                : "border-slate-300 hover:bg-slate-100"
+            }`}
+          >
+            🧪 {testing ? "In a test schedule" : "Test schedule"}
+          </button>
+          <button
             onClick={pushSchedule}
             disabled={pushState === "pushing"}
             title={
@@ -532,6 +544,11 @@ export function ScheduleView() {
         </div>
       </header>
 
+      {(showTests || testing) && (
+        <div className="no-print">
+          <ScheduleTestBar />
+        </div>
+      )}
       {showStaff && <StaffPanel />}
       {showServices && <RelatedServicesPanel />}
       {showRoomInfo && <RoomInfoPanel />}

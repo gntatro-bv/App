@@ -126,6 +126,22 @@ export const THERAPIES: { key: TherapyKey; label: string; icon: string }[] = [
   { key: "slp", label: "Speech/Language", icon: "💬" },
 ];
 
+/**
+ * A saved "what if" copy of the whole week — a test schedule.
+ *
+ * Holds the master grid and the staff lunch/plan blocks together, because
+ * a coverage experiment almost always moves both. Per-date overrides are
+ * deliberately NOT here: those record what actually happened on a real
+ * date, and a hypothetical week has no business inventing them.
+ */
+export interface Scenario {
+  id: string;
+  name: string;
+  createdAt: string;
+  masterSchedule: MasterSchedule;
+  staffTime: StaffTime;
+}
+
 export interface Student {
   id: string;
   /** Short display name used in schedule columns (e.g. "Emery"). */

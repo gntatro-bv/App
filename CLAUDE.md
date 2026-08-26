@@ -70,6 +70,25 @@ columns, staff colours, absent blackout and current-half-hour band, with
 `dense` the only difference (a phone, not a wall). A change to how the
 day is displayed belongs in that component, not in either screen.
 
+## Test schedules park the real week
+
+A test schedule is a named copy of the whole week (`Scenario`: master
+grid + staff lunch/plan). Entering one moves the real week into
+`parkedSchedule` and puts the test in `masterSchedule`/`staffTime`, so
+the grid, minutes maths, printing and undo all carry on reading the same
+fields — nothing downstream knows which week it is looking at. Two
+consequences worth remembering:
+
+- **Pushing is refused** while `activeScenarioId` is set, in
+  `usePushRoom`, so every push path is covered at once. A test schedule
+  reaching a para phone is the one genuinely bad outcome.
+- **`restoreBackup` must prefer `parkedSchedule`.** A backup taken
+  mid-test has the TEST in `masterSchedule`; restoring the live field
+  verbatim silently promotes it.
+
+Per-date overrides stay with the real schedule — they record days that
+actually happened.
+
 ## Verify by driving the app
 
 Changes get checked with Playwright against `npm run preview`, not by

@@ -27,6 +27,7 @@ import type {
   StaffTime,
   MissedService,
   MissedServiceKey,
+  Scenario,
   Student,
   TherapyKey,
   TimeBlock,
@@ -77,6 +78,17 @@ export interface PersistedState {
   templates: LessonTemplate[];
   staff: StaffMember[];
   scheduleOverrides: ScheduleOverrides;
+  /** Saved test schedules ("what if" copies of the week). */
+  scenarios: Scenario[];
+  /** Which test schedule is being edited, or null for the real one. */
+  activeScenarioId: string | null;
+  /** The real schedule, held aside while a test is active. Persisted, so
+   * closing the tab mid-experiment cannot lose it. */
+  parkedSchedule: {
+    masterSchedule: MasterSchedule;
+    staffTime: StaffTime;
+    scheduleOverrides: ScheduleOverrides;
+  } | null;
   syncConfig: SyncConfig | null;
   /** Cursor: created_at of the newest para entry already merged. */
   lastPulledAt: string;
@@ -208,6 +220,15 @@ interface PlanStore extends PersistedState {
   /** Snapshot the schedule before an edit stroke (click or drag). */
   beginScheduleStroke: () => void;
   undoSchedule: () => void;
+  /** Copy the real week into a new test schedule and switch to it. */
+  createScenario: (name: string) => void;
+  duplicateScenario: (id: string) => void;
+  renameScenario: (id: string, name: string) => void;
+  deleteScenario: (id: string) => void;
+  /** Switch to a test schedule (or back to the real one with null). */
+  enterScenario: (id: string | null) => void;
+  /** Make the active test the real schedule, keeping the replaced one. */
+  promoteScenario: () => void;
   /**
    * Edit one date's schedule without touching the default week. The
    * first edit copies that weekday's default into an override.
@@ -476,6 +497,29 @@ function foldMissedServices(students: Student[]): Student[] {
   });
 }
 
+/** Structured copy — schedules are plain data all the way down. */
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/**
+ * Write the live grid back into whichever test schedule is open, so
+ * switching away, promoting, or deleting never loses the edits made
+ * since it was opened. A no-op when the real schedule is live.
+ */
+function saveActive(state: PlanStore): Partial<PlanStore> {
+  if (!state.activeScenarioId) return {};
+  return {
+    scenarios: state.scenarios.map((x) =>
+      x.id === state.activeScenarioId
+        ? {
+            ...x,
+            masterSchedule: clone(state.masterSchedule),
+            staffTime: clone(state.staffTime),
+          }
+        : x,
+    ),
+  };
+}
+
 export const usePlanStore = create<PlanStore>()(
   persist(
     (set) => ({
@@ -490,6 +534,9 @@ export const usePlanStore = create<PlanStore>()(
       templates: defaultTemplates(),
       staff: seedStaff(),
       scheduleOverrides: {},
+      scenarios: [],
+      activeScenarioId: null,
+      parkedSchedule: null,
       syncConfig: null,
       lastPulledAt: "",
       lastCloudBackupAt: "",
@@ -691,6 +738,141 @@ export const usePlanStore = create<PlanStore>()(
             },
           ],
         })),
+
+      createScenario: (name) =>
+        set((state) => {
+          // Always a copy of the REAL week, even when another test is
+          // already open — "new test" means a fresh take on reality, not
+          // a fork of whatever is on screen. (Fork is duplicateScenario.)
+          const real = state.parkedSchedule ?? {
+            masterSchedule: state.masterSchedule,
+            staffTime: state.staffTime,
+            scheduleOverrides: state.scheduleOverrides,
+          };
+          const scenario: Scenario = {
+            id: uid(),
+            name: name.trim() || "Test schedule",
+            createdAt: new Date().toISOString(),
+            masterSchedule: clone(real.masterSchedule),
+            staffTime: clone(real.staffTime),
+          };
+          return {
+            ...saveActive(state),
+            scenarios: [...state.scenarios, scenario],
+            activeScenarioId: scenario.id,
+            parkedSchedule: real,
+            masterSchedule: clone(scenario.masterSchedule),
+            staffTime: clone(scenario.staffTime),
+            // A test week is master-only: per-date overrides are history
+            // belonging to the real schedule, parked with it.
+            scheduleOverrides: {},
+            // Undo must not reach back across the switch and drop a real
+            // schedule into a test, or the reverse.
+            scheduleHistory: [],
+          };
+        }),
+
+      duplicateScenario: (id) =>
+        set((state) => {
+          const from = state.scenarios.find((x) => x.id === id);
+          if (!from) return state;
+          const copy: Scenario = {
+            ...clone(from),
+            id: uid(),
+            name: `${from.name} (copy)`,
+            createdAt: new Date().toISOString(),
+          };
+          return { scenarios: [...state.scenarios, copy] };
+        }),
+
+      renameScenario: (id, name) =>
+        set((state) => ({
+          scenarios: state.scenarios.map((x) =>
+            x.id === id ? { ...x, name: name.trim() || x.name } : x,
+          ),
+        })),
+
+      deleteScenario: (id) =>
+        set((state) => {
+          const rest = state.scenarios.filter((x) => x.id !== id);
+          // Deleting the open one drops you back to the real schedule
+          // rather than leaving the app pointed at nothing.
+          if (state.activeScenarioId !== id) return { scenarios: rest };
+          const real = state.parkedSchedule;
+          return {
+            scenarios: rest,
+            activeScenarioId: null,
+            parkedSchedule: null,
+            scheduleHistory: [],
+            ...(real ?? {}),
+          };
+        }),
+
+      enterScenario: (id) =>
+        set((state) => {
+          if (id === state.activeScenarioId) return state;
+          const saved = saveActive(state);
+          const scenarios = saved.scenarios ?? state.scenarios;
+          const real = state.parkedSchedule ?? {
+            masterSchedule: state.masterSchedule,
+            staffTime: state.staffTime,
+            scheduleOverrides: state.scheduleOverrides,
+          };
+          if (id === null)
+            return {
+              scenarios,
+              activeScenarioId: null,
+              parkedSchedule: null,
+              scheduleHistory: [],
+              ...real,
+            };
+          const next = scenarios.find((x) => x.id === id);
+          if (!next) return state;
+          return {
+            scenarios,
+            activeScenarioId: id,
+            parkedSchedule: real,
+            masterSchedule: clone(next.masterSchedule),
+            staffTime: clone(next.staffTime),
+            scheduleOverrides: {},
+            scheduleHistory: [],
+          };
+        }),
+
+      promoteScenario: () =>
+        set((state) => {
+          const active = state.activeScenarioId;
+          const real = state.parkedSchedule;
+          if (!active || !real) return state;
+          // The week being replaced is kept as a test of its own — this
+          // is the one action that overwrites real work, so it gets an
+          // undo that survives a reload.
+          const snapshot: Scenario = {
+            id: uid(),
+            name: `Replaced ${new Date().toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+            })}`,
+            createdAt: new Date().toISOString(),
+            masterSchedule: clone(real.masterSchedule),
+            staffTime: clone(real.staffTime),
+          };
+          return {
+            // The promoted test IS the schedule now, so it stops being a
+            // test; the week it replaced takes its place in the list.
+            scenarios: [
+              ...state.scenarios.filter((x) => x.id !== active),
+              snapshot,
+            ],
+            activeScenarioId: null,
+            parkedSchedule: null,
+            scheduleHistory: [],
+            // masterSchedule and staffTime are already the test's.
+            // Per-date overrides come back from the real schedule: they
+            // record days that actually happened.
+            scheduleOverrides: real.scheduleOverrides,
+          };
+        }),
 
       undoSchedule: () =>
         set((state) => {
@@ -1066,13 +1248,26 @@ export const usePlanStore = create<PlanStore>()(
           plans: data.plans,
           // An export from before v15 still carries the old map.
           students: foldMissedServices(data.students),
-          masterSchedule: data.masterSchedule,
+          // A backup taken while a test schedule was open has the TEST in
+          // masterSchedule and the real week parked beside it. Restoring
+          // the live field verbatim would quietly promote that test.
+          masterSchedule:
+            data.parkedSchedule?.masterSchedule ?? data.masterSchedule,
           classInfo: data.classInfo,
           calendar: data.calendar ?? seedCalendar(),
           courses: data.courses ?? [],
           templates: data.templates ?? defaultTemplates(),
           staff: data.staff?.length ? data.staff : seedStaff(),
-          scheduleOverrides: data.scheduleOverrides ?? {},
+          scheduleOverrides:
+            data.parkedSchedule?.scheduleOverrides ??
+            data.scheduleOverrides ??
+            {},
+          scenarios: data.scenarios ?? [],
+          // An import always lands on the real schedule, never inside a
+          // test — but the test itself is kept in the list above, so a
+          // half-finished experiment survives the round trip.
+          activeScenarioId: null,
+          parkedSchedule: null,
           syncConfig: data.syncConfig ?? null,
           lastPulledAt: data.lastPulledAt ?? "",
           lastCloudBackupAt: data.lastCloudBackupAt ?? "",
@@ -1080,7 +1275,10 @@ export const usePlanStore = create<PlanStore>()(
           // device whose photo rows this room has never seen. Starting
           // empty makes the next push re-upload, which is only ever slow.
           photoSync: {},
-          staffTime: data.staffTime ?? emptyStaffTime(),
+          staffTime:
+            data.parkedSchedule?.staffTime ??
+            data.staffTime ??
+            emptyStaffTime(),
           breakLog: data.breakLog ?? {},
           buses: data.buses ?? seedRoomInfo().buses,
           specialsGrid: data.specialsGrid ?? emptySpecialsGrid(),
@@ -1449,7 +1647,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 15,
+      version: 16,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1460,6 +1658,9 @@ export const usePlanStore = create<PlanStore>()(
         templates: state.templates,
         staff: state.staff,
         scheduleOverrides: state.scheduleOverrides,
+        scenarios: state.scenarios,
+        activeScenarioId: state.activeScenarioId,
+        parkedSchedule: state.parkedSchedule,
         syncConfig: state.syncConfig,
         lastPulledAt: state.lastPulledAt,
         lastCloudBackupAt: state.lastCloudBackupAt,
@@ -1575,6 +1776,11 @@ export const usePlanStore = create<PlanStore>()(
           staff: state.staff?.length ? state.staff : seedStaff(),
           // v6: per-date schedule overrides on top of the default week.
           scheduleOverrides: state.scheduleOverrides ?? {},
+          // v16: test schedules. Nothing to convert — an existing store
+          // simply has none, and its schedule is the real one.
+          scenarios: state.scenarios ?? [],
+          activeScenarioId: state.activeScenarioId ?? null,
+          parkedSchedule: state.parkedSchedule ?? null,
           // v8: para sync config + pull cursor.
           syncConfig: state.syncConfig ?? null,
           lastPulledAt: state.lastPulledAt ?? "",

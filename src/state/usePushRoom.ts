@@ -48,6 +48,10 @@ function stripPhotos<T extends { photos?: string[] }>(
  */
 export function usePushRoom() {
   const storedConfig = usePlanStore((s) => s.syncConfig);
+  // A test schedule must never reach a para phone or the board. Blocking
+  // it here covers every push path at once rather than trusting each
+  // button to remember.
+  const testing = !!usePlanStore((s) => s.activeScenarioId);
   const students = usePlanStore((s) => s.students);
   const staff = usePlanStore((s) => s.staff);
   const plans = usePlanStore((s) => s.plans);
@@ -232,15 +236,21 @@ export function usePushRoom() {
   );
 
   const push = useCallback(async () => {
+    if (testing)
+      throw new Error(
+        "You're in a test schedule — switch back to the real one before pushing.",
+      );
     if (!storedConfig) throw new Error("no room configured");
     await pushRoomState(storedConfig, buildRoomState());
     // After the room state, never before: paras get a working page even
     // if the pictures are still going up.
     await pushPhotos();
-  }, [buildRoomState, pushPhotos, storedConfig]);
+  }, [buildRoomState, pushPhotos, storedConfig, testing]);
 
   return {
-    ready: !!storedConfig,
+    ready: !!storedConfig && !testing,
+    /** Why pushing is unavailable, when it is. */
+    blocked: testing ? ("test-schedule" as const) : null,
     push,
     pushPhotos,
     dropPhotos,

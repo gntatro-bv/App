@@ -39,7 +39,7 @@ export function SyncPanel() {
   const [anonKey, setAnonKey] = useState(syncConfig?.anonKey ?? "");
   const [pin, setPin] = useState(syncConfig?.pin ?? "");
   const [status, setStatus] = useState("");
-  const { buildRoomState, pushPhotos, dropPhotos } = usePushRoom();
+  const { buildRoomState, pushPhotos, dropPhotos, blocked } = usePushRoom();
 
 
   const save = () => {
@@ -105,6 +105,12 @@ export function SyncPanel() {
 
   const push = async () => {
     if (!syncConfig) return;
+    if (blocked === "test-schedule") {
+      setStatus(
+        "Not while a test schedule is open — paras would get a day that isn't happening. Switch back to the real schedule first.",
+      );
+      return;
+    }
     setStatus("Pushing…");
     try {
       await pushRoomState(syncConfig, buildRoomState(pin));

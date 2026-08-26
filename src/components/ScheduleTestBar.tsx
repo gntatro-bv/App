@@ -136,7 +136,7 @@ export function ScheduleTestBar() {
             active ? "text-amber-900" : "text-slate-600"
           }`}
         >
-          {active ? "🧪 TEST SCHEDULE" : "Schedule"}
+          {active ? "🧪 TEST SCHEDULE" : "🧪 Test schedules"}
         </span>
 
         <select
@@ -156,7 +156,11 @@ export function ScheduleTestBar() {
         <button
           onClick={newTest}
           data-test-new
-          className="rounded border border-slate-300 bg-white px-2 py-1 text-sm hover:bg-slate-100"
+          className={`rounded px-2 py-1 text-sm font-medium ${
+            active
+              ? "border border-slate-300 bg-white hover:bg-slate-100"
+              : "bg-indigo-600 text-white hover:bg-indigo-700"
+          }`}
         >
           + New test
         </button>
@@ -218,10 +222,16 @@ export function ScheduleTestBar() {
         )}
       </div>
 
-      {active && (
+      {active ? (
         <p className="mt-1 text-xs text-amber-900">
           Nothing here touches the real schedule. Pushing to paras and the
           board is off while a test is open.
+        </p>
+      ) : (
+        <p className="mt-1 text-xs text-slate-500">
+          A test is a copy of the whole week — grid and para lunch/plan —
+          that you can paint on, measure and print without touching the
+          real schedule. Make one, try the idea, then keep it or bin it.
         </p>
       )}
 

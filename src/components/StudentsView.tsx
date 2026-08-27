@@ -104,6 +104,9 @@ function StudentCard({ student }: { student: Student }) {
   const setStudentArchived = usePlanStore((s) => s.setStudentArchived);
   const moveStudent = usePlanStore((s) => s.moveStudent);
   const [showGoals, setShowGoals] = useState(false);
+  const clipboard = usePlanStore((s) => s.goalClipboard);
+  const copyGoal = usePlanStore((s) => s.copyGoal);
+  const pasteGoal = usePlanStore((s) => s.pasteGoal);
 
   const setGoal = (goalId: string, patch: Partial<GoalDef>) =>
     updateStudent(student.id, {
@@ -282,6 +285,17 @@ function StudentCard({ student }: { student: Student }) {
         className="mt-2 text-xs font-medium text-indigo-600 hover:underline"
       >
         {showGoals ? "Hide" : "Show"} IEP goals ({student.goals.length})
+        {/* With something on the clipboard, say so on the collapsed card
+            too — otherwise the paste button is hidden behind a toggle you
+            have no reason to open. */}
+        {clipboard && !showGoals && (
+          <span
+            data-paste-hint
+            className="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-800"
+          >
+            📋 paste here
+          </span>
+        )}
       </button>
       {showGoals && (
         <div className="mt-1 flex flex-col gap-1">
@@ -409,6 +423,18 @@ function StudentCard({ student }: { student: Student }) {
                 ⓘ
               </button>
               <button
+                onClick={() => copyGoal(g)}
+                data-copy-goal={g.label}
+                title="Copy this goal — paste it onto another child, scores left behind"
+                className={`px-1 font-bold ${
+                  clipboard?.id === g.id
+                    ? "text-emerald-600"
+                    : "text-slate-300 hover:text-slate-600"
+                }`}
+              >
+                {clipboard?.id === g.id ? "✓" : "⧉"}
+              </button>
+              <button
                 onClick={() =>
                   updateStudent(student.id, {
                     goals: student.goals.filter((x) => x.id !== g.id),
@@ -443,6 +469,16 @@ function StudentCard({ student }: { student: Student }) {
           >
             + Add goal
           </button>
+          {clipboard && (
+            <button
+              onClick={() => pasteGoal(student.id)}
+              data-paste-goal
+              title="Add a copy of the goal on the clipboard — its directions, video and photos come too, its scores do not"
+              className="self-start rounded bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-200"
+            >
+              📋 Paste "{clipboard.label}"
+            </button>
+          )}
         </div>
       )}
 

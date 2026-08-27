@@ -6,6 +6,7 @@ import type {
   BreakLogEntry,
   BusRoute,
   Course,
+  GoalDef,
   CourseItem,
   DayCell,
   DayKey,
@@ -179,6 +180,9 @@ export type LessonPatch = Partial<
 interface PlanStore extends PersistedState {
   /** Snapshots for schedule undo (transient — not persisted). */
   scheduleHistory: ScheduleSnapshot[];
+  /** A goal copied from one child, waiting to be pasted onto another.
+   * Transient like the undo stack — a clipboard is a session thing. */
+  goalClipboard: GoalDef | null;
   /** Snapshots for Year Planner undo (transient — not persisted). */
   courseHistory: Course[][];
   /** Wall-clock time of the last successful auto-pull (transient). */
@@ -220,6 +224,10 @@ interface PlanStore extends PersistedState {
   /** Snapshot the schedule before an edit stroke (click or drag). */
   beginScheduleStroke: () => void;
   undoSchedule: () => void;
+  copyGoal: (goal: GoalDef) => void;
+  /** Paste the copied goal onto a child, definition and all, minus the
+   * scores — a new id means the old child's data cannot follow it. */
+  pasteGoal: (studentId: string) => void;
   /** Copy the real week into a new test schedule and switch to it. */
   createScenario: (name: string) => void;
   duplicateScenario: (id: string) => void;
@@ -559,6 +567,7 @@ export const usePlanStore = create<PlanStore>()(
       sessionTypes: seedSessionTypes(),
       scheduleHistory: [],
       courseHistory: [],
+      goalClipboard: null,
 
       createPlan: (weekOf, useSample) => {
         let id = "";
@@ -738,6 +747,40 @@ export const usePlanStore = create<PlanStore>()(
             },
           ],
         })),
+
+      copyGoal: (goal) => set({ goalClipboard: { ...goal } }),
+
+      pasteGoal: (studentId) =>
+        set((state) => {
+          const clip = state.goalClipboard;
+          if (!clip) return state;
+          return {
+            students: state.students.map((st) => {
+              if (st.id !== studentId) return st;
+              // Everything the goal IS travels: how it is scored, the
+              // directions, the video, the example photos. What it has
+              // COLLECTED does not — a fresh id means the source child's
+              // scores, tallies and notes cannot follow, because all of
+              // those are keyed by goal id.
+              const { pausedUntil: _paused, ...def } = clip;
+              // Same label on the same child would be unreadable on the
+              // para page; onto a different child it should read exactly
+              // as it did on the first.
+              const clash = st.goals.some((g) => g.label === clip.label);
+              return {
+                ...st,
+                goals: [
+                  ...st.goals,
+                  {
+                    ...def,
+                    id: uid(),
+                    label: clash ? `${clip.label} (copy)` : clip.label,
+                  },
+                ],
+              };
+            }),
+          };
+        }),
 
       createScenario: (name) =>
         set((state) => {

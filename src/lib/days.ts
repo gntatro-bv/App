@@ -57,3 +57,15 @@ export function dateForDay(weekOfISO: string, day: DayKey): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${base.getFullYear()}-${p(base.getMonth() + 1)}-${p(base.getDate())}`;
 }
+
+/**
+ * "13:05" (what <input type="time"> gives) → "1:05 PM", which is how the
+ * rest of the app writes times. Blank in, blank out.
+ */
+export function clockLabel(t?: string): string {
+  if (!t) return "";
+  const [h, m] = t.split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return t;
+  const ampm = h < 12 ? "AM" : "PM";
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${ampm}`;
+}

@@ -290,6 +290,12 @@ interface PlanStore extends PersistedState {
     studentId: string,
     entry: Omit<MissedService, "id">,
   ) => void;
+  /** The same miss logged against several children at once — a para out
+   * means a whole group lost the session, not one child. */
+  addMissedServiceMany: (
+    studentIds: string[],
+    entry: Omit<MissedService, "id">,
+  ) => void;
   updateMissedService: (
     studentId: string,
     entryId: string,
@@ -1217,6 +1223,27 @@ export const usePlanStore = create<PlanStore>()(
               : st,
           ),
         })),
+
+      addMissedServiceMany: (studentIds, entry) =>
+        set((state) => {
+          const ids = new Set(studentIds);
+          if (ids.size === 0) return state;
+          return {
+            students: state.students.map((st) =>
+              ids.has(st.id)
+                ? {
+                    ...st,
+                    missedLog: [
+                      ...(st.missedLog ?? []),
+                      // Its own id per child: they are separate records
+                      // that can be edited or removed one at a time.
+                      { ...entry, id: uid(), minutes: Math.max(0, entry.minutes) },
+                    ],
+                  }
+                : st,
+            ),
+          };
+        }),
 
       updateMissedService: (studentId, entryId, patch) =>
         set((state) => ({

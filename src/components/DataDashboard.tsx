@@ -3,7 +3,7 @@ import { usePlanStore } from "../state/usePlanStore";
 import type { GoalDef, MissedServiceKey, Student, TherapyKey } from "../types";
 import { MISSED_SERVICES, THERAPIES, therapyOf } from "../types";
 import { absentMapFromPlans } from "../lib/absences";
-import { fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
+import { clockLabel, fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
 import { formatDate, sessionDays } from "../lib/scheduling";
 import {
   MIRROR_NAME,
@@ -11,6 +11,7 @@ import {
 } from "../lib/sync";
 import { usePlanStore as store } from "../state/usePlanStore";
 import { SyncPanel } from "./SyncPanel";
+import { MissedServicesBatch } from "./MissedServicesBatch";
 import { NoteBadge } from "./NoteBadge";
 
 const LINE = "#2563eb";
@@ -64,6 +65,8 @@ export function DataDashboard() {
       <SyncPanel />
 
       <ParaActivity />
+
+      <MissedServicesBatch />
 
       <div className="mb-4 flex flex-wrap gap-1.5">
         {students.map((st) => (
@@ -252,15 +255,6 @@ function MissedServices({ student, today }: { student: Student; today: string })
     setDraft({ ...blank, date: draft.date, service: draft.service });
   };
 
-  /** 24h "13:05" → "1:05 PM", which is how the rest of the app reads. */
-  const clock = (t?: string) => {
-    if (!t) return "";
-    const [h, m] = t.split(":").map(Number);
-    if (Number.isNaN(h)) return t;
-    const ampm = h < 12 ? "AM" : "PM";
-    return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${ampm}`;
-  };
-
   const field = "rounded border border-slate-300 px-2 py-1 text-sm";
 
   return (
@@ -403,7 +397,7 @@ function MissedServices({ student, today }: { student: Student; today: string })
                 </span>
                 {m.time && (
                   <span className="tabular-nums text-slate-500">
-                    {clock(m.time)}
+                    {clockLabel(m.time)}
                   </span>
                 )}
                 <span className="rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-800">

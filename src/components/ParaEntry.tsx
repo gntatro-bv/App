@@ -3,6 +3,7 @@ import type { GoalDef } from "../types";
 import { THERAPIES } from "../types";
 import { fmtWhen, todayISO } from "../lib/days";
 import { ownSchedule } from "../lib/board";
+import { sortGoals } from "../lib/goalOrder";
 import { formatDate } from "../lib/scheduling";
 import { videoEmbedUrl } from "../lib/video";
 import { NoteBadge } from "./NoteBadge";
@@ -750,13 +751,19 @@ function EntryScreen({
             </p>
           );
         }
-        // Order goals so the one assessed least recently is on top. A goal
-        // scored today counts as most recent (sinks to the bottom); a goal
-        // never assessed (no date) floats to the very top.
-        const lastOf = (g: (typeof student.goals)[number]) =>
-          submitted[`${student.id}:${g.id}`] ? today : g.lastAssessed ?? "";
-        const ordered = [...activeGoals].sort((a, b) =>
-          lastOf(a).localeCompare(lastOf(b)),
+        // Ordered the way the teacher set it. A goal scored today counts
+        // as scored now — most recent, one more sample — so it settles
+        // straight away instead of waiting for the next push.
+        const ordered = sortGoals(
+          activeGoals,
+          room.goalOrder ?? "leastRecent",
+          (g) => {
+            const doneNow = submitted[`${student.id}:${g.id}`] !== undefined;
+            return {
+              last: doneNow ? today : g.lastAssessed ?? "",
+              samples: (g.recentSamples ?? 0) + (doneNow ? 1 : 0),
+            };
+          },
         );
         const doneToday = ordered.filter(
           (g) => submitted[`${student.id}:${g.id}`] !== undefined,
@@ -1311,7 +1318,10 @@ function GoalRow({
     <label className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-white p-3">
       <span className="flex items-center gap-2">
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold leading-tight">
+        <span
+          data-goal-name={goal.label}
+          className="block text-sm font-semibold leading-tight"
+        >
           {goal.label}
           {onHelp && (
             <button

@@ -3,6 +3,7 @@ import { DAYS } from "../types";
 import { seedCalendar } from "./calendarSeed";
 import { seedMasterSchedule, seedStudents } from "./morseSeed";
 import type { ParaEntry, RoomState } from "./sync";
+import { recentSamples } from "./goalOrder";
 
 /**
  * Demo mode. A `?demo=1` query param puts the whole app on a throwaway
@@ -512,12 +513,24 @@ function buildDemoRoom(): RoomState {
       teacher: st.teacher,
       // Photos are stripped here exactly as the real push strips them,
       // so the demo exercises the same fetch-on-open path paras get.
-      goals: st.goals.filter((g) => !g.teacherOnly).map(stripPhotos),
+      goals: st.goals
+        .filter((g) => !g.teacherOnly)
+        .map((g) => {
+          // The para page sorts on these, so the demo has to carry them
+          // or every goal looks equally overdue and equally unsampled.
+          const dates = Object.keys(st.data?.[g.id] ?? {}).sort();
+          return {
+            ...stripPhotos(g),
+            lastAssessed: dates[dates.length - 1],
+            recentSamples: recentSamples(st.data?.[g.id], iso(new Date())),
+          };
+        }),
       pt: st.ptEnabled ? st.ptItems?.map(stripPhotos) : undefined,
       ot: st.otEnabled ? st.otItems?.map(stripPhotos) : undefined,
       slp: st.slpEnabled ? st.slpItems?.map(stripPhotos) : undefined,
     })),
     pushedAt: new Date().toISOString(),
+    goalOrder: "leastRecent",
     schedule: {
       date: iso(new Date()),
       // Deliberately ragged: a long Specials block against neighbours who

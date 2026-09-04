@@ -1,4 +1,5 @@
 import type { GoalDef, PtItem } from "../types";
+import type { GoalOrder } from "./goalOrder";
 import {
   DEMO,
   demoEntriesForDate,
@@ -43,6 +44,9 @@ export interface SyncConfig {
  * Photos are deliberately NOT here — see the photo-row helpers below. */
 export type PushedGoal = Omit<GoalDef, "photos"> & {
   lastAssessed?: string;
+  /** Scores in the last 30 days, counted at push time — what the
+   * "fewest samples" order sorts on. */
+  recentSamples?: number;
   /** How many example photos this goal has, so the ⓘ button can promise
    * them before they are fetched. */
   photoCount?: number;
@@ -79,6 +83,9 @@ export interface RoomState {
   sessionEpoch?: number;
   /** Move already-scored goals to a separate section on the para page. */
   hideScored?: boolean;
+  /** How the para page should order goals. Absent means the old
+   * behaviour: least recently scored on top. */
+  goalOrder?: GoalOrder;
   /** Student ids marked absent on the day this state was pushed. The
    * para page only honors this when pushedAt is from today. */
   absentToday?: string[];

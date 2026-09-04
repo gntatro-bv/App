@@ -12,6 +12,7 @@ import { absentIdsOn } from "../lib/absences";
 import { todayISO } from "../lib/days";
 import { effectiveDaySchedule, mergeStudentDay } from "../lib/scheduling";
 import { serviceLabel } from "../lib/colors";
+import { recentSamples } from "../lib/goalOrder";
 import { MORSE_SEED } from "../lib/morseSeed";
 import { entriesFor, specialsLabels } from "../lib/specials";
 
@@ -56,6 +57,7 @@ export function usePushRoom() {
   const staff = usePlanStore((s) => s.staff);
   const plans = usePlanStore((s) => s.plans);
   const paraHideScored = usePlanStore((s) => s.paraHideScored);
+  const paraGoalOrder = usePlanStore((s) => s.paraGoalOrder);
   const masterSchedule = usePlanStore((s) => s.masterSchedule);
   const scheduleOverrides = usePlanStore((s) => s.scheduleOverrides);
   const specialsGrid = usePlanStore((s) => s.specialsGrid);
@@ -139,10 +141,13 @@ export function usePushRoom() {
                 const dates = Object.keys(st.data?.[g.id] ?? {}).sort();
                 const lastAssessed =
                   dates.length > 0 ? dates[dates.length - 1] : undefined;
+                // Counted here rather than on the phone: the para page
+                // is never sent a child's score history, only the goal.
+                const samples = recentSamples(st.data?.[g.id], todayISO());
                 // Photos are the one thing that does NOT travel here —
                 // they are 99% of the bytes and the board never reads
                 // them. They come down per goal when a ⓘ sheet opens.
-                return { ...stripPhotos(g), lastAssessed };
+                return { ...stripPhotos(g), lastAssessed, recentSamples: samples };
               }),
             pt:
               st.ptEnabled && st.ptItems?.length
@@ -159,11 +164,20 @@ export function usePushRoom() {
           })),
         pushedAt: new Date().toISOString(),
         hideScored: paraHideScored,
+        goalOrder: paraGoalOrder,
         absentToday: absentIdsOn(todayISO(), plans),
         schedule: buildSchedule(),
       };
     },
-    [buildSchedule, paraHideScored, plans, staff, students, storedConfig],
+    [
+      buildSchedule,
+      paraGoalOrder,
+      paraHideScored,
+      plans,
+      staff,
+      students,
+      storedConfig,
+    ],
   );
 
   /**

@@ -60,6 +60,7 @@ import { DEMO, DEMO_STORE_KEY, demoState } from "../lib/demo";
 import { MORSE_SEED, seedMasterSchedule, seedStudents } from "../lib/morseSeed";
 import { seedCalendar } from "../lib/calendarSeed";
 import type { ParaEntry, SyncConfig } from "../lib/sync";
+import type { GoalOrder } from "../lib/goalOrder";
 
 type RowPatch = Partial<
   Pick<
@@ -113,6 +114,11 @@ export interface PersistedState {
   serviceProviders: Partial<Record<Service, string>>;
   /** When true, paras see already-scored goals in a separate section. */
   paraHideScored: boolean;
+  /** How the teacher's own "enter today's scores" list is ordered. */
+  goalOrder: GoalOrder;
+  /** How the para page orders goals. Travels with the pushed room, so a
+   * change reaches phones on the next push. */
+  paraGoalOrder: GoalOrder;
   /** Background theme: preset color or uploaded image. */
   appTheme: AppTheme | null;
   /** Saved-plans list ordering (remembered). */
@@ -398,6 +404,8 @@ interface PlanStore extends PersistedState {
   setSpecialsCell: (day: string, studentId: string, entries: string[]) => void;
   setSpecialsDayForDate: (date: string, day: string | null) => void;
   setParaHideScored: (on: boolean) => void;
+  setGoalOrder: (v: GoalOrder) => void;
+  setParaGoalOrder: (v: GoalOrder) => void;
   setAppTheme: (t: AppTheme | null) => void;
   setPlanSort: (s: PlanSort) => void;
   setPlanArchived: (id: string, archived: boolean) => void;
@@ -563,6 +571,10 @@ export const usePlanStore = create<PlanStore>()(
       // A ?demo=1 link replaces the whole classroom with invented people.
       ...(DEMO ? demoState() : {}),
       paraHideScored: true,
+      goalOrder: "entered",
+      // What the para page has always done, kept as the default so the
+      // setting arriving changes nothing until it is touched.
+      paraGoalOrder: "leastRecent",
       appTheme: null,
       planSort: "week-asc" as PlanSort,
       weekInfoEnabled: false,
@@ -1355,6 +1367,8 @@ export const usePlanStore = create<PlanStore>()(
           specialsDayByDate: data.specialsDayByDate ?? {},
           serviceProviders: data.serviceProviders ?? {},
           paraHideScored: data.paraHideScored ?? true,
+          goalOrder: data.goalOrder ?? "entered",
+          paraGoalOrder: data.paraGoalOrder ?? "leastRecent",
           appTheme: data.appTheme ?? null,
           planSort: data.planSort ?? "week-asc",
           defaultWeek: data.defaultWeek ?? null,
@@ -1662,6 +1676,8 @@ export const usePlanStore = create<PlanStore>()(
           return { specialsDayByDate: next };
         }),
       setParaHideScored: (on) => set({ paraHideScored: on }),
+      setGoalOrder: (v) => set({ goalOrder: v }),
+      setParaGoalOrder: (v) => set({ paraGoalOrder: v }),
       setAppTheme: (t) => set({ appTheme: t }),
       setPlanSort: (sort) => set({ planSort: sort }),
       setDefaultWeekFromPlan: (planId) =>
@@ -1717,7 +1733,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 16,
+      version: 17,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1742,6 +1758,8 @@ export const usePlanStore = create<PlanStore>()(
         specialsDayByDate: state.specialsDayByDate,
         serviceProviders: state.serviceProviders,
         paraHideScored: state.paraHideScored,
+        goalOrder: state.goalOrder,
+        paraGoalOrder: state.paraGoalOrder,
         appTheme: state.appTheme,
         planSort: state.planSort,
         defaultWeek: state.defaultWeek,
@@ -1866,6 +1884,10 @@ export const usePlanStore = create<PlanStore>()(
           specialsDayByDate: state.specialsDayByDate ?? {},
           serviceProviders: state.serviceProviders ?? {},
           paraHideScored: state.paraHideScored ?? true,
+          // v17: goal ordering. The defaults reproduce what each side
+          // already did, so an existing store looks unchanged.
+          goalOrder: state.goalOrder ?? "entered",
+          paraGoalOrder: state.paraGoalOrder ?? "leastRecent",
           appTheme: state.appTheme ?? null,
           planSort: state.planSort ?? "week-asc",
           defaultWeek: state.defaultWeek ?? null,

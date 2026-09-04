@@ -4,6 +4,7 @@ import type { GoalDef, MissedServiceKey, Student, TherapyKey } from "../types";
 import { MISSED_SERVICES, THERAPIES, therapyOf } from "../types";
 import { absentMapFromPlans } from "../lib/absences";
 import { clockLabel, fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
+import { recentSamples, sortGoals } from "../lib/goalOrder";
 import { formatDate, sessionDays } from "../lib/scheduling";
 import {
   MIRROR_NAME,
@@ -12,6 +13,7 @@ import {
 import { usePlanStore as store } from "../state/usePlanStore";
 import { SyncPanel } from "./SyncPanel";
 import { MissedServicesBatch } from "./MissedServicesBatch";
+import { GoalOrderSetting } from "./GoalOrderSetting";
 import { NoteBadge } from "./NoteBadge";
 
 const LINE = "#2563eb";
@@ -67,6 +69,8 @@ export function DataDashboard() {
       <ParaActivity />
 
       <MissedServicesBatch />
+
+      <GoalOrderSetting />
 
       <div className="mb-4 flex flex-wrap gap-1.5">
         {students.map((st) => (
@@ -702,10 +706,20 @@ function StudentData({ student }: { student: Student }) {
 function TodayEntry({ student, today }: { student: Student; today: string }) {
   const setGoalValue = usePlanStore((s) => s.setGoalValue);
 
-  const todo = student.goals.filter(
+  const goalOrder = usePlanStore((s) => s.goalOrder);
+  // Same ordering the para page offers, as an independent setting.
+  const ordered = sortGoals(student.goals, goalOrder, (g) => {
+    const dates = Object.keys(student.data?.[g.id] ?? {}).sort();
+    return {
+      last: dates.length ? dates[dates.length - 1] : "",
+      samples: recentSamples(student.data?.[g.id], today),
+    };
+  });
+
+  const todo = ordered.filter(
     (g) => student.data?.[g.id]?.[today] === undefined,
   );
-  const done = student.goals.filter(
+  const done = ordered.filter(
     (g) => student.data?.[g.id]?.[today] !== undefined,
   );
 

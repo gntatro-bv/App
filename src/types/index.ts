@@ -244,7 +244,31 @@ export interface StaffMember {
 }
 
 /** Max paras alongside the teacher. */
-export const MAX_PARAS = 6;
+export const MAX_PARAS = 9;
+
+/**
+ * Para tints, in the order they are handed out.
+ *
+ * One list rather than two so the seeded paras and the ones added later
+ * cannot drift apart, and long enough that no two paras ever share a
+ * colour — on the board a colour IS the person, so a repeat would be
+ * worse than no colour at all.
+ *
+ * Chosen by perceptual distance: the closest pair among these plus the
+ * teacher's peach is no closer than the closest pair was before the list
+ * was extended, and black text clears 11:1 on every one.
+ */
+export const PARA_COLORS = [
+  "#bfdbfe", // blue
+  "#bbf7d0", // green
+  "#e9d5ff", // purple
+  "#fecdd3", // rose
+  "#fef08a", // yellow
+  "#a5f3fc", // cyan
+  "#c4b5fd", // violet
+  "#bef264", // lime
+  "#6ee7b7", // emerald
+];
 
 /** One 15-minute block in a student's schedule. null = empty. */
 export interface ScheduleCell {

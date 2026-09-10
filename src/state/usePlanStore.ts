@@ -37,6 +37,7 @@ import type {
 import {
   DAYS,
   MAX_PARAS,
+  PARA_COLORS,
   SLOT_COUNT,
   emptyAbsences,
   emptyStaffTime,
@@ -168,11 +169,9 @@ export function seedStaff(): StaffMember[] {
   });
   return [
     { id: "teacher", name: "Teacher", color: "#faca9c", isTeacher: true, active: true },
-    para("Para 1", "#bfdbfe"),
-    para("Para 2", "#bbf7d0"),
-    para("Para 3", "#e9d5ff"),
-    para("Para 4", "#fecdd3"),
-    para("Para 5", "#fef08a"),
+    // Five to start with; the rest are added as they are needed, taking
+    // the next colours off the same list.
+    ...PARA_COLORS.slice(0, 5).map((c, i) => para(`Para ${i + 1}`, c)),
   ];
 }
 
@@ -1593,14 +1592,15 @@ export const usePlanStore = create<PlanStore>()(
         set((state) => {
           const paras = state.staff.filter((s) => !s.isTeacher);
           if (paras.length >= MAX_PARAS) return state;
-          const palette = ["#bfdbfe", "#bbf7d0", "#e9d5ff", "#fecdd3", "#fef08a", "#a5f3fc"];
+          // Capped at MAX_PARAS, and PARA_COLORS is at least that long,
+          // so this never wraps onto a colour already in use.
           return {
             staff: [
               ...state.staff,
               {
                 id: uid(),
                 name,
-                color: palette[paras.length % palette.length],
+                color: PARA_COLORS[paras.length % PARA_COLORS.length],
                 active: true,
               },
             ],

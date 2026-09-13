@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
+import { ClassLinkPanel } from "./ClassLinkPanel";
+import { dropClassPhotos, sendClassPhotos } from "../lib/classLink";
 import {
   MIRROR_NAME,
   SETUP_SQL,
@@ -31,6 +33,9 @@ export function SyncPanel() {
   const setParaHideScored = usePlanStore((s) => s.setParaHideScored);
   const lastAutoSyncAt = usePlanStore((s) => s.lastAutoSyncAt);
   const lastCloudBackupAt = usePlanStore((s) => s.lastCloudBackupAt);
+  const classLink = usePlanStore((s) => s.classLink);
+  const studentPhotos = usePlanStore((s) => s.studentPhotos);
+  const students = usePlanStore((s) => s.students);
   const setLastCloudBackupAt = usePlanStore((s) => s.setLastCloudBackupAt);
   const restoreBackup = usePlanStore((s) => s.restoreBackup);
 
@@ -192,10 +197,26 @@ export function SyncPanel() {
       // The photo rows are keyed by room id, so a new room has none of
       // them yet — re-upload before telling anyone the link is ready.
       await pushPhotos(next);
+      // Classroom faces are keyed by room id AND sealed with it, so they
+      // have to be re-sealed as well as re-sent, or the new screen would
+      // quietly fall back to initials.
+      if (classLink)
+        await sendClassPhotos(
+          next,
+          classLink.passcode,
+          studentPhotos,
+          students.filter((s) => !s.archived).map((s) => s.id),
+        );
       setSyncConfig(next);
       // Best effort: the new room already works even if this fails.
       try {
         await dropPhotos(next, oldRoom);
+        if (classLink)
+          await dropClassPhotos(
+            next,
+            oldRoom,
+            students.filter((s) => !s.archived).map((s) => s.id),
+          );
         await deleteRoom(next, oldRoom);
         setStatus("New link issued and the old one deleted — copy it below and send it out.");
       } catch {
@@ -366,6 +387,7 @@ export function SyncPanel() {
                 ⟳ Auto-syncs every 2 min
                 {lastAutoSyncAt ? ` · last ${lastAutoSyncAt}` : ""}
               </span>
+              {syncConfig && <div className="w-full"><ClassLinkPanel cfg={syncConfig} /></div>}
               <span className="w-full text-xs text-slate-500">
                 Scores pull in automatically while this app is open — no need
                 to click. Push again whenever you check/uncheck paras or

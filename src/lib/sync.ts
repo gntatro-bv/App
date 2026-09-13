@@ -2,9 +2,13 @@ import type { GoalDef, PtItem } from "../types";
 import type { GoalOrder } from "./goalOrder";
 import {
   DEMO,
+  demoClassKey,
+  demoClassPhoto,
   demoEntriesForDate,
+  demoGetAttendance,
   demoGoalPhotos,
   demoInsertEntries,
+  demoPutAttendance,
   demoRoomState,
 } from "./demo";
 
@@ -89,6 +93,12 @@ export interface RoomState {
   /** Student ids marked absent on the day this state was pushed. The
    * para page only honors this when pushedAt is from today. */
   absentToday?: string[];
+  /** Today's Specials rotation letter, for the morning meeting's date
+   * panel. A single character — the schedule itself is already here. */
+  specialsDay?: string;
+  /** Which morning-meeting panels the teacher has switched on, so the
+   * classroom screen shows the same ones as the laptop. */
+  meetingPanels?: Record<string, boolean>;
   /** Today's program schedule for paras (honors per-date overrides), with
    * names already resolved. Tagged with the date it was built for so a
    * stale push isn't shown as "today". staffColors tints the board's
@@ -332,10 +342,11 @@ const PHOTO_NS = "sped-planner-photos";
 export async function photoRowId(
   roomId: string,
   ownerId: string,
+  ns: string = PHOTO_NS,
 ): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(`${PHOTO_NS}:${roomId}:${ownerId}`),
+    new TextEncoder().encode(`${ns}:${roomId}:${ownerId}`),
   );
   const b = [...new Uint8Array(digest).slice(0, 16)];
   b[6] = (b[6] & 0x0f) | 0x50; // version nibble
@@ -398,6 +409,170 @@ export async function fetchGoalPhotos(
   const rows = (await res.json()) as { state: PhotoRow }[];
   const state = rows[0]?.state;
   return state?.kind === "photos" ? state.photos : [];
+}
+
+/**
+ * The classroom link's own rows.
+ *
+ * A child's photograph is the one thing here that should not be legible
+ * to whoever holds a room link, so it travels sealed (see lockbox.ts)
+ * and is opened on the classroom device with the passcode the teacher
+ * says out loud once. Each child gets a row of their own for the same
+ * reason goal photos do: the room state is polled all day by the board
+ * and by every para phone, and none of them draw a face.
+ */
+const CLASS_NS = "sped-planner-classroom";
+
+export interface ClassKeyRow {
+  kind: "classroom";
+  /** Sealed known plaintext — the passcode test. */
+  check: string;
+  /** How many faces are up there, so the teacher's panel can say. */
+  count: number;
+  sentAt: string;
+}
+
+export interface ClassPhotoRow {
+  kind: "class-photo";
+  /** Sealed data URL. */
+  blob: string;
+}
+
+/** Who has signed themselves in, and who is out. Written by whichever
+ *  device the tap happened on and merged by the others. */
+export interface AttendanceRow {
+  kind: "attendance";
+  date: string;
+  present: string[];
+  away: string[];
+  updatedAt: string;
+}
+
+async function classRowId(roomId: string, what: string): Promise<string> {
+  return photoRowId(roomId, what, CLASS_NS);
+}
+
+async function upsertRow(
+  cfg: Pick<SyncConfig, "url" | "anonKey">,
+  id: string,
+  state: unknown,
+  what: string,
+): Promise<void> {
+  const res = await fetch(rest(cfg, "rooms"), {
+    method: "POST",
+    headers: { ...headers(cfg), Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify([
+      { id, state, updated_at: new Date().toISOString() },
+    ]),
+  });
+  if (!res.ok) throw new Error(`${what} failed (${res.status})`);
+}
+
+async function readRow<T>(
+  cfg: Pick<SyncConfig, "url" | "anonKey">,
+  id: string,
+  kind: string,
+): Promise<T | null> {
+  const res = await fetch(rest(cfg, `rooms?id=eq.${id}&select=state`), {
+    headers: headers(cfg),
+  });
+  if (!res.ok) throw new Error(`Fetch failed (${res.status})`);
+  const rows = (await res.json()) as { state: { kind?: string } }[];
+  const state = rows[0]?.state;
+  return state?.kind === kind ? (state as T) : null;
+}
+
+export async function pushClassKey(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  row: ClassKeyRow,
+): Promise<void> {
+  await upsertRow(cfg, await classRowId(cfg.roomId, "key"), row, "Passcode");
+}
+
+export async function fetchClassKey(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+): Promise<ClassKeyRow | null> {
+  if (DEMO) return demoClassKey();
+  return readRow<ClassKeyRow>(
+    cfg,
+    await classRowId(cfg.roomId, "key"),
+    "classroom",
+  );
+}
+
+export async function pushClassPhoto(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  studentId: string,
+  blob: string,
+): Promise<void> {
+  const row: ClassPhotoRow = { kind: "class-photo", blob };
+  await upsertRow(
+    cfg,
+    await classRowId(cfg.roomId, `face:${studentId}`),
+    row,
+    "Picture upload",
+  );
+}
+
+export async function fetchClassPhoto(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  studentId: string,
+): Promise<string | null> {
+  if (DEMO) return demoClassPhoto(studentId);
+  const row = await readRow<ClassPhotoRow>(
+    cfg,
+    await classRowId(cfg.roomId, `face:${studentId}`),
+    "class-photo",
+  );
+  return row?.blob ?? null;
+}
+
+/** Take a face back down. Used when a picture is removed and when the
+ *  teacher switches the classroom link off altogether. */
+export async function deleteClassRow(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  what: string,
+): Promise<void> {
+  const id = await classRowId(cfg.roomId, what);
+  const res = await fetch(rest(cfg, `rooms?id=eq.${id}`), {
+    method: "DELETE",
+    headers: headers(cfg),
+  });
+  if (!res.ok) throw new Error(`Removal failed (${res.status})`);
+}
+
+export async function pushAttendance(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  row: AttendanceRow,
+): Promise<void> {
+  if (DEMO) return demoPutAttendance(row);
+  await upsertRow(
+    cfg,
+    await classRowId(cfg.roomId, `attendance:${row.date}`),
+    row,
+    "Attendance",
+  );
+}
+
+export async function fetchAttendance(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  date: string,
+): Promise<AttendanceRow | null> {
+  if (DEMO) return demoGetAttendance(date);
+  return readRow<AttendanceRow>(
+    cfg,
+    await classRowId(cfg.roomId, `attendance:${date}`),
+    "attendance",
+  );
+}
+
+/** The classroom screens on a link: the same two screens as on the
+ *  laptop, but they ask for the passcode before they show a face. */
+export function encodeClassLink(cfg: SyncConfig, appUrl: string): string {
+  const payload = btoa(
+    JSON.stringify({ u: cfg.url, k: cfg.anonKey, r: cfg.roomId }),
+  );
+  return `${appUrl}#/room?c=${payload}`;
 }
 
 /** Wrapper stored in the backup row so it can't be mistaken for a room. */

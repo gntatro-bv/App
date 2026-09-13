@@ -1,4 +1,15 @@
-import { usePlanStore } from "../state/usePlanStore";
+import { createContext, useContext } from "react";
+
+/**
+ * Whose faces these are.
+ *
+ * The same screens run on the teacher's laptop, where photographs come
+ * out of the store, and on a classroom device down a link, where they
+ * were fetched sealed and opened with the passcode. Face reads neither
+ * source directly — it reads whatever the screen around it provided,
+ * and an empty map simply means initials.
+ */
+export const PhotoContext = createContext<Record<string, string>>({});
 
 /** Deterministic tint per person, so a face without a photo is still
  * recognisable at a glance and does not change between renders. */
@@ -56,7 +67,7 @@ export function Face({
   ring?: string;
   dim?: boolean;
 }) {
-  const photo = usePlanStore((s) => s.studentPhotos[personId]);
+  const photo = useContext(PhotoContext)[personId];
   const cls = `${SIZES[size]} shrink-0 overflow-hidden rounded-full border-2 object-cover ${
     dim ? "opacity-40 grayscale" : ""
   }`;

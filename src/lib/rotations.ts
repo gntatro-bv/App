@@ -1,4 +1,4 @@
-import type { DayKey, MasterSchedule, ScheduleCell, StaffMember, Student } from "../types";
+import type { DayKey, MasterSchedule, ScheduleCell } from "../types";
 import { SLOT_COUNT } from "../types";
 import { MORSE_SEED } from "./morseSeed";
 
@@ -17,13 +17,28 @@ export interface RotationMember {
   name: string;
 }
 
+/** The classroom screens run either off the teacher's own store or off a
+ * room pulled down a link, and those two carry different amounts of a
+ * person. Only these fields are ever used, so both fit. */
+export interface ClassStudent {
+  id: string;
+  name: string;
+  archived?: boolean;
+}
+
+export interface ClassStaff {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface RotationGroup {
   /** Stable across a rotation so React keeps the card. */
   key: string;
   activity: string;
   /** Second line: the service, when there is one. */
   service?: string;
-  staff?: StaffMember;
+  staff?: ClassStaff;
   members: RotationMember[];
   /** Slot the block started on and the one after it ends. */
   from: number;
@@ -119,8 +134,8 @@ export function rotationAt(
     schedule,
     absentIds,
   }: {
-    students: Student[];
-    staff: StaffMember[];
+    students: ClassStudent[];
+    staff: ClassStaff[];
     schedule: MasterSchedule;
     absentIds: string[];
   },

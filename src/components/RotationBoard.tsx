@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { usePlanStore } from "../state/usePlanStore";
-import { absentIdsOn } from "../lib/absences";
-import { dayLabel, todayDayKey, todayISO } from "../lib/days";
-import { effectiveDaySchedule } from "../lib/scheduling";
+import { dayLabel } from "../lib/days";
 import { serviceLabel, textOn } from "../lib/colors";
 import type { Service } from "../types";
+import type { ClassData } from "../lib/classData";
 import {
   clockOf,
   rotationAt,
@@ -22,14 +20,7 @@ import { Face } from "./Face";
  * kept separately, and the countdown follows the schedule too, so the
  * board moves itself on and nobody has to drive it during a lesson.
  */
-export function RotationBoard() {
-  const students = usePlanStore((s) => s.students);
-  const staff = usePlanStore((s) => s.staff);
-  const master = usePlanStore((s) => s.masterSchedule);
-  const overrides = usePlanStore((s) => s.scheduleOverrides);
-  const plans = usePlanStore((s) => s.plans);
-  const absentByDate = usePlanStore((s) => s.absentByDate);
-
+export function RotationBoard({ data }: { data: ClassData }) {
   const [now, setNow] = useState(() => new Date());
   const [preview, setPreview] = useState<number | null>(null);
   useEffect(() => {
@@ -37,14 +28,7 @@ export function RotationBoard() {
     return () => clearInterval(t);
   }, []);
 
-  const today = todayISO();
-  const day = todayDayKey();
-  const schedule = useMemo(() => {
-    const grid = effectiveDaySchedule(master, overrides, today) ?? master[day];
-    return { [day]: grid } as typeof master;
-  }, [master, overrides, today, day]);
-
-  const absentIds = absentIdsOn(today, plans, absentByDate);
+  const { day, schedule, students, staff, absentIds } = data;
   const liveSlot = slotAt(now);
   const slot = preview ?? liveSlot;
 
@@ -77,7 +61,7 @@ export function RotationBoard() {
   }).toLowerCase().replace(" ", "");
 
   return (
-    <div className="min-h-screen bg-slate-900 p-3 text-white">
+    <>
       <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex items-baseline gap-3">
           <span className="text-5xl font-extrabold tabular-nums">{clock}</span>
@@ -113,18 +97,6 @@ export function RotationBoard() {
           >
             ▶
           </button>
-          <a
-            href="#/classroom"
-            className="rounded bg-slate-700 px-3 py-1.5 text-sm font-semibold hover:bg-slate-600"
-          >
-            Morning meeting
-          </a>
-          <a
-            href="#/"
-            className="rounded bg-slate-700 px-3 py-1.5 text-sm font-semibold hover:bg-slate-600"
-          >
-            Home
-          </a>
         </div>
       </header>
 
@@ -190,7 +162,7 @@ export function RotationBoard() {
           </aside>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -292,9 +264,14 @@ function AwayCard({
       >
         {group.activity}
       </div>
-      <div className="flex flex-wrap gap-1.5 p-2">
+      <div className="flex flex-wrap gap-x-2 gap-y-1 p-2">
         {group.members.map((m) => (
-          <Face key={m.id} personId={m.id} name={m.name} size="sm" />
+          <span key={m.id} className="flex items-center gap-1.5">
+            <Face personId={m.id} name={m.name} size="sm" />
+            <span className="text-sm font-semibold text-slate-700">
+              {m.name}
+            </span>
+          </span>
         ))}
       </div>
       <p className="px-2 pb-1.5 text-xs font-semibold text-slate-500">

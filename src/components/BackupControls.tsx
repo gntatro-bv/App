@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { usePlanStore, type PersistedState } from "../state/usePlanStore";
+import { snapshotForExport } from "../lib/snapshot";
 
 /** Download / restore the entire app state as a JSON file, plus the
  * end-of-year resets: clear the roster or blank the program schedule. */
@@ -18,10 +19,16 @@ export function BackupControls() {
       setMessage("Nothing to save yet.");
       return;
     }
+    const snapshot = snapshotForExport(raw);
+    if (!snapshot) {
+      setMessage("Couldn't read the saved data.");
+      return;
+    }
     const payload = {
       app: "sped-lesson-planner",
       exportedAt: new Date().toISOString(),
-      ...JSON.parse(raw),
+      // Photographs of children are deliberately not in here.
+      ...(snapshot as object),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",

@@ -126,3 +126,43 @@ reasoning about the diff. Browsers are at `/opt/pw-browsers/`.
 - Store changes that reshape persisted data need a `migrate` step —
   teachers have a year of real data in local storage.
 
+
+## Photographs stay on the device
+
+Children's faces (`studentPhotos`) make attendance and the rotation
+screen work, and they are the one thing in the store that must never
+travel. Three places enforce that and all three have to keep doing so:
+
+- `usePushRoom` never reads `studentPhotos`, so nothing reaches a para
+  phone or the board — `Face` falls back to initials there, which is why
+  it renders a tint rather than failing.
+- `snapshotForExport` strips them from **both** the downloaded backup
+  file and the automatic cloud backup (`useAutoSync.maybeBackup`).
+- `restoreBackup` keeps `current.studentPhotos`, because a file that
+  carries no photos would otherwise wipe the ones on this laptop.
+
+(Goal photos are a different thing — evidence of a skill, deliberately
+synced, in their own rows. See the egress note above.)
+
+## The demo spread goes last
+
+In `usePlanStore`'s initial state, `...(DEMO ? demoState() : {})` must
+stay **below** every plain default. A default written after it silently
+overwrites the fixture — that is how the demo children lost their faces:
+`studentPhotos: {}` sat one line too low and discarded `demoPhotos()`.
+
+## Classroom screens
+
+`#/classroom` (morning meeting) and `#/rotations` are the two screens
+pointed at the class rather than at an adult, so they are dark, large,
+and touchable.
+
+- Attendance writes `absentByDate`, which `absentIdsOn` unions with the
+  plan chips — so signing a child out at morning meeting blacks them out
+  on the board, the para pages and the printed sheet with no second step.
+- Rotation groups are **derived**, never stored: whoever shares an adult
+  and an activity in `masterSchedule` at this minute is a group, and the
+  countdown reads the block's own end from `slotRange`, not the slot's.
+  There is nothing to keep in step, and a schedule edit moves the screen.
+- Which panels the meeting shows lives in `meetingPanels`, toggled in
+  Settings. A panel that is off is not built, not hidden.

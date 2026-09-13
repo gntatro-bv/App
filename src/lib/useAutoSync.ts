@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { MIRROR_NAME, fetchEntriesSince, pushTeacherBackup } from "./sync";
+import { snapshotForExport } from "./snapshot";
 
 const INTERVAL_MS = 120_000; // every 2 minutes
 const BACKUP_EVERY_MS = 20 * 60 * 60 * 1000; // ~daily (20h)
@@ -19,7 +20,11 @@ async function maybeBackup() {
   if (Date.now() - last < BACKUP_EVERY_MS) return;
   const raw = localStorage.getItem("lesson-plan-app");
   if (!raw) return;
-  await pushTeacherBackup(s.syncConfig, backupId, JSON.parse(raw));
+  // Faces stay on the device; the backup row is readable by anyone
+  // holding the anon key.
+  const payload = snapshotForExport(raw);
+  if (!payload) return;
+  await pushTeacherBackup(s.syncConfig, backupId, payload);
   s.setLastCloudBackupAt(new Date().toISOString());
 }
 

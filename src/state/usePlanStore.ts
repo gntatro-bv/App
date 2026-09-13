@@ -115,6 +115,19 @@ export interface PersistedState {
   serviceProviders: Partial<Record<Service, string>>;
   /** When true, paras see already-scored goals in a separate section. */
   paraHideScored: boolean;
+  /**
+   * Child photographs for the classroom screens, keyed by student id.
+   *
+   * These stay on this device. They are excluded from the export, from
+   * the cloud backup, and from everything pushed to para phones or the
+   * board — a face is the most identifying thing the app holds, and the
+   * screens that need it are the ones running in the room.
+   */
+  studentPhotos: Record<string, string>;
+  /** dateISO → ids marked out on the attendance screen. */
+  absentByDate: Record<string, string[]>;
+  /** Which morning-meeting panels are switched on. */
+  meetingPanels: Record<string, boolean>;
   /** How the teacher's own "enter today's scores" list is ordered. */
   goalOrder: GoalOrder;
   /** How the para page orders goals. Travels with the pushed room, so a
@@ -403,6 +416,9 @@ interface PlanStore extends PersistedState {
   setSpecialsCell: (day: string, studentId: string, entries: string[]) => void;
   setSpecialsDayForDate: (date: string, day: string | null) => void;
   setParaHideScored: (on: boolean) => void;
+  setStudentPhoto: (studentId: string, dataUrl: string | null) => void;
+  setAttendance: (date: string, studentId: string, out: boolean) => void;
+  setMeetingPanel: (key: string, on: boolean) => void;
   setGoalOrder: (v: GoalOrder) => void;
   setParaGoalOrder: (v: GoalOrder) => void;
   setAppTheme: (t: AppTheme | null) => void;
@@ -567,7 +583,12 @@ export const usePlanStore = create<PlanStore>()(
       breakLog: {},
       ...seedRoomInfo(),
       serviceProviders: {},
+      studentPhotos: {},
+      absentByDate: {},
+      meetingPanels: { attendance: true, today: true },
       // A ?demo=1 link replaces the whole classroom with invented people.
+      // This spread goes LAST so anything the demo sets actually wins —
+      // a default written below it silently discards the fixture.
       ...(DEMO ? demoState() : {}),
       paraHideScored: true,
       goalOrder: "entered",
@@ -1325,7 +1346,7 @@ export const usePlanStore = create<PlanStore>()(
       setClassInfo: (text) => set({ classInfo: text }),
 
       restoreBackup: (data) =>
-        set({
+        set((current) => ({
           plans: data.plans,
           // An export from before v15 still carries the old map.
           students: foldMissedServices(data.students),
@@ -1366,6 +1387,11 @@ export const usePlanStore = create<PlanStore>()(
           specialsDayByDate: data.specialsDayByDate ?? {},
           serviceProviders: data.serviceProviders ?? {},
           paraHideScored: data.paraHideScored ?? true,
+          // Photos are never in an export or a backup, so a restore keeps
+          // whatever faces this device already had rather than wiping them.
+          studentPhotos: current.studentPhotos,
+          absentByDate: data.absentByDate ?? {},
+          meetingPanels: data.meetingPanels ?? { attendance: true, today: true },
           goalOrder: data.goalOrder ?? "entered",
           paraGoalOrder: data.paraGoalOrder ?? "leastRecent",
           appTheme: data.appTheme ?? null,
@@ -1380,7 +1406,7 @@ export const usePlanStore = create<PlanStore>()(
           monthThemes: data.monthThemes ?? {},
           scheduleHistory: [],
           courseHistory: [],
-        }),
+        })),
 
       // --- Year Planner ---
 
@@ -1676,6 +1702,30 @@ export const usePlanStore = create<PlanStore>()(
           return { specialsDayByDate: next };
         }),
       setParaHideScored: (on) => set({ paraHideScored: on }),
+
+      setStudentPhoto: (studentId, dataUrl) =>
+        set((state) => {
+          const next = { ...state.studentPhotos };
+          if (dataUrl) next[studentId] = dataUrl;
+          else delete next[studentId];
+          return { studentPhotos: next };
+        }),
+
+      setAttendance: (date, studentId, out) =>
+        set((state) => {
+          const day = new Set(state.absentByDate[date] ?? []);
+          if (out) day.add(studentId);
+          else day.delete(studentId);
+          const next = { ...state.absentByDate };
+          if (day.size) next[date] = [...day];
+          else delete next[date];
+          return { absentByDate: next };
+        }),
+
+      setMeetingPanel: (key, on) =>
+        set((state) => ({
+          meetingPanels: { ...state.meetingPanels, [key]: on },
+        })),
       setGoalOrder: (v) => set({ goalOrder: v }),
       setParaGoalOrder: (v) => set({ paraGoalOrder: v }),
       setAppTheme: (t) => set({ appTheme: t }),
@@ -1733,7 +1783,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 17,
+      version: 18,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1758,6 +1808,9 @@ export const usePlanStore = create<PlanStore>()(
         specialsDayByDate: state.specialsDayByDate,
         serviceProviders: state.serviceProviders,
         paraHideScored: state.paraHideScored,
+        studentPhotos: state.studentPhotos,
+        absentByDate: state.absentByDate,
+        meetingPanels: state.meetingPanels,
         goalOrder: state.goalOrder,
         paraGoalOrder: state.paraGoalOrder,
         appTheme: state.appTheme,
@@ -1884,6 +1937,10 @@ export const usePlanStore = create<PlanStore>()(
           specialsDayByDate: state.specialsDayByDate ?? {},
           serviceProviders: state.serviceProviders ?? {},
           paraHideScored: state.paraHideScored ?? true,
+          // v18: classroom screens.
+          studentPhotos: state.studentPhotos ?? {},
+          absentByDate: state.absentByDate ?? {},
+          meetingPanels: state.meetingPanels ?? { attendance: true, today: true },
           // v17: goal ordering. The defaults reproduce what each side
           // already did, so an existing store looks unchanged.
           goalOrder: state.goalOrder ?? "entered",

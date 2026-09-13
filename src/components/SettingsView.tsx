@@ -5,6 +5,57 @@ import { PasscodePanel } from "./TeacherLock";
 
 const MAX_BG_BYTES = 350_000;
 
+
+/** Which panels the morning meeting screen shows. Off means not built,
+ *  not hidden — the page is only what is switched on. */
+function MeetingPanels() {
+  const panels = usePlanStore((s) => s.meetingPanels);
+  const setMeetingPanel = usePlanStore((s) => s.setMeetingPanel);
+  const rows: { key: string; label: string; hint: string }[] = [
+    {
+      key: "attendance",
+      label: "Who is here",
+      hint: "Every child's face, big enough to tap. Signing in marks the register everywhere else.",
+    },
+    {
+      key: "today",
+      label: "Day and date",
+      hint: "The weekday, the date, and which specials day it is.",
+    },
+  ];
+  return (
+    <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <h2 className="mb-1 text-lg font-semibold">Morning meeting screen</h2>
+      <p className="mb-3 text-sm text-slate-600">
+        What the class sees at{" "}
+        <a href="#/classroom" className="text-indigo-600 underline">
+          the morning meeting
+        </a>
+        . Photographs stay on this device — they are never sent to para
+        phones or included in a backup.
+      </p>
+      {rows.map((r) => (
+        <label
+          key={r.key}
+          className="mb-2 flex items-start gap-2 text-sm last:mb-0"
+        >
+          <input
+            type="checkbox"
+            data-panel-toggle={r.key}
+            checked={panels[r.key] !== false}
+            onChange={(e) => setMeetingPanel(r.key, e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-indigo-600"
+          />
+          <span>
+            <span className="font-medium">{r.label}</span>
+            <span className="block text-xs text-slate-500">{r.hint}</span>
+          </span>
+        </label>
+      ))}
+    </section>
+  );
+}
+
 /** Settings: pick the app's background color, or upload a photo. */
 export function SettingsView() {
   const appTheme = usePlanStore((s) => s.appTheme);
@@ -51,6 +102,8 @@ export function SettingsView() {
       </header>
 
       <PasscodePanel />
+
+      <MeetingPanels />
 
       <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="mb-1 text-lg font-semibold">Background</h2>

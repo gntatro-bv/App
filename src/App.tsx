@@ -7,6 +7,8 @@ import { PrintView } from "./components/PrintView";
 import { PrepList } from "./components/PrepList";
 import { ScheduleView } from "./components/ScheduleView";
 import { ScheduleCheck } from "./components/ScheduleCheck";
+import { MorningMeeting } from "./components/MorningMeeting";
+import { RotationBoard } from "./components/RotationBoard";
 import { StudentsView } from "./components/StudentsView";
 import { SubPrint } from "./components/SubPrint";
 import { YearHub } from "./components/YearHub";
@@ -125,6 +127,8 @@ export default function App() {
     return <LessonEditor courseId={lessonMatch[1]} lessonId={lessonMatch[2]} />;
   if (route === "/schedule") return <ScheduleView />;
   if (route === "/schedule/check") return <ScheduleCheck />;
+  if (route === "/classroom") return <MorningMeeting />;
+  if (route === "/rotations") return <RotationBoard />;
   if (route === "/students") return <StudentsView />;
   const weekMatch = route.match(/^\/student-week(?:\/([^/]+))?$/);
   if (weekMatch) return <StudentWeek studentId={weekMatch[1]} />;

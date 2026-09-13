@@ -468,12 +468,46 @@ function demoBreakLog() {
 }
 
 /** Everything the store should start from in demo mode. */
+/**
+ * Invented faces for the classroom screens — drawn, not photographed.
+ *
+ * The morning meeting is built around children's pictures, so a demo
+ * with none of them shows the fallback and not the feature. These are
+ * simple SVG portraits: no real child, and small enough to sit in the
+ * fixture. Only some students get one, so the initials fallback is
+ * visible in the same screenshot.
+ */
+const svgFace = (skin: string, hair: string, shirt: string): string =>
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">` +
+      `<rect width="120" height="120" fill="#e2e8f0"/>` +
+      `<path d="M20 120c0-22 18-34 40-34s40 12 40 34z" fill="${shirt}"/>` +
+      `<circle cx="60" cy="54" r="28" fill="${skin}"/>` +
+      `<path d="M32 48a28 28 0 0 1 56 0c0-18-12-26-28-26S32 30 32 48z" fill="${hair}"/>` +
+      `<circle cx="50" cy="54" r="3.5" fill="#1e293b"/>` +
+      `<circle cx="70" cy="54" r="3.5" fill="#1e293b"/>` +
+      `<path d="M50 66q10 8 20 0" stroke="#1e293b" stroke-width="3" fill="none" stroke-linecap="round"/>` +
+      `</svg>`,
+  );
+
+/** A face for some of the demo class, so both paths are on screen. */
+const demoPhotos = (): Record<string, string> => ({
+  avery: svgFace("#f2d3b3", "#3b2417", "#60a5fa"),
+  blake: svgFace("#8d5524", "#1c1917", "#34d399"),
+  casey: svgFace("#ffdbac", "#b45309", "#f472b6"),
+  devon: svgFace("#c68642", "#292524", "#a78bfa"),
+  emery: svgFace("#f1c27d", "#78350f", "#fbbf24"),
+  finley: svgFace("#e0ac69", "#0f172a", "#fb7185"),
+});
+
 export function demoState() {
   const today = new Date();
   seedN = 20260817; // same numbers on every load
   const students = withRoutines(demoStudents());
   return {
     students,
+    studentPhotos: demoPhotos(),
     masterSchedule: demoSchedule(),
     scheduleOverrides: {},
     staff: DEMO_STAFF,

@@ -22,6 +22,31 @@ export function absentMapFromPlans(
   );
 }
 
-export function absentIdsOn(date: string, plans: WeeklyPlan[]): string[] {
-  return absentMapFromPlans(plans)[date] ?? [];
+/**
+ * Who is out on a date, from both places it can be recorded: the weekly
+ * plan's absence chips, and the morning-meeting attendance screen.
+ *
+ * Attendance is keyed by date rather than by plan because the screen has
+ * to work on a morning when no plan exists for the week — which is most
+ * mornings. The two are unioned rather than one winning, so marking a
+ * child out in either place is enough.
+ */
+export function absentIdsOn(
+  date: string,
+  plans: WeeklyPlan[],
+  attendance: Record<string, string[]> = {},
+): string[] {
+  const fromPlans = absentMapFromPlans(plans)[date] ?? [];
+  return [...new Set([...fromPlans, ...(attendance[date] ?? [])])];
+}
+
+/** Both sources merged into one date → ids map. */
+export function absentMapAll(
+  plans: WeeklyPlan[],
+  attendance: Record<string, string[]> = {},
+): Record<string, string[]> {
+  const map = absentMapFromPlans(plans);
+  for (const [date, ids] of Object.entries(attendance))
+    map[date] = [...new Set([...(map[date] ?? []), ...ids])];
+  return map;
 }

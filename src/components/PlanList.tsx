@@ -78,6 +78,18 @@ export function PlanList() {
         </p>
         <nav className="mt-3 flex flex-wrap gap-2">
           <a
+            href="#/classroom"
+            className="rounded bg-amber-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-600"
+          >
+            🙋 Morning meeting
+          </a>
+          <a
+            href="#/rotations"
+            className="rounded bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-black"
+          >
+            🔄 Rotations
+          </a>
+          <a
             href="#/schedule"
             className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
           >

@@ -56,6 +56,7 @@ export function usePushRoom() {
   const students = usePlanStore((s) => s.students);
   const staff = usePlanStore((s) => s.staff);
   const plans = usePlanStore((s) => s.plans);
+  const absentByDate = usePlanStore((s) => s.absentByDate);
   const paraHideScored = usePlanStore((s) => s.paraHideScored);
   const paraGoalOrder = usePlanStore((s) => s.paraGoalOrder);
   const masterSchedule = usePlanStore((s) => s.masterSchedule);
@@ -165,7 +166,7 @@ export function usePushRoom() {
         pushedAt: new Date().toISOString(),
         hideScored: paraHideScored,
         goalOrder: paraGoalOrder,
-        absentToday: absentIdsOn(todayISO(), plans),
+        absentToday: absentIdsOn(todayISO(), plans, absentByDate),
         schedule: buildSchedule(),
       };
     },

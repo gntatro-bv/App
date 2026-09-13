@@ -89,6 +89,29 @@ consequences worth remembering:
 Per-date overrides stay with the real schedule — they record days that
 actually happened.
 
+## The schedule checks are arithmetic, not judgement
+
+`runChecks` in `src/lib/scheduleCheck.ts` is every pass that used to be
+run by hand over an exported JSON: an adult marked on a break while still
+holding children, short lunch/plan, one adult in two places at once,
+blocks with nobody on them, someone booked past the 2125-minute week,
+work left on a switched-off para, painted time carrying no service, the
+same block tagged two ways on different days, and minutes under target.
+
+None of it needs a model, so none of it leaves the device. It reads
+whichever week is live, which means it checks a test schedule exactly as
+it checks the real one. Three things are deliberately NOT faults:
+
+- speech/OT/PT blocks with an empty staff box — outside providers who are
+  not on the staff list;
+- a para flagged `noLunch`, who is not asked for one;
+- the same activity name at two different times of day tagged
+  differently — Math can be INT-R in the morning and Gen Ed after lunch.
+  Only the same slot tagged differently across days is suspicious.
+
+`npm test` runs the unit suite in `tests/`, which is committed — it
+bundles the real source with esbuild rather than testing a copy.
+
 ## Verify by driving the app
 
 Changes get checked with Playwright against `npm run preview`, not by

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { usePushRoom } from "../state/usePushRoom";
 import { ScheduleTestBar } from "./ScheduleTestBar";
+import { runChecks } from "../lib/scheduleCheck";
 import type { DayKey, Service, StaffMember } from "../types";
 import { DAYS, MAX_PARAS, SERVICES } from "../types";
 import {
@@ -133,6 +134,21 @@ export function ScheduleView() {
   // detour through Settings.
   const { ready: pushReady, blocked: pushBlocked, push } = usePushRoom();
   const testing = !!usePlanStore((s) => s.activeScenarioId);
+  // Count only, so the toolbar says whether the week is clean without
+  // making anyone open the page to find out.
+  const allStudents = usePlanStore((s) => s.students);
+  const allStaff = usePlanStore((s) => s.staff);
+  const staffTimeAll = usePlanStore((s) => s.staffTime);
+  const checkCount = useMemo(
+    () =>
+      runChecks({
+        students: allStudents,
+        staff: allStaff,
+        schedule,
+        staffTime: staffTimeAll,
+      }).filter((f) => f.severity === "problem").length,
+    [allStudents, allStaff, schedule, staffTimeAll],
+  );
   const [pushState, setPushState] = useState<
     "idle" | "pushing" | "done" | "error"
   >("idle");
@@ -491,6 +507,18 @@ export function ScheduleView() {
           >
             🚌 Buses & specials
           </button>
+          <a
+            href="#/schedule/check"
+            data-check-link
+            title="Worked lunches, adults in two places, blocks with nobody on them, minutes under target"
+            className={`rounded border px-3 py-1.5 text-sm font-medium ${
+              checkCount
+                ? "border-rose-300 bg-rose-100 text-rose-800 hover:bg-rose-200"
+                : "border-slate-300 hover:bg-slate-100"
+            }`}
+          >
+            🔎 Check{checkCount ? ` (${checkCount})` : ""}
+          </a>
           <button
             onClick={() => setShowTests(!showTests)}
             data-test-toggle

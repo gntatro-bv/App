@@ -398,6 +398,38 @@ function demoSchedule(): MasterSchedule {
   const out = grid.thu?.["harper"];
   if (out) for (let i = 0; i <= 9; i++)
     out[i] = { activity: "Absent", service: "", absent: true };
+
+  // Put adults on it. The seeded grid paints services but nobody to
+  // deliver them, which left the Schedule check drowning in a hundred
+  // identical "nobody assigned" findings — the feature demonstrating
+  // only the fixture's own gap. Each activity running at a given moment
+  // gets its own para, so nobody is in two places; when a moment has
+  // more activities than paras the overflow is left uncovered, which is
+  // what the check is for.
+  const paras = DEMO_STAFF.filter((p) => !p.isTeacher);
+  for (const d of DAYS) {
+    const day = grid[d.key];
+    if (!day) continue;
+    for (let slot = 0; slot < 28; slot++) {
+      const groups = new Map<string, string[]>();
+      for (const id of Object.keys(day)) {
+        const cell = day[id]?.[slot];
+        if (!cell || cell.absent || !cell.service) continue;
+        // Related services are pull-outs by outside providers.
+        if (["speech", "ot", "pt"].includes(cell.service)) continue;
+        const key = cell.activity ?? "";
+        groups.set(key, [...(groups.get(key) ?? []), id]);
+      }
+      [...groups.entries()].forEach(([, ids], g) => {
+        const who = g < paras.length ? paras[g] : undefined;
+        if (!who) return; // deliberately short-handed
+        for (const id of ids) {
+          const cell = day[id]?.[slot];
+          if (cell) cell.staffId = who.id;
+        }
+      });
+    }
+  }
   return grid;
 }
 

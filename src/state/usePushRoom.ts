@@ -63,6 +63,7 @@ export function usePushRoom() {
   const scheduleOverrides = usePlanStore((s) => s.scheduleOverrides);
   const specialsGrid = usePlanStore((s) => s.specialsGrid);
   const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
+  const meetingPanels = usePlanStore((s) => s.meetingPanels);
 
   /** Today's schedule (its per-date override if one exists, else the
    * default weekday), names resolved, tagged with today's date. */
@@ -167,14 +168,22 @@ export function usePushRoom() {
         hideScored: paraHideScored,
         goalOrder: paraGoalOrder,
         absentToday: absentIdsOn(todayISO(), plans, absentByDate),
+        // Two small strings for the classroom screen's date panel and
+        // its panel switches. Photographs are deliberately NOT here —
+        // they travel sealed, in rows of their own, and only when the
+        // teacher turns the classroom link on.
+        specialsDay: specialsDayByDate[todayISO()] || undefined,
+        meetingPanels,
         schedule: buildSchedule(),
       };
     },
     [
       buildSchedule,
+      meetingPanels,
       paraGoalOrder,
       paraHideScored,
       plans,
+      specialsDayByDate,
       staff,
       students,
       storedConfig,

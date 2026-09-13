@@ -127,19 +127,28 @@ reasoning about the diff. Browsers are at `/opt/pw-browsers/`.
   teachers have a year of real data in local storage.
 
 
-## Photographs stay on the device
+## Photographs travel in exactly one direction, sealed
 
-Children's faces (`studentPhotos`) make attendance and the rotation
-screen work, and they are the one thing in the store that must never
-travel. Three places enforce that and all three have to keep doing so:
+Children's faces (`studentPhotos`) never leave the laptop by any route
+except the classroom link, and down that one they are encrypted. Keep
+all of it true:
 
 - `usePushRoom` never reads `studentPhotos`, so nothing reaches a para
   phone or the board — `Face` falls back to initials there, which is why
   it renders a tint rather than failing.
-- `snapshotForExport` strips them from **both** the downloaded backup
-  file and the automatic cloud backup (`useAutoSync.maybeBackup`).
-- `restoreBackup` keeps `current.studentPhotos`, because a file that
-  carries no photos would otherwise wipe the ones on this laptop.
+- `snapshotForExport` strips `studentPhotos` **and `classLink`** from
+  both the downloaded backup and the automatic cloud one. The passcode
+  must not sit in the same table as the rows it unlocks.
+- `restoreBackup` keeps `current.studentPhotos` and `current.classLink`,
+  because a file that carries neither would otherwise wipe both.
+- The classroom link (`ClassLinkPanel` → `sendClassPhotos`) is the only
+  uploader, it only runs when the teacher presses the button, and every
+  face is sealed by `lockbox.ts` first.
+
+**The room id is the salt.** Anything that moves the room — today that
+is "New para link" — must re-seal and re-send every face and delete the
+old rows, which is why both callers go through `sendClassPhotos` /
+`dropClassPhotos` rather than rolling their own loop.
 
 (Goal photos are a different thing — evidence of a skill, deliberately
 synced, in their own rows. See the egress note above.)
@@ -153,16 +162,45 @@ overwrites the fixture — that is how the demo children lost their faces:
 
 ## Classroom screens
 
-`#/classroom` (morning meeting) and `#/rotations` are the two screens
-pointed at the class rather than at an adult, so they are dark, large,
-and touchable.
+The morning meeting and the rotation board are pointed at the class
+rather than at an adult, so they are dark, large and touchable. They run
+in two places and **there is only one copy of each**: `MorningMeeting`
+and `RotationBoard` are presentational and take a `ClassData`.
+`ClassroomScreens.tsx` builds that from the store (`#/classroom`,
+`#/rotations`); `SharedClassroom.tsx` builds it from a pushed room
+(`#/room?c=…`). A change to either screen belongs in the component, like
+`ScheduleGrid`.
 
-- Attendance writes `absentByDate`, which `absentIdsOn` unions with the
-  plan chips — so signing a child out at morning meeting blacks them out
-  on the board, the para pages and the printed sheet with no second step.
+- **A tap means present, never absent.** Signing in is not a toggle — a
+  second tap, or a neighbour's finger, must not send a child home.
+  Marking someone away is the adult's small corner button.
+- **Three states, and the third is not absence.** `presentByDate` is who
+  signed in; `absentByDate` is who is out. Everyone else is "not in yet",
+  and nothing downstream may read that as absent, or the board would
+  black out the whole class every morning until they tapped.
 - Rotation groups are **derived**, never stored: whoever shares an adult
-  and an activity in `masterSchedule` at this minute is a group, and the
-  countdown reads the block's own end from `slotRange`, not the slot's.
-  There is nothing to keep in step, and a schedule edit moves the screen.
-- Which panels the meeting shows lives in `meetingPanels`, toggled in
-  Settings. A panel that is off is not built, not hidden.
+  and an activity at this minute is a group, and the countdown reads the
+  block's own end from `slotRange`, not the slot's. A schedule edit moves
+  the screen; there is nothing to keep in step.
+- A linked screen has no store, so `roomToSchedule` unrolls the pushed
+  blocks back into a day grid and `rotationAt` groups it unchanged. That
+  is what keeps the two screens identical — see `tests/classData.test.mjs`.
+- Faces come from `PhotoContext`, not the store, because the two sides
+  get them from different places. An empty map means initials, which is
+  a working screen, not a broken one.
+
+### The classroom link
+
+`#/room?c=…` is the only link that carries photographs, so it is the
+only one with a passcode, and the passcode is real rather than a screen
+to click past: faces are AES-GCM sealed with a PBKDF2 key derived from
+it before upload, so a row read straight out of `rooms` is ciphertext.
+The passcode is never uploaded. A room with no faces in it opens with no
+passcode at all — there is nothing to protect that the board does not
+already show.
+
+Attendance is the one thing on these screens that travels **both** ways,
+in a small row of its own polled every 60s rather than in the room state
+(which is pushed by hand, and a sign-in cannot wait for that). Conflicts
+go to whichever device wrote last; with one screen and one laptop that
+is the honest answer, and merging could resurrect a child just sent home.

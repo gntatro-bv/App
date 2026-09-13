@@ -126,6 +126,18 @@ export interface PersistedState {
   studentPhotos: Record<string, string>;
   /** dateISO → ids marked out on the attendance screen. */
   absentByDate: Record<string, string[]>;
+  /** dateISO → ids who signed themselves in at morning meeting. Being
+   * absent from this list is "not in yet", NOT absence — only
+   * absentByDate means away, and only that reaches the rest of the app. */
+  presentByDate: Record<string, string[]>;
+  /** The classroom link, once the teacher has switched it on. The
+   * passcode is kept so pushing more pictures does not re-ask for it; it
+   * is stripped from every export and backup along with the photos. */
+  classLink: {
+    passcode: string;
+    sentAt: string;
+    count: number;
+  } | null;
   /** Which morning-meeting panels are switched on. */
   meetingPanels: Record<string, boolean>;
   /** How the teacher's own "enter today's scores" list is ordered. */
@@ -418,6 +430,13 @@ interface PlanStore extends PersistedState {
   setParaHideScored: (on: boolean) => void;
   setStudentPhoto: (studentId: string, dataUrl: string | null) => void;
   setAttendance: (date: string, studentId: string, out: boolean) => void;
+  signIn: (date: string, studentId: string) => void;
+  /** Adopt a whole day's attendance, as pulled from the classroom link. */
+  applyAttendance: (
+    date: string,
+    rows: { present: string[]; away: string[] },
+  ) => void;
+  setClassLink: (v: PlanStore["classLink"]) => void;
   setMeetingPanel: (key: string, on: boolean) => void;
   setGoalOrder: (v: GoalOrder) => void;
   setParaGoalOrder: (v: GoalOrder) => void;
@@ -585,6 +604,8 @@ export const usePlanStore = create<PlanStore>()(
       serviceProviders: {},
       studentPhotos: {},
       absentByDate: {},
+      presentByDate: {},
+      classLink: null,
       meetingPanels: { attendance: true, today: true },
       // A ?demo=1 link replaces the whole classroom with invented people.
       // This spread goes LAST so anything the demo sets actually wins —
@@ -1388,9 +1409,13 @@ export const usePlanStore = create<PlanStore>()(
           serviceProviders: data.serviceProviders ?? {},
           paraHideScored: data.paraHideScored ?? true,
           // Photos are never in an export or a backup, so a restore keeps
-          // whatever faces this device already had rather than wiping them.
+          // whatever faces this device already had rather than wiping
+          // them — and the classroom passcode goes with them, since the
+          // faces already uploaded were sealed with it.
           studentPhotos: current.studentPhotos,
+          classLink: current.classLink,
           absentByDate: data.absentByDate ?? {},
+          presentByDate: data.presentByDate ?? {},
           meetingPanels: data.meetingPanels ?? { attendance: true, today: true },
           goalOrder: data.goalOrder ?? "entered",
           paraGoalOrder: data.paraGoalOrder ?? "leastRecent",
@@ -1719,8 +1744,46 @@ export const usePlanStore = create<PlanStore>()(
           const next = { ...state.absentByDate };
           if (day.size) next[date] = [...day];
           else delete next[date];
-          return { absentByDate: next };
+          // Marking someone away retracts their sign-in, so a card can
+          // never read as both here and gone.
+          const inYet = new Set(state.presentByDate[date] ?? []);
+          if (out) inYet.delete(studentId);
+          const present = { ...state.presentByDate };
+          if (inYet.size) present[date] = [...inYet];
+          else delete present[date];
+          return { absentByDate: next, presentByDate: present };
         }),
+
+      signIn: (date, studentId) =>
+        set((state) => {
+          // A tap means "I am here" and nothing else: it is not a toggle,
+          // so a second tap is harmless, and it clears an away mark
+          // because a child who is standing at the screen has arrived.
+          const inYet = new Set(state.presentByDate[date] ?? []);
+          inYet.add(studentId);
+          const away = new Set(state.absentByDate[date] ?? []);
+          away.delete(studentId);
+          const nextAbsent = { ...state.absentByDate };
+          if (away.size) nextAbsent[date] = [...away];
+          else delete nextAbsent[date];
+          return {
+            presentByDate: { ...state.presentByDate, [date]: [...inYet] },
+            absentByDate: nextAbsent,
+          };
+        }),
+
+      applyAttendance: (date, rows) =>
+        set((state) => {
+          const nextAbsent = { ...state.absentByDate };
+          if (rows.away.length) nextAbsent[date] = rows.away;
+          else delete nextAbsent[date];
+          const nextPresent = { ...state.presentByDate };
+          if (rows.present.length) nextPresent[date] = rows.present;
+          else delete nextPresent[date];
+          return { absentByDate: nextAbsent, presentByDate: nextPresent };
+        }),
+
+      setClassLink: (v) => set({ classLink: v }),
 
       setMeetingPanel: (key, on) =>
         set((state) => ({
@@ -1783,7 +1846,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 18,
+      version: 19,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1810,6 +1873,8 @@ export const usePlanStore = create<PlanStore>()(
         paraHideScored: state.paraHideScored,
         studentPhotos: state.studentPhotos,
         absentByDate: state.absentByDate,
+        presentByDate: state.presentByDate,
+        classLink: state.classLink,
         meetingPanels: state.meetingPanels,
         goalOrder: state.goalOrder,
         paraGoalOrder: state.paraGoalOrder,
@@ -1940,6 +2005,9 @@ export const usePlanStore = create<PlanStore>()(
           // v18: classroom screens.
           studentPhotos: state.studentPhotos ?? {},
           absentByDate: state.absentByDate ?? {},
+          // v19: sign-ins, and the classroom link.
+          presentByDate: state.presentByDate ?? {},
+          classLink: state.classLink ?? null,
           meetingPanels: state.meetingPanels ?? { attendance: true, today: true },
           // v17: goal ordering. The defaults reproduce what each side
           // already did, so an existing store looks unchanged.

@@ -2,7 +2,12 @@ import type { DayKey, MasterSchedule, MissedService, Student } from "../types";
 import { DAYS } from "../types";
 import { seedCalendar } from "./calendarSeed";
 import { seedMasterSchedule, seedStudents } from "./morseSeed";
-import type { ParaEntry, RoomState } from "./sync";
+import type {
+  AttendanceRow,
+  ClassKeyRow,
+  ParaEntry,
+  RoomState,
+} from "./sync";
 import { recentSamples } from "./goalOrder";
 
 /**
@@ -492,7 +497,7 @@ const svgFace = (skin: string, hair: string, shirt: string): string =>
   );
 
 /** A face for some of the demo class, so both paths are on screen. */
-const demoPhotos = (): Record<string, string> => ({
+export const demoPhotos = (): Record<string, string> => ({
   avery: svgFace("#f2d3b3", "#3b2417", "#60a5fa"),
   blake: svgFace("#8d5524", "#1c1917", "#34d399"),
   casey: svgFace("#ffdbac", "#b45309", "#f472b6"),
@@ -651,10 +656,41 @@ export const demoEntriesForDate = (date: string, since = ""): ParaEntry[] =>
     (e) => e.date === date && (!since || (e.created_at ?? "") > since),
   );
 
+const DEMO_ATTEND_KEY = "sped-demo-attendance";
+
+/**
+ * The classroom link, with no server behind it.
+ *
+ * The demo has no room and no passcode, so the key row is served with a
+ * check the gate is told to skip; the faces come back unsealed straight
+ * from the demo roster, and attendance round-trips through local storage
+ * so tapping a face on the demo classroom screen behaves exactly as it
+ * does against Supabase.
+ */
+export const demoClassKey = (): ClassKeyRow => ({
+  kind: "classroom",
+  check: "demo",
+  count: Object.keys(demoPhotos()).length,
+  sentAt: new Date().toISOString(),
+});
+
+export const demoClassPhoto = (studentId: string): string | null =>
+  demoPhotos()[studentId] ?? null;
+
+export const demoGetAttendance = (date: string): AttendanceRow | null => {
+  const row = readJSON<AttendanceRow | null>(DEMO_ATTEND_KEY, null);
+  return row && row.date === date ? row : null;
+};
+
+export function demoPutAttendance(row: AttendanceRow): void {
+  localStorage.setItem(DEMO_ATTEND_KEY, JSON.stringify(row));
+}
+
 /** Wipe the demo back to its opening state. */
 export function resetDemo(): void {
   localStorage.removeItem(DEMO_STORE_KEY);
   localStorage.removeItem(DEMO_ENTRIES_KEY);
+  localStorage.removeItem(DEMO_ATTEND_KEY);
   localStorage.setItem(DEMO_ROOM_KEY, JSON.stringify(buildDemoRoom()));
 }
 

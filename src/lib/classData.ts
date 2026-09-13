@@ -1,0 +1,101 @@
+import type { DayKey, MasterSchedule, ScheduleCell } from "../types";
+import { SLOT_COUNT } from "../types";
+import type { ClassStaff, ClassStudent } from "./rotations";
+import { slotRange } from "./rotations";
+import type { RoomScheduleBlock, RoomState } from "./sync";
+
+/**
+ * Everything the morning meeting and the rotation screen need, from
+ * whichever side of the link they happen to be on.
+ *
+ * On the laptop this is built straight out of the store. On a classroom
+ * device it is built out of the room the teacher pushed. Both screens
+ * only ever see this shape, so there is one morning meeting and one
+ * rotation board rather than a copy of each for the shared page.
+ */
+export interface ClassData {
+  date: string;
+  day: DayKey;
+  students: ClassStudent[];
+  staff: ClassStaff[];
+  schedule: MasterSchedule;
+  /** Marked out for the day: they are not expected. */
+  absentIds: string[];
+  /** Signed themselves in this morning. Everyone else is simply not in
+   * yet — which is not the same as being away, and nothing downstream
+   * treats it as such. */
+  presentIds: string[];
+  specialsDay?: string;
+  panels: Record<string, boolean>;
+  photos: Record<string, string>;
+  signIn: (studentId: string) => void;
+  setAway: (studentId: string, away: boolean) => void;
+  /** Set when this screen cannot take attendance, and why. */
+  frozen?: string;
+}
+
+/** Which slots a merged block label like "8:40–9:00" covers. */
+export function slotSpan(label: string): [number, number] | null {
+  const parts = label.split(/[–-]/);
+  if (parts.length < 2) return null;
+  const at = (t: string): number => {
+    const m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(t);
+    if (!m) return -1;
+    const h = Number(m[1]);
+    return (h < 8 ? h + 12 : h) * 60 + Number(m[2]);
+  };
+  const from = at(parts[0]);
+  const to = at(parts[1]);
+  if (from < 0 || to < 0) return null;
+  let a = -1;
+  let b = -1;
+  for (let i = 0; i < SLOT_COUNT; i++) {
+    const [s, e] = slotRange(i);
+    if (s === from) a = i;
+    if (e === to) b = i;
+  }
+  return a >= 0 && b >= a ? [a, b + 1] : null;
+}
+
+/**
+ * Turn the pushed schedule back into a day grid.
+ *
+ * The room carries merged blocks with names in them, because that is
+ * what the para page and the board want to print. Unrolling them back
+ * into slots means `rotationAt` groups a linked room exactly as it
+ * groups the teacher's own week — one implementation, not two that can
+ * drift.
+ */
+export function roomToSchedule(
+  blocks: RoomScheduleBlock[],
+  idOfStudent: Map<string, string>,
+  day: DayKey,
+): MasterSchedule {
+  const grid: Record<string, (ScheduleCell | null)[]> = {};
+  for (const b of blocks) {
+    const id = idOfStudent.get(b.student);
+    const span = slotSpan(b.time);
+    if (!id || !span) continue;
+    const row = (grid[id] ??= Array(SLOT_COUNT).fill(null));
+    for (let i = span[0]; i < span[1]; i++)
+      row[i] = {
+        activity: b.activity,
+        // Staff travel as names, so the name IS the id on this side. The
+        // colour map is keyed the same way, which is what keeps a card
+        // the adult's own colour.
+        staffId: b.staff,
+        service: b.service ?? "",
+      } as ScheduleCell;
+  }
+  return { [day]: grid } as MasterSchedule;
+}
+
+export function roomStaff(room: RoomState): ClassStaff[] {
+  return Object.entries(room.schedule?.staffColors ?? {}).map(
+    ([name, color]) => ({ id: name, name, color }),
+  );
+}
+
+export function roomStudents(room: RoomState): ClassStudent[] {
+  return room.students.map((s) => ({ id: s.id, name: s.name }));
+}

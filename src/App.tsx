@@ -7,8 +7,8 @@ import { PrintView } from "./components/PrintView";
 import { PrepList } from "./components/PrepList";
 import { ScheduleView } from "./components/ScheduleView";
 import { ScheduleCheck } from "./components/ScheduleCheck";
-import { MorningMeeting } from "./components/MorningMeeting";
-import { RotationBoard } from "./components/RotationBoard";
+import { ClassroomPage, RotationsPage } from "./components/ClassroomScreens";
+import { SharedClassroom } from "./components/SharedClassroom";
 import { StudentsView } from "./components/StudentsView";
 import { SubPrint } from "./components/SubPrint";
 import { YearHub } from "./components/YearHub";
@@ -103,7 +103,12 @@ export default function App() {
   // else's phone, and the demo is meant to be handed round — none of
   // those sit behind the teacher's passcode.
   const shared =
-    DEMO || route.startsWith("/para-entry") || route.startsWith("/board");
+    DEMO ||
+    route.startsWith("/para-entry") ||
+    route.startsWith("/board") ||
+    // The classroom screen has a passcode of its own, which is a
+    // stronger gate than the teacher's — it also decrypts the faces.
+    route.startsWith("/room");
   return DEMO ? (
     <>
       <DemoBanner />
@@ -127,8 +132,8 @@ export default function App() {
     return <LessonEditor courseId={lessonMatch[1]} lessonId={lessonMatch[2]} />;
   if (route === "/schedule") return <ScheduleView />;
   if (route === "/schedule/check") return <ScheduleCheck />;
-  if (route === "/classroom") return <MorningMeeting />;
-  if (route === "/rotations") return <RotationBoard />;
+  if (route === "/classroom") return <ClassroomPage />;
+  if (route === "/rotations") return <RotationsPage />;
   if (route === "/students") return <StudentsView />;
   const weekMatch = route.match(/^\/student-week(?:\/([^/]+))?$/);
   if (weekMatch) return <StudentWeek studentId={weekMatch[1]} />;
@@ -143,6 +148,7 @@ export default function App() {
   if (route === "/settings") return <SettingsView />;
   if (route.startsWith("/para-entry")) return <ParaEntry />;
   if (route.startsWith("/board")) return <ScheduleBoard />;
+  if (route.startsWith("/room")) return <SharedClassroom />;
   if (route === "/breaks") return <BreakLog />;
   const reportMatch = route.match(/^\/report\/([^/]+)$/);
   if (reportMatch) return <ParentReport studentId={reportMatch[1]} />;

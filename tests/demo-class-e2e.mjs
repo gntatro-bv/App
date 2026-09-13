@@ -28,6 +28,12 @@ ok(REAL.filter((n) => new RegExp(`\\b${n}\\b`).test(body)).length === 0, "no rea
 const cards = await p.locator("[data-group]").count();
 ok(cards > 0, `the demo has rotations to show (${cards} groups)`);
 ok(/min/.test(body), "with a countdown");
+console.log("— Adults have faces on the rotation cards —");
+const leaders = await p.locator("[data-group] header img[data-face]").count();
+const leaderInitials = await p.locator("[data-group] header span[data-face]").count();
+ok(leaders > 0, `whoever is running a group shows their photograph (${leaders})`);
+ok(leaderInitials > 0, `and an adult without one falls back to initials (${leaderInitials})`);
+
 await b.close();
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -35,7 +35,9 @@ export function SyncPanel() {
   const lastCloudBackupAt = usePlanStore((s) => s.lastCloudBackupAt);
   const classLink = usePlanStore((s) => s.classLink);
   const studentPhotos = usePlanStore((s) => s.studentPhotos);
+  const staffPhotos = usePlanStore((s) => s.staffPhotos);
   const students = usePlanStore((s) => s.students);
+  const staffRoster = usePlanStore((s) => s.staff);
   const setLastCloudBackupAt = usePlanStore((s) => s.setLastCloudBackupAt);
   const restoreBackup = usePlanStore((s) => s.restoreBackup);
 
@@ -204,19 +206,14 @@ export function SyncPanel() {
         await sendClassPhotos(
           next,
           classLink.passcode,
-          studentPhotos,
-          students.filter((s) => !s.archived).map((s) => s.id),
+          { ...studentPhotos, ...staffPhotos },
+          classroomFaces(),
         );
       setSyncConfig(next);
       // Best effort: the new room already works even if this fails.
       try {
         await dropPhotos(next, oldRoom);
-        if (classLink)
-          await dropClassPhotos(
-            next,
-            oldRoom,
-            students.filter((s) => !s.archived).map((s) => s.id),
-          );
+        if (classLink) await dropClassPhotos(next, oldRoom, classroomFaces());
         await deleteRoom(next, oldRoom);
         setStatus("New link issued and the old one deleted — copy it below and send it out.");
       } catch {
@@ -228,6 +225,12 @@ export function SyncPanel() {
       setStatus(`Couldn't issue a link: ${err instanceof Error ? err.message : "error"}`);
     }
   };
+
+  /** Everyone the classroom screen could draw a face for. */
+  const classroomFaces = () => [
+    ...students.filter((s) => !s.archived).map((s) => s.id),
+    ...staffRoster.map((s) => s.id),
+  ];
 
   const copy = async (text: string, label: string) => {
     await navigator.clipboard.writeText(text);

@@ -16,7 +16,10 @@ import { encodeClassLink, type SyncConfig } from "../lib/sync";
  */
 export function ClassLinkPanel({ cfg }: { cfg: SyncConfig }) {
   const students = usePlanStore((s) => s.students);
-  const photos = usePlanStore((s) => s.studentPhotos);
+  const staff = usePlanStore((s) => s.staff);
+  const studentPhotos = usePlanStore((s) => s.studentPhotos);
+  const staffPhotos = usePlanStore((s) => s.staffPhotos);
+  const photos = { ...studentPhotos, ...staffPhotos };
   const classLink = usePlanStore((s) => s.classLink);
   const setClassLink = usePlanStore((s) => s.setClassLink);
 
@@ -24,8 +27,13 @@ export function ClassLinkPanel({ cfg }: { cfg: SyncConfig }) {
   const [busy, setBusy] = useState("");
   const [status, setStatus] = useState("");
 
-  const roster = students.filter((s) => !s.archived);
-  const withFaces = roster.filter((s) => photos[s.id]);
+  // Everyone whose face could be on the screen: the children, and the
+  // adults running their groups.
+  const roster = [
+    ...students.filter((s) => !s.archived).map((s) => s.id),
+    ...staff.map((s) => s.id),
+  ];
+  const withFaces = roster.filter((id) => photos[id]);
   const link = encodeClassLink(cfg, window.location.href.split("#")[0]);
 
   const send = async () => {
@@ -40,7 +48,7 @@ export function ClassLinkPanel({ cfg }: { cfg: SyncConfig }) {
         cfg,
         code,
         photos,
-        roster.map((s) => s.id),
+        roster,
         (done, total) => setBusy(`Sending ${done} of ${total}…`),
       );
       setClassLink({
@@ -70,7 +78,7 @@ export function ClassLinkPanel({ cfg }: { cfg: SyncConfig }) {
       return;
     setBusy("Removing…");
     try {
-      await dropClassPhotos(cfg, cfg.roomId, roster.map((s) => s.id));
+      await dropClassPhotos(cfg, cfg.roomId, roster);
       setClassLink(null);
       setStatus("Pictures removed. The classroom link now shows initials.");
     } catch (err) {

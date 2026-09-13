@@ -172,20 +172,24 @@ export function SharedClassroom() {
     let stop = false;
     void (async () => {
       const out: Record<string, string> = {};
-      for (const st of room.students) {
-        const cacheKey = `${cfg.roomId}:${stamp}:${st.id}`;
+      const faces = [
+        ...room.students.map((s) => s.id),
+        ...roomStaff(room).map((s) => s.id),
+      ];
+      for (const id of faces) {
+        const cacheKey = `${cfg.roomId}:${stamp}:${id}`;
         const hit = faceCache.get(cacheKey);
         if (hit) {
-          out[st.id] = hit;
+          out[id] = hit;
           continue;
         }
         try {
-          const blob = await fetchClassPhoto(cfg, st.id);
+          const blob = await fetchClassPhoto(cfg, id);
           if (!blob) continue;
           const url = key ? await unseal(key, blob) : blob;
           if (!url) continue;
           faceCache.set(cacheKey, url);
-          out[st.id] = url;
+          out[id] = url;
         } catch {
           /* a missing face falls back to initials, which is fine */
         }
@@ -248,7 +252,12 @@ export function SharedClassroom() {
       staff: roomStaff(room),
       schedule: stale
         ? ({ [day]: {} } as ClassData["schedule"])
-        : roomToSchedule(room.schedule?.blocks ?? [], idOf, day),
+        : roomToSchedule(
+            room.schedule?.blocks ?? [],
+            idOf,
+            day,
+            room.schedule?.staffIds ?? {},
+          ),
       // The teacher's own absence marks arrive with the room; the ones
       // taken on a screen arrive in the attendance row. Either counts.
       absentIds: [

@@ -35,6 +35,9 @@ await teacher.addInitScript(([host, room, face]) => {
     state: {
       syncConfig: { url: host, anonKey: "anon", roomId: room, pin: "1234" },
       studentPhotos: { avery: face, blake: face, casey: face },
+      // One adult too: their face has to travel by the same sealed route
+      // and be findable by their real id on the far side.
+      staffPhotos: { teacher: face },
     },
   }));
 }, [HOST, ROOM, FACE]);
@@ -62,15 +65,15 @@ ok(db.count("class-photo") === 0, "and nothing went up");
 await teacher.locator("[data-class-pass]").fill("open sesame");
 await teacher.locator("[data-class-send]").click();
 await teacher.waitForTimeout(4000);
-ok(db.count("class-photo") === 3, `three faces went up (${db.count("class-photo")})`);
+ok(db.count("class-photo") === 4, `three children and one adult went up (${db.count("class-photo")})`);
 ok(db.count("classroom") === 1, "and the passcode check row");
-ok(/3 pictures sent/.test(await panel.innerText()), "the panel says so");
+ok(/4 pictures sent/.test(await panel.innerText()), "the panel counts the adult as well as the children");
 
 console.log("— What actually travelled is ciphertext —");
 const faces = db.all().filter((r) => r.state?.kind === "class-photo");
 ok(faces.every((r) => !r.state.blob.includes("data:image")), "no face row contains a data URL");
 ok(faces.every((r) => !r.state.blob.includes(FACE.slice(30, 60))), "nor any run of the original bytes");
-ok(new Set(faces.map((r) => r.state.blob)).size === 3, "identical photos still seal differently, so the nonce is fresh each time");
+ok(new Set(faces.map((r) => r.state.blob)).size === 4, "identical photos still seal differently, so the nonce is fresh each time");
 ok(!JSON.stringify(db.all()).includes("open sesame"), "the passcode itself is nowhere on the server");
 
 console.log("— The room the paras and the board poll still has no faces —");
@@ -120,7 +123,7 @@ ok(await screen.locator("[data-passcode]").count() === 0, "the right passcode op
 const screenBody = await screen.locator("body").innerText();
 ok(/Who is here/.test(screenBody), "the morning meeting is there");
 const imgs = await screen.locator("[data-face]").evaluateAll((els) => els.map((e) => e.tagName));
-ok(imgs.filter((t) => t === "IMG").length === 3, `the three faces came through and were unsealed (${imgs.filter((t)=>t==="IMG").length})`);
+ok(imgs.filter((t) => t === "IMG").length === 3, `the three children's faces came through and were unsealed (${imgs.filter((t)=>t==="IMG").length})`);
 ok(imgs.filter((t) => t !== "IMG").length > 0, "and the rest fall back to initials");
 
 console.log("— A child signs in on the classroom screen —");
@@ -158,6 +161,8 @@ console.log("— The linked screen sorts the room the teacher's way —");
   ok(!!pushedRules, "the away rules travelled with the room");
   ok(pushedRules.tags.speech === true && pushedRules.tags.genEd === false,
      "carrying the teacher's own answers");
+  ok(!!db.rows.get(ROOM)?.state?.schedule?.staffIds,
+     "and the staff name→id map, without which an adult's face could not be found");
   const beforeHere = await screen.locator("[data-group]").count();
   // Move Gen Ed out on the laptop, push, and the classroom screen should
   // regroup to match rather than keeping its own idea of the room.

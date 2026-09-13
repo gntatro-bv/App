@@ -101,10 +101,12 @@ export function usePushRoom() {
     }
     blocks.sort((a, b) => a.startSlot - b.startSlot);
     const staffColors = Object.fromEntries(staff.map((s) => [s.name, s.color]));
+    const staffIds = Object.fromEntries(staff.map((s) => [s.name, s.id]));
     return {
       date,
       blocks: blocks.map(({ startSlot: _s, ...rest }) => rest),
       staffColors,
+      staffIds,
     };
   }, [masterSchedule, scheduleOverrides, specialsDayByDate, specialsGrid, staff, students]);
 

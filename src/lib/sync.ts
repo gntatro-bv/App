@@ -111,6 +111,12 @@ export interface RoomState {
     date: string;
     blocks: RoomScheduleBlock[];
     staffColors?: Record<string, string>;
+    /** Staff name → their real id. Blocks carry names because that is
+     * what the para page prints, but the classroom screen needs the id
+     * to find an adult's sealed photograph. Absent on rooms pushed
+     * before staff had faces, in which case the name serves as the id
+     * and everyone falls back to initials. */
+    staffIds?: Record<string, string>;
   };
 }
 

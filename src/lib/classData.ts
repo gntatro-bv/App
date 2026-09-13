@@ -84,6 +84,7 @@ export function roomToSchedule(
   blocks: RoomScheduleBlock[],
   idOfStudent: Map<string, string>,
   day: DayKey,
+  idOfStaff: Record<string, string> = {},
 ): MasterSchedule {
   const grid: Record<string, (ScheduleCell | null)[]> = {};
   for (const b of blocks) {
@@ -94,10 +95,10 @@ export function roomToSchedule(
     for (let i = span[0]; i < span[1]; i++)
       row[i] = {
         activity: b.activity,
-        // Staff travel as names, so the name IS the id on this side. The
-        // colour map is keyed the same way, which is what keeps a card
-        // the adult's own colour.
-        staffId: b.staff,
+        // Staff travel as names. Where the room says which id each name
+        // belongs to, use that — it is how an adult's sealed photograph
+        // is found. Older rooms have no map and the name serves.
+        staffId: b.staff ? (idOfStaff[b.staff] ?? b.staff) : undefined,
         service: b.service ? (keyOfLabel.get(b.service) ?? b.service) : "",
       } as ScheduleCell;
   }
@@ -105,8 +106,9 @@ export function roomToSchedule(
 }
 
 export function roomStaff(room: RoomState): ClassStaff[] {
+  const ids = room.schedule?.staffIds ?? {};
   return Object.entries(room.schedule?.staffColors ?? {}).map(
-    ([name, color]) => ({ id: name, name, color }),
+    ([name, color]) => ({ id: ids[name] ?? name, name, color }),
   );
 }
 

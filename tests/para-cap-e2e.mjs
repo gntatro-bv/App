@@ -34,7 +34,7 @@ await page.waitForTimeout(800);
 const staff = () => page.evaluate(() =>
   JSON.parse(localStorage.getItem("lesson-plan-app")).state.staff);
 
-await page.getByRole("button", { name: /Staff & colors/ }).click();
+await page.getByRole("button", { name: /Staff, colors/ }).click();
 await page.waitForTimeout(500);
 
 const addPara = async (name) => {

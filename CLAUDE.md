@@ -129,18 +129,21 @@ reasoning about the diff. Browsers are at `/opt/pw-browsers/`.
 
 ## Photographs travel in exactly one direction, sealed
 
-Children's faces (`studentPhotos`) never leave the laptop by any route
-except the classroom link, and down that one they are encrypted. Keep
-all of it true:
+Faces — children's in `studentPhotos`, the adults' in `staffPhotos` —
+never leave the laptop by any route except the classroom link, and down
+that one they are encrypted. Both maps obey every rule here alike; they
+are separate only so "how many pictures are there" can be answered per
+group. Keep all of it true:
 
-- `usePushRoom` never reads `studentPhotos`, so nothing reaches a para
+- `usePushRoom` never reads either map, so nothing reaches a para
   phone or the board — `Face` falls back to initials there, which is why
   it renders a tint rather than failing.
-- `snapshotForExport` strips `studentPhotos` **and `classLink`** from
+- `snapshotForExport` strips both maps **and `classLink`** from
   both the downloaded backup and the automatic cloud one. The passcode
   must not sit in the same table as the rows it unlocks.
-- `restoreBackup` keeps `current.studentPhotos` and `current.classLink`,
-  because a file that carries neither would otherwise wipe both.
+- `restoreBackup` keeps `current.studentPhotos`, `current.staffPhotos`
+  and `current.classLink`, because a file that carries none of them
+  would otherwise wipe all three.
 - The classroom link (`ClassLinkPanel` → `sendClassPhotos`) is the only
   uploader, it only runs when the teacher presses the button, and every
   face is sealed by `lockbox.ts` first.
@@ -201,8 +204,16 @@ and `RotationBoard` are presentational and take a `ClassData`.
   blocks back into a day grid and `rotationAt` groups it unchanged. That
   is what keeps the two screens identical — see `tests/classData.test.mjs`.
 - Faces come from `PhotoContext`, not the store, because the two sides
-  get them from different places. An empty map means initials, which is
-  a working screen, not a broken one.
+  get them from different places. Children and adults go into the one
+  map — ids are unique across the rosters — so a card's group leader and
+  its children are drawn by the same component. An empty map means
+  initials, which is a working screen, not a broken one.
+- **Staff pictures are set in the Program Schedule's staff panel**, next
+  to the name and colour, not in Settings. An adult's face is found by
+  their real id, but blocks are pushed carrying staff NAMES, so
+  `schedule.staffIds` maps one to the other. Without it a linked screen
+  keys the adult by name, finds no row and silently shows initials — the
+  seeded week assigns nobody to any block, so only the demo catches this.
 
 ### The classroom link
 

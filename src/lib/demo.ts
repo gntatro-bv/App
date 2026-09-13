@@ -497,6 +497,14 @@ const svgFace = (skin: string, hair: string, shirt: string): string =>
   );
 
 /** A face for some of the demo class, so both paths are on screen. */
+/** Two of the adults, so the rotation card shows both a photographed
+ *  group leader and one falling back to initials. */
+export const demoStaffPhotos = (): Record<string, string> => ({
+  teacher: svgFace("#e8b98a", "#4a2c17", "#818cf8"),
+  "para-dana": svgFace("#6b4423", "#141414", "#f59e0b"),
+  "para-marco": svgFace("#ffdbac", "#7c2d12", "#22d3ee"),
+});
+
 export const demoPhotos = (): Record<string, string> => ({
   avery: svgFace("#f2d3b3", "#3b2417", "#60a5fa"),
   blake: svgFace("#8d5524", "#1c1917", "#34d399"),
@@ -513,6 +521,7 @@ export function demoState() {
   return {
     students,
     studentPhotos: demoPhotos(),
+    staffPhotos: demoStaffPhotos(),
     masterSchedule: demoSchedule(),
     scheduleOverrides: {},
     staff: DEMO_STAFF,

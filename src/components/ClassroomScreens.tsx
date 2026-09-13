@@ -25,7 +25,8 @@ function useLocalClassData(): ClassData {
   const panels = usePlanStore((s) => s.meetingPanels);
   const rules = usePlanStore((s) => s.awayRules);
   const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
-  const photos = usePlanStore((s) => s.studentPhotos);
+  const studentPhotos = usePlanStore((s) => s.studentPhotos);
+  const staffPhotos = usePlanStore((s) => s.staffPhotos);
   const signIn = usePlanStore((s) => s.signIn);
   const setAttendance = usePlanStore((s) => s.setAttendance);
 
@@ -36,6 +37,12 @@ function useLocalClassData(): ClassData {
     return { [day]: grid } as typeof master;
   }, [master, overrides, today, day]);
 
+  // Ids are unique across the two rosters, so one map serves every Face
+  // on the screen — a child's and the adult running their group alike.
+  const photos = useMemo(
+    () => ({ ...studentPhotos, ...staffPhotos }),
+    [studentPhotos, staffPhotos],
+  );
   const absentIds = absentIdsOn(today, plans, absentByDate);
   const presentIds = presentByDate[today] ?? [];
   useAttendanceMirror(today, presentIds, absentByDate[today] ?? []);

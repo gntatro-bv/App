@@ -125,6 +125,10 @@ export interface PersistedState {
    * screens that need it are the ones running in the room.
    */
   studentPhotos: Record<string, string>;
+  /** The same, for the adults. Kept apart from the children's only so
+   * that "how many faces are there" can be answered per group; every
+   * rule about where they may travel applies to both alike. */
+  staffPhotos: Record<string, string>;
   /** dateISO → ids marked out on the attendance screen. */
   absentByDate: Record<string, string[]>;
   /** dateISO → ids who signed themselves in at morning meeting. Being
@@ -432,6 +436,7 @@ interface PlanStore extends PersistedState {
   setSpecialsDayForDate: (date: string, day: string | null) => void;
   setParaHideScored: (on: boolean) => void;
   setStudentPhoto: (studentId: string, dataUrl: string | null) => void;
+  setStaffPhoto: (staffId: string, dataUrl: string | null) => void;
   setAttendance: (date: string, studentId: string, out: boolean) => void;
   signIn: (date: string, studentId: string) => void;
   /** Adopt a whole day's attendance, as pulled from the classroom link. */
@@ -607,6 +612,7 @@ export const usePlanStore = create<PlanStore>()(
       ...seedRoomInfo(),
       serviceProviders: {},
       studentPhotos: {},
+      staffPhotos: {},
       absentByDate: {},
       presentByDate: {},
       classLink: null,
@@ -1418,6 +1424,7 @@ export const usePlanStore = create<PlanStore>()(
           // them — and the classroom passcode goes with them, since the
           // faces already uploaded were sealed with it.
           studentPhotos: current.studentPhotos,
+          staffPhotos: current.staffPhotos,
           classLink: current.classLink,
           absentByDate: data.absentByDate ?? {},
           presentByDate: data.presentByDate ?? {},
@@ -1742,6 +1749,14 @@ export const usePlanStore = create<PlanStore>()(
           return { studentPhotos: next };
         }),
 
+      setStaffPhoto: (staffId, dataUrl) =>
+        set((state) => {
+          const next = { ...state.staffPhotos };
+          if (dataUrl) next[staffId] = dataUrl;
+          else delete next[staffId];
+          return { staffPhotos: next };
+        }),
+
       setAttendance: (date, studentId, out) =>
         set((state) => {
           const day = new Set(state.absentByDate[date] ?? []);
@@ -1854,7 +1869,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 20,
+      version: 21,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1880,6 +1895,7 @@ export const usePlanStore = create<PlanStore>()(
         serviceProviders: state.serviceProviders,
         paraHideScored: state.paraHideScored,
         studentPhotos: state.studentPhotos,
+        staffPhotos: state.staffPhotos,
         absentByDate: state.absentByDate,
         presentByDate: state.presentByDate,
         classLink: state.classLink,
@@ -2013,6 +2029,8 @@ export const usePlanStore = create<PlanStore>()(
           paraHideScored: state.paraHideScored ?? true,
           // v18: classroom screens.
           studentPhotos: state.studentPhotos ?? {},
+          // v21: the adults get faces too.
+          staffPhotos: state.staffPhotos ?? {},
           absentByDate: state.absentByDate ?? {},
           // v19: sign-ins, and the classroom link.
           presentByDate: state.presentByDate ?? {},

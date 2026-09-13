@@ -1,4 +1,5 @@
 import { usePlanStore } from "../state/usePlanStore";
+import { RotationRules } from "./RotationRules";
 import { dataUrlBytes, downscaleToDataUrl } from "../lib/images";
 import { THEME_PRESETS } from "../lib/themes";
 import { PasscodePanel } from "./TeacherLock";
@@ -104,6 +105,8 @@ export function SettingsView() {
       <PasscodePanel />
 
       <MeetingPanels />
+
+      <RotationRules />
 
       <section className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="mb-1 text-lg font-semibold">Background</h2>

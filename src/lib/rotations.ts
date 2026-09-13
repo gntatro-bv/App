@@ -93,12 +93,85 @@ export function clockOf(mins: number): string {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")}`;
 }
 
-/** Lunch, specials and related services happen somewhere else. */
-function isAway(cell: ScheduleCell): boolean {
-  const a = String(cell.activity ?? "").toLowerCase();
-  if (cell.service && ["speech", "ot", "pt"].includes(cell.service)) return true;
-  if (cell.service === "extra") return true;
-  return /special|lunch|music|art|gym|p\.?e\.?|library/.test(a);
+/**
+ * What counts as being out of the room.
+ *
+ * A tag alone cannot decide it: in a real week "Gen Ed" covers both
+ * Specials, which is down the corridor, and Morning Meeting, which is
+ * not. So the tag sets the rule and the activity's own name overrides
+ * it, which is the only arrangement that can separate those two.
+ */
+export interface AwayRules {
+  /** Service tag → this child is out of the room while it runs. */
+  tags: Record<string, boolean>;
+  /** Activity names that are out of the room whatever their tag. */
+  outWords: string[];
+  /** And names that are in it whatever their tag — which is what makes
+   * "Gen Ed is out of the room" usable without exiling Morning Meeting. */
+  inWords: string[];
+}
+
+/** Exactly what the screen did before any of this was settable. */
+export const DEFAULT_AWAY_RULES: AwayRules = {
+  tags: {
+    sped: false,
+    genEd: false,
+    genEdNS: false,
+    speech: true,
+    ot: true,
+    pt: true,
+    extra: true,
+  },
+  outWords: ["Specials", "Lunch", "Music", "Art", "Gym", "PE", "Library"],
+  inWords: [],
+};
+
+/**
+ * Whole words only, so "Art" does not catch "Reading Charts".
+ *
+ * Two passes, because one is not enough. The token stream splits on
+ * punctuation ("RR/Lunch" → "rr lunch") and carries phrases, so a
+ * multi-word entry like "Morning Meeting" matches in order. The token
+ * SET also holds each word with its punctuation stripped ("P.E." →
+ * "pe"), so a name and an entry that punctuate differently still meet.
+ */
+function named(activity: string, words: string[]): boolean {
+  const stream: string[] = [];
+  const parts = new Set<string>();
+  for (const raw of activity.toLowerCase().split(/\s+/)) {
+    const stripped = raw.replace(/[^a-z0-9]/g, "");
+    if (stripped) parts.add(stripped);
+    for (const piece of raw.split(/[^a-z0-9]+/))
+      if (piece) {
+        stream.push(piece);
+        parts.add(piece);
+      }
+  }
+  const hay = ` ${stream.join(" ")} `;
+  return words.some((w) => {
+    const solid = w.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (solid.length === 0) return false;
+    if (parts.has(solid)) return true;
+    const phrase = w
+      .toLowerCase()
+      .split(/\s+/)
+      .map((x) => x.replace(/[^a-z0-9]/g, ""))
+      .filter(Boolean)
+      .join(" ");
+    return phrase.length > 0 && hay.includes(` ${phrase} `);
+  });
+}
+
+export function isAway(
+  cell: ScheduleCell,
+  rules: AwayRules = DEFAULT_AWAY_RULES,
+): boolean {
+  const activity = String(cell.activity ?? "");
+  // A name the teacher has pinned wins over the tag, and "stays in the
+  // room" wins over "goes out" — the more specific answer of the two.
+  if (named(activity, rules.inWords)) return false;
+  if (named(activity, rules.outWords)) return true;
+  return !!(cell.service && rules.tags[cell.service]);
 }
 
 /** How far a group's block runs on, so the countdown knows the end. */
@@ -133,11 +206,13 @@ export function rotationAt(
     staff,
     schedule,
     absentIds,
+    rules = DEFAULT_AWAY_RULES,
   }: {
     students: ClassStudent[];
     staff: ClassStaff[];
     schedule: MasterSchedule;
     absentIds: string[];
+    rules?: AwayRules;
   },
   day: DayKey,
   slot: number,
@@ -169,7 +244,7 @@ export function rotationAt(
       members: [{ id: st.id, name: st.name }],
       from: slot,
       to: slot + 1,
-      away: isAway(cell),
+      away: isAway(cell, rules),
     });
   }
 

@@ -23,6 +23,7 @@ function useLocalClassData(): ClassData {
   const absentByDate = usePlanStore((s) => s.absentByDate);
   const presentByDate = usePlanStore((s) => s.presentByDate);
   const panels = usePlanStore((s) => s.meetingPanels);
+  const rules = usePlanStore((s) => s.awayRules);
   const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
   const photos = usePlanStore((s) => s.studentPhotos);
   const signIn = usePlanStore((s) => s.signIn);
@@ -49,6 +50,7 @@ function useLocalClassData(): ClassData {
     presentIds,
     specialsDay: specialsDayByDate[today] || undefined,
     panels,
+    rules,
     photos,
     signIn: (id) => signIn(today, id),
     setAway: (id, away) => setAttendance(today, id, away),

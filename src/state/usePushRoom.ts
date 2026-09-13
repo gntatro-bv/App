@@ -64,6 +64,7 @@ export function usePushRoom() {
   const specialsGrid = usePlanStore((s) => s.specialsGrid);
   const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
   const meetingPanels = usePlanStore((s) => s.meetingPanels);
+  const awayRules = usePlanStore((s) => s.awayRules);
 
   /** Today's schedule (its per-date override if one exists, else the
    * default weekday), names resolved, tagged with today's date. */
@@ -174,10 +175,12 @@ export function usePushRoom() {
         // teacher turns the classroom link on.
         specialsDay: specialsDayByDate[todayISO()] || undefined,
         meetingPanels,
+        awayRules,
         schedule: buildSchedule(),
       };
     },
     [
+      awayRules,
       buildSchedule,
       meetingPanels,
       paraGoalOrder,

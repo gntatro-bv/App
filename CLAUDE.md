@@ -182,6 +182,21 @@ and `RotationBoard` are presentational and take a `ClassData`.
   and an activity at this minute is a group, and the countdown reads the
   block's own end from `slotRange`, not the slot's. A schedule edit moves
   the screen; there is nothing to keep in step.
+- **In the room or out of it is `awayRules`, not a hard-coded list.** A
+  service tag cannot decide it on its own: in a real week `genEd` covers
+  both Specials, which is down the corridor, and Morning Meeting, which
+  is not. So the tag sets the rule and the activity's own name overrides
+  it — `inWords` beats `outWords` beats the tag. Set in Settings, pushed
+  with the room so a linked screen splits the day the same way.
+  `DEFAULT_AWAY_RULES` reproduces what used to be hard-coded, so an
+  existing store's board is unchanged.
+- Names match **whole words**, both punctuation-stripped ("P.E." = "PE")
+  and punctuation-split ("RR/Lunch" contains "Lunch"), and multi-word
+  entries match as phrases. The old regex was a substring test, which
+  had "Speech" counting as out of the room because it contains "pe" —
+  it happened to give the right answer for the wrong reason, and it hid
+  the fact that pushed blocks carry a service LABEL where the rules want
+  the key. `roomToSchedule` reads it back through `serviceLabel`.
 - A linked screen has no store, so `roomToSchedule` unrolls the pushed
   blocks back into a day grid and `rotationAt` groups it unchanged. That
   is what keeps the two screens identical — see `tests/classData.test.mjs`.

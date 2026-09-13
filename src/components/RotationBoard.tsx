@@ -28,7 +28,7 @@ export function RotationBoard({ data }: { data: ClassData }) {
     return () => clearInterval(t);
   }, []);
 
-  const { day, schedule, students, staff, absentIds } = data;
+  const { day, schedule, students, staff, absentIds, rules } = data;
   const liveSlot = slotAt(now);
   const slot = preview ?? liveSlot;
 
@@ -36,8 +36,8 @@ export function RotationBoard({ data }: { data: ClassData }) {
     () =>
       slot < 0
         ? null
-        : rotationAt({ students, staff, schedule, absentIds }, day, slot),
-    [students, staff, schedule, absentIds, day, slot],
+        : rotationAt({ students, staff, schedule, absentIds, rules }, day, slot),
+    [students, staff, schedule, absentIds, rules, day, slot],
   );
 
   const nowMins = now.getHours() * 60 + now.getMinutes();

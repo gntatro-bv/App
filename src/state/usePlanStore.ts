@@ -1,3 +1,4 @@
+import { DEFAULT_AWAY_RULES, type AwayRules } from "../lib/rotations";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
@@ -140,6 +141,8 @@ export interface PersistedState {
   } | null;
   /** Which morning-meeting panels are switched on. */
   meetingPanels: Record<string, boolean>;
+  /** What the rotation screen treats as being out of the room. */
+  awayRules: AwayRules;
   /** How the teacher's own "enter today's scores" list is ordered. */
   goalOrder: GoalOrder;
   /** How the para page orders goals. Travels with the pushed room, so a
@@ -438,6 +441,7 @@ interface PlanStore extends PersistedState {
   ) => void;
   setClassLink: (v: PlanStore["classLink"]) => void;
   setMeetingPanel: (key: string, on: boolean) => void;
+  setAwayRules: (v: AwayRules) => void;
   setGoalOrder: (v: GoalOrder) => void;
   setParaGoalOrder: (v: GoalOrder) => void;
   setAppTheme: (t: AppTheme | null) => void;
@@ -607,6 +611,7 @@ export const usePlanStore = create<PlanStore>()(
       presentByDate: {},
       classLink: null,
       meetingPanels: { attendance: true, today: true },
+      awayRules: DEFAULT_AWAY_RULES,
       // A ?demo=1 link replaces the whole classroom with invented people.
       // This spread goes LAST so anything the demo sets actually wins —
       // a default written below it silently discards the fixture.
@@ -1417,6 +1422,7 @@ export const usePlanStore = create<PlanStore>()(
           absentByDate: data.absentByDate ?? {},
           presentByDate: data.presentByDate ?? {},
           meetingPanels: data.meetingPanels ?? { attendance: true, today: true },
+          awayRules: data.awayRules ?? DEFAULT_AWAY_RULES,
           goalOrder: data.goalOrder ?? "entered",
           paraGoalOrder: data.paraGoalOrder ?? "leastRecent",
           appTheme: data.appTheme ?? null,
@@ -1789,6 +1795,8 @@ export const usePlanStore = create<PlanStore>()(
         set((state) => ({
           meetingPanels: { ...state.meetingPanels, [key]: on },
         })),
+
+      setAwayRules: (v) => set({ awayRules: v }),
       setGoalOrder: (v) => set({ goalOrder: v }),
       setParaGoalOrder: (v) => set({ paraGoalOrder: v }),
       setAppTheme: (t) => set({ appTheme: t }),
@@ -1846,7 +1854,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 19,
+      version: 20,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1876,6 +1884,7 @@ export const usePlanStore = create<PlanStore>()(
         presentByDate: state.presentByDate,
         classLink: state.classLink,
         meetingPanels: state.meetingPanels,
+        awayRules: state.awayRules,
         goalOrder: state.goalOrder,
         paraGoalOrder: state.paraGoalOrder,
         appTheme: state.appTheme,
@@ -2009,6 +2018,10 @@ export const usePlanStore = create<PlanStore>()(
           presentByDate: state.presentByDate ?? {},
           classLink: state.classLink ?? null,
           meetingPanels: state.meetingPanels ?? { attendance: true, today: true },
+          // v20: what the rotation screen counts as out of the room. The
+          // default reproduces the rule that used to be hard-coded, so an
+          // existing store's board looks exactly as it did.
+          awayRules: state.awayRules ?? DEFAULT_AWAY_RULES,
           // v17: goal ordering. The defaults reproduce what each side
           // already did, so an existing store looks unchanged.
           goalOrder: state.goalOrder ?? "entered",

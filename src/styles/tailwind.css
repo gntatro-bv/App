@@ -9,25 +9,31 @@
     height: 100%;
   }
   body {
-    @apply bg-slate-50 text-slate-900 font-sans;
+    @apply bg-slate-100 text-slate-900 font-sans antialiased;
+    /* Kid-proofing: no accidental zoom, no text selection, no long-press menus. */
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    overscroll-behavior: none;
+  }
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  button {
+    @apply select-none;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
 @layer components {
-  .setting-gen-ed { @apply bg-emerald-100 border-emerald-400; }
-  .setting-sped { @apply bg-indigo-100 border-indigo-400; }
-  .setting-ot { @apply bg-amber-100 border-amber-400; }
-  .setting-speech { @apply bg-rose-100 border-rose-400; }
-  .setting-lunch { @apply bg-slate-200 border-slate-400; }
-  .setting-specials { @apply bg-sky-100 border-sky-400; }
+  /* Every target a student touches uses this. */
+  .touch-target {
+    @apply min-h-touch min-w-touch;
+  }
+  .card-surface {
+    @apply bg-white rounded-3xl shadow-sm;
+  }
 }
-
-@media print {
-  .no-print { display: none !important; }
-  .print-only { display: block !important; }
-  @page { size: letter; margin: 0.5in; }
-  body { @apply bg-white; }
-  .block-card { break-inside: avoid; }
-}
-
-.print-only { display: none; }

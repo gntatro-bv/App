@@ -152,6 +152,36 @@ ok(/\d+ min/.test(rot), "each card counts down");
 const faceCount = await screen.locator("[data-group] img[data-face]").count();
 ok(faceCount > 0, `children's photographs made it onto the rotation cards (${faceCount})`);
 
+console.log("— The linked screen sorts the room the teacher's way —");
+{
+  const pushedRules = db.rows.get(ROOM)?.state?.awayRules;
+  ok(!!pushedRules, "the away rules travelled with the room");
+  ok(pushedRules.tags.speech === true && pushedRules.tags.genEd === false,
+     "carrying the teacher's own answers");
+  const beforeHere = await screen.locator("[data-group]").count();
+  // Move Gen Ed out on the laptop, push, and the classroom screen should
+  // regroup to match rather than keeping its own idea of the room.
+  await teacher.goto(`${BASE}#/settings`);
+  await teacher.waitForTimeout(900);
+  await teacher.locator('[data-tag-rule="genEd:out"]').click();
+  await teacher.waitForTimeout(300);
+  await openSync(teacher);
+  await teacher.locator("button", { hasText: "Push" }).first().click().catch(() => {});
+  await teacher.waitForTimeout(1200);
+  ok(db.rows.get(ROOM)?.state?.awayRules?.tags?.genEd === true, "the change was pushed");
+  await screen.reload();
+  await screen.waitForTimeout(2500);
+  await screen.locator("[data-tab=rotations]").click();
+  await screen.waitForTimeout(800);
+  const afterHere = await screen.locator("[data-group]").count();
+  ok(afterHere < beforeHere, `the linked screen followed it (${beforeHere} → ${afterHere} in the room)`);
+  // Put it back so the teardown below runs against the state it expects.
+  await teacher.goto(`${BASE}#/settings`);
+  await teacher.waitForTimeout(900);
+  await teacher.locator("button", { hasText: "Back to the defaults" }).click();
+  await teacher.waitForTimeout(300);
+}
+
 console.log("— Taking the pictures down —");
 await openSync(teacher);
 teacher.on("dialog", (d) => d.accept());

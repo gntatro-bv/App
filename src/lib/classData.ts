@@ -1,8 +1,19 @@
 import type { DayKey, MasterSchedule, ScheduleCell } from "../types";
 import { SLOT_COUNT } from "../types";
-import type { ClassStaff, ClassStudent } from "./rotations";
-import { slotRange } from "./rotations";
+import type { AwayRules, ClassStaff, ClassStudent } from "./rotations";
+import { DEFAULT_AWAY_RULES, slotRange } from "./rotations";
 import type { RoomScheduleBlock, RoomState } from "./sync";
+import { serviceLabel } from "./colors";
+
+/**
+ * Blocks are pushed carrying the service's LABEL, because that is what
+ * the para page prints. The away rules are keyed by the service itself,
+ * so the label has to be read back — otherwise a linked screen would put
+ * every speech pull-out in the room.
+ */
+const keyOfLabel = new Map(
+  Object.entries(serviceLabel).map(([key, label]) => [label, key]),
+);
 
 /**
  * Everything the morning meeting and the rotation screen need, from
@@ -27,6 +38,9 @@ export interface ClassData {
   presentIds: string[];
   specialsDay?: string;
   panels: Record<string, boolean>;
+  /** What counts as out of the room. Travels with the room so a linked
+   * screen sorts the groups the same way the laptop does. */
+  rules: AwayRules;
   photos: Record<string, string>;
   signIn: (studentId: string) => void;
   setAway: (studentId: string, away: boolean) => void;
@@ -84,7 +98,7 @@ export function roomToSchedule(
         // colour map is keyed the same way, which is what keeps a card
         // the adult's own colour.
         staffId: b.staff,
-        service: b.service ?? "",
+        service: b.service ? (keyOfLabel.get(b.service) ?? b.service) : "",
       } as ScheduleCell;
   }
   return { [day]: grid } as MasterSchedule;
@@ -94,6 +108,10 @@ export function roomStaff(room: RoomState): ClassStaff[] {
   return Object.entries(room.schedule?.staffColors ?? {}).map(
     ([name, color]) => ({ id: name, name, color }),
   );
+}
+
+export function roomRules(room: RoomState): AwayRules {
+  return room.awayRules ?? DEFAULT_AWAY_RULES;
 }
 
 export function roomStudents(room: RoomState): ClassStudent[] {

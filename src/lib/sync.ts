@@ -1,5 +1,6 @@
 import type { GoalDef, PtItem } from "../types";
 import type { GoalOrder } from "./goalOrder";
+import type { AwayRules } from "./rotations";
 import {
   DEMO,
   demoClassKey,
@@ -99,6 +100,9 @@ export interface RoomState {
   /** Which morning-meeting panels the teacher has switched on, so the
    * classroom screen shows the same ones as the laptop. */
   meetingPanels?: Record<string, boolean>;
+  /** What the rotation screen counts as out of the room, so a linked
+   * screen splits the groups exactly as the laptop does. */
+  awayRules?: AwayRules;
   /** Today's program schedule for paras (honors per-date overrides), with
    * names already resolved. Tagged with the date it was built for so a
    * stale push isn't shown as "today". staffColors tints the board's

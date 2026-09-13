@@ -3,6 +3,7 @@ import { DEMO } from "../lib/demo";
 import { todayDayKey, todayISO } from "../lib/days";
 import { deriveKey, passesCheck, unseal } from "../lib/lockbox";
 import {
+  roomRules,
   roomStaff,
   roomStudents,
   roomToSchedule,
@@ -261,6 +262,7 @@ export function SharedClassroom() {
       ),
       specialsDay: room.specialsDay,
       panels: room.meetingPanels ?? { attendance: true, today: true },
+      rules: roomRules(room),
       photos,
       signIn: (id) =>
         write({

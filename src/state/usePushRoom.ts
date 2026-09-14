@@ -271,10 +271,13 @@ export function usePushRoom() {
       );
     if (!storedConfig) throw new Error("no room configured");
     await pushRoomState(storedConfig, buildRoomState());
+    // Record what went up, so the automatic sender knows the room is
+    // current and does not re-send it on the next page load.
+    usePlanStore.getState().setScheduleSync(JSON.stringify(buildSchedule()));
     // After the room state, never before: paras get a working page even
     // if the pictures are still going up.
     await pushPhotos();
-  }, [buildRoomState, pushPhotos, storedConfig, testing]);
+  }, [buildRoomState, buildSchedule, pushPhotos, storedConfig, testing]);
 
   return {
     ready: !!storedConfig && !testing,

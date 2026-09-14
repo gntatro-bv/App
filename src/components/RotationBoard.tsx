@@ -81,6 +81,11 @@ export function RotationBoard({ data }: { data: ClassData }) {
   const count = view?.here.length ?? 0;
   const cols = count <= 1 ? 1 : count <= 4 ? 2 : count <= 9 ? 3 : 4;
   const hasAside = !!view && (view.away.length > 0 || view.absent.length > 0);
+  // The more that is out of the room, the more of the wall it earns —
+  // up to a point, since the room itself is still the main event.
+  const awayCount = view?.away.length ?? 0;
+  const awayCols = awayCount > 8 ? 3 : awayCount > 4 ? 2 : 1;
+  const asideWidth = awayCols === 3 ? "40rem" : awayCols === 2 ? "30rem" : "22rem";
 
   return (
     <>
@@ -136,7 +141,9 @@ export function RotationBoard({ data }: { data: ClassData }) {
           // The sidebar only takes its width when it has something in
           // it; on a morning when everyone is here the cards get it.
           style={{
-            gridTemplateColumns: hasAside ? "minmax(0,1fr) 22rem" : "minmax(0,1fr)",
+            gridTemplateColumns: hasAside
+              ? `minmax(0,1fr) ${asideWidth}`
+              : "minmax(0,1fr)",
           }}
         >
           <div
@@ -155,20 +162,35 @@ export function RotationBoard({ data }: { data: ClassData }) {
           </div>
 
           {hasAside && (
-          <aside className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+          <aside className="flex min-h-0 flex-col gap-2">
             <h2 className="shrink-0 text-xs font-bold uppercase tracking-widest text-slate-400">
               Out of the room
+              <span className="ml-1.5 normal-case tracking-normal text-slate-500">
+                ({view.away.reduce((n, g) => n + g.members.length, 0)})
+              </span>
             </h2>
+            <div
+              data-away-list
+              // A morning where half the class is out gets a second
+              // column rather than a strip that scrolls — a wall cannot
+              // be scrolled, so anything below the fold is simply gone.
+              className="grid min-h-0 flex-1 auto-rows-min gap-2 overflow-y-auto"
+              style={{
+                gridTemplateColumns: `repeat(${awayCols}, minmax(0, 1fr))`,
+              }}
+            >
             {view.away.map((g) => (
               <AwayCard
                 key={g.key}
                 group={g}
+                dense={view.away.length > 4}
                 back={clockOf(slotRange(g.to - 1)[1])}
                 mins={slotRange(g.to - 1)[1] - nowMins}
               />
             ))}
+            </div>
             {view.absent.length > 0 && (
-              <div className="rounded-xl border border-slate-700 bg-slate-800 p-2">
+              <div className="shrink-0 rounded-xl border border-slate-700 bg-slate-800 p-2">
                 <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-400">
                   Absent today
                 </p>
@@ -363,41 +385,60 @@ function Part({
   );
 }
 
+/**
+ * Someone who is elsewhere, and when they are back.
+ *
+ * The time back comes BEFORE the faces, not after them. As the last line
+ * it was the first thing to go when a card was squeezed or the column
+ * ran long — and on a wall nobody can scroll to find it, so it is the
+ * one line that has to be unconditional.
+ */
 function AwayCard({
   group,
   back,
   mins,
+  dense,
 }: {
   group: RotationGroup;
   back: string;
   mins: number;
+  dense: boolean;
 }) {
   const tint = group.color;
   return (
     <div
       data-away={group.parts.map((p) => p.activity).join(" + ")}
-      className="overflow-hidden rounded-xl border border-slate-700 bg-white"
+      className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-slate-700 bg-white"
     >
       <div
-        className="px-2 py-1 text-sm font-bold"
+        className="px-2 py-1 text-sm font-bold leading-tight"
         style={{ background: tint, color: textOn(tint) }}
       >
         {group.parts.map((p) => p.activity).join(" · ")}
         {group.staff ? ` — ${group.staff.name}` : ""}
       </div>
-      <div className="flex flex-wrap gap-x-2 gap-y-1 p-2">
+      <p
+        data-back
+        className="shrink-0 bg-slate-100 px-2 py-1 text-sm font-bold text-slate-700"
+      >
+        back {back}
+        <span className="font-semibold text-slate-500">
+          {" · "}
+          {Math.max(0, mins)}m
+        </span>
+      </p>
+      <div
+        className={`flex min-h-0 flex-wrap gap-x-2 gap-y-1 overflow-y-auto p-2 ${
+          dense ? "text-xs" : "text-sm"
+        }`}
+      >
         {group.members.map((m) => (
           <span key={m.id} className="flex items-center gap-1.5">
             <Face personId={m.id} name={m.name} size="sm" />
-            <span className="text-sm font-semibold text-slate-700">
-              {m.name}
-            </span>
+            <span className="font-semibold text-slate-700">{m.name}</span>
           </span>
         ))}
       </div>
-      <p className="px-2 pb-1.5 text-xs font-semibold text-slate-500">
-        back {back} · {Math.max(0, mins)}m
-      </p>
     </div>
   );
 }

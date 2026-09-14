@@ -566,6 +566,9 @@ export interface ClassSettingsRow {
   awayRules?: AwayRules;
   meetingPanels?: Record<string, boolean>;
   specialsDay?: string;
+  /** `pushedAt` of the newest room. A screen that is holding an older
+   * one refetches instead of waiting out its five-minute poll. */
+  roomPushedAt?: string;
   updatedAt: string;
 }
 

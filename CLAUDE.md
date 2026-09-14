@@ -39,6 +39,25 @@ The demo e2e (scratchpad `demo-e2e.mjs`) sweeps every page for real names
 and checks that the real storage slot is untouched. Re-run it after
 changes that touch data.
 
+## The board must never be stale
+
+A teacher edits the schedule and looks at the wall. Nothing about that
+involves remembering to press Push, so nothing about it does:
+
+- `useTodayScheduleSync` uploads the room whenever **today's** schedule
+  changes, six seconds after the hand stops so a drag across a row is one
+  upload. It compares against `scheduleSync`, a fingerprint of what was
+  last sent — the same trick `photoSync` uses for photos, and the reason
+  a change made while the app was shut is still noticed next time it
+  opens. `push()` records it too, so the button and the automatic sender
+  do not fight.
+- The `class-settings` row carries the room's `pushedAt`, so a screen
+  holding an older one refetches on its next minute instead of waiting
+  out the five-minute room poll.
+- A test schedule is never sent, automatically or otherwise —
+  `usePushRoom` refuses while `activeScenarioId` is set, and the
+  automatic sender goes through it.
+
 ## Watch what the room state costs
 
 Supabase bills egress, and the room state is **polled all day** — by
@@ -215,6 +234,12 @@ and `RotationBoard` are presentational and take a `ClassData`.
   nobody is on it. The colour is part of the card key, so a speech
   pull-out is never folded into an adult's other work and loses its
   orange.
+- **The time back is unconditional.** It is printed above the children on
+  an away card, not below them, because as the last line it was the first
+  thing to go when a card was squeezed — and a wall cannot be scrolled to
+  find it. The away column flows into two or three columns as more of the
+  class goes out, and takes more of the width to do it, rather than
+  running off the bottom.
 - The board is laid out **to the viewport**, not to its contents: it is
   the whole of a wall, so the cards divide the height between them rather
   than stacking at the top with two thirds of a SMART board left black.

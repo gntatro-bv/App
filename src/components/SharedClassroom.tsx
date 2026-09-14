@@ -77,6 +77,7 @@ export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
   } | null>(null);
   const [error, setError] = useState("");
   const lastLocal = useRef(0);
+  const roomStamp = useRef<string>("");
   const today = todayISO();
 
   // ---- the room itself -------------------------------------------------
@@ -85,6 +86,7 @@ export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
     try {
       const state = await fetchRoomState(cfg);
       if (state) {
+        roomStamp.current = state.pushedAt ?? roomStamp.current;
         setRoom(state);
         setError("");
       } else setError("This room isn't live yet — ask the teacher to push.");
@@ -234,16 +236,27 @@ export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
       fetchAttendance(cfg, today).catch(() => null),
       fetchClassSettings(cfg).catch(() => null),
     ]);
-    if (settings)
+    if (settings) {
       setLive({
         awayRules: settings.awayRules,
         meetingPanels: settings.meetingPanels,
         specialsDay: settings.specialsDay,
       });
+      // The laptop uploads the room whenever today's schedule changes
+      // and stamps it here. Coming back for it now beats waiting out the
+      // five-minute poll with a child drawn under the wrong tag.
+      if (
+        settings.roomPushedAt &&
+        settings.roomPushedAt > (roomStamp.current ?? "")
+      ) {
+        roomStamp.current = settings.roomPushedAt;
+        void load();
+      }
+    }
     if (!row) return;
     if (Date.parse(row.updatedAt) <= lastLocal.current) return;
     setAttendance({ present: row.present, away: row.away });
-  }, [cfg, today]);
+  }, [cfg, today, load]);
 
   useEffect(() => {
     if (locked !== false) return;

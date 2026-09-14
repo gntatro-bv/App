@@ -141,15 +141,25 @@ export function ScheduleView() {
   const allStudents = usePlanStore((s) => s.students);
   const allStaff = usePlanStore((s) => s.staff);
   const staffTimeAll = usePlanStore((s) => s.staffTime);
+  const checkDismissals = usePlanStore((s) => s.checkDismissals);
   const checkCount = useMemo(
-    () =>
-      runChecks({
+    () => {
+      const today = todayISO();
+      return runChecks({
         students: allStudents,
         staff: allStaff,
         schedule,
         staffTime: staffTimeAll,
-      }).filter((f) => f.severity === "problem").length,
-    [allStudents, allStaff, schedule, staffTimeAll],
+      }).filter(
+        (f) =>
+          f.severity === "problem" &&
+          // Something marked off on the check page stops nagging here
+          // too, or the badge would go on counting what the teacher has
+          // already looked at and decided about.
+          checkDismissals[f.id] !== today,
+      ).length;
+    },
+    [allStudents, allStaff, schedule, staffTimeAll, checkDismissals],
   );
   const [pushState, setPushState] = useState<
     "idle" | "pushing" | "done" | "error"

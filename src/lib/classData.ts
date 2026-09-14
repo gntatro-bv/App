@@ -44,8 +44,13 @@ export interface ClassData {
   photos: Record<string, string>;
   signIn: (studentId: string) => void;
   setAway: (studentId: string, away: boolean) => void;
-  /** Set when this screen cannot take attendance, and why. */
-  frozen?: string;
+  /**
+   * Set when this screen is not the teacher's own. Children can still
+   * sign themselves in from it — that is the whole point of a screen by
+   * the door — but nobody can mark anyone away, which is the decision
+   * that belongs to an adult. The string says so on the page.
+   */
+  signInOnly?: string;
 }
 
 /** Which slots a merged block label like "8:40–9:00" covers. */

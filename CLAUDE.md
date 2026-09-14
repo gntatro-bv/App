@@ -176,7 +176,10 @@ and `RotationBoard` are presentational and take a `ClassData`.
 
 - **A tap means present, never absent.** Signing in is not a toggle — a
   second tap, or a neighbour's finger, must not send a child home.
-  Marking someone away is the adult's small corner button.
+  Marking someone away is the adult's small corner button, and
+  `signInOnly` takes that button away on a screen that is not the
+  teacher's. It must never disable the sign-in itself: a screen by the
+  door exists so children can tap themselves in.
 - **Three states, and the third is not absence.** `presentByDate` is who
   signed in; `absentByDate` is who is out. Everyone else is "not in yet",
   and nothing downstream may read that as absent, or the board would
@@ -224,6 +227,18 @@ it before upload, so a row read straight out of `rooms` is ciphertext.
 The passcode is never uploaded. A room with no faces in it opens with no
 passcode at all — there is nothing to protect that the board does not
 already show.
+
+There are two links, and the difference is photographs:
+
+- `#/room?c=…` carries them, so it has the passcode.
+- `#/room-view?c=…` does not fetch a single one, so it needs no passcode
+  and no login of any kind — hand it to the office, an RSP or a sub the
+  way the schedule board link is handed out. Children can still tap
+  themselves in on it, because that is what a screen by the door is for;
+  only the away button is missing. Everyone shows as initials.
+
+A view-only screen must therefore still WRITE the attendance row. Only
+`setAway` is a no-op on it — do not make `write` itself conditional.
 
 Attendance is the one thing on these screens that travels **both** ways,
 in a small row of its own polled every 60s rather than in the room state

@@ -33,14 +33,19 @@ const faceCache = new Map<string, string>();
  * The classroom screens on a link: the same morning meeting and the same
  * rotation board, running on the iPad by the door or the TV on the wall.
  *
- * This is the one page that needs children's photographs to travel, so
- * it is the one page with a passcode. The faces are sealed with a key
+ * `viewOnly` is the version to hand round the building: no photographs,
+ * and therefore no passcode to hand round with it. Children can still
+ * tap themselves in — a screen by the door is for exactly that — but the
+ * away button, which is a decision an adult makes, is not on it.
+ *
+ * Otherwise this is the one page that needs children's photographs to
+ * travel, so it is the one page with a passcode. The faces are sealed with a key
  * derived from that passcode before they are ever uploaded, which means
  * the lock is real rather than a screen to click past: a row read
  * straight out of the database is ciphertext, and holding the room link
  * is not enough to open it.
  */
-export function SharedClassroom() {
+export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
   const [cfg] = useState<Cfg | null>(() => {
     if (DEMO) return { url: "demo", anonKey: "demo", roomId: "demo" };
     const m = window.location.hash.match(/[?&]c=([^&]+)/);
@@ -133,6 +138,12 @@ export function SharedClassroom() {
     if (!cfg || locked !== null) return;
     let stop = false;
     void (async () => {
+      // A view-only screen shows no faces, so there is nothing to unlock
+      // and no reason to ask the building for the classroom passcode.
+      if (viewOnly) {
+        setLocked(false);
+        return;
+      }
       if (DEMO) {
         if (!stop) setLocked(false);
         return;
@@ -164,11 +175,11 @@ export function SharedClassroom() {
     return () => {
       stop = true;
     };
-  }, [cfg, locked, tryPass]);
+  }, [cfg, locked, tryPass, viewOnly]);
 
   // ---- the faces -------------------------------------------------------
   useEffect(() => {
-    if (locked !== false || !cfg || !room) return;
+    if (locked !== false || viewOnly || !cfg || !room) return;
     let stop = false;
     void (async () => {
       const out: Record<string, string> = {};
@@ -199,7 +210,7 @@ export function SharedClassroom() {
     return () => {
       stop = true;
     };
-  }, [locked, cfg, room, key, stamp]);
+  }, [locked, viewOnly, cfg, room, key, stamp]);
 
   // ---- attendance, both ways ------------------------------------------
   const pullAttendance = useCallback(async () => {
@@ -269,6 +280,9 @@ export function SharedClassroom() {
       presentIds: attendance.present.filter(
         (id) => !attendance.away.includes(id),
       ),
+      signInOnly: viewOnly
+        ? "Signing someone out is done on the teacher's screen."
+        : undefined,
       specialsDay: room.specialsDay,
       panels: room.meetingPanels ?? { attendance: true, today: true },
       rules: roomRules(room),
@@ -279,16 +293,18 @@ export function SharedClassroom() {
           away: attendance.away.filter((x) => x !== id),
         }),
       setAway: (id, away) =>
-        write({
-          present: away
-            ? attendance.present.filter((x) => x !== id)
-            : attendance.present,
-          away: away
-            ? [...new Set([...attendance.away, id])]
-            : attendance.away.filter((x) => x !== id),
-        }),
+        viewOnly
+          ? undefined
+          : write({
+              present: away
+                ? attendance.present.filter((x) => x !== id)
+                : attendance.present,
+              away: away
+                ? [...new Set([...attendance.away, id])]
+                : attendance.away.filter((x) => x !== id),
+            }),
     };
-  }, [room, today, attendance, photos, write]);
+  }, [room, today, attendance, photos, write, viewOnly]);
 
   if (!cfg)
     return (
@@ -348,7 +364,17 @@ export function SharedClassroom() {
               </button>
             ))}
           </div>
-          {error && <span className="text-sm text-amber-300">{error}</span>}
+          <span className="flex items-center gap-3">
+            {viewOnly && (
+              <span
+                data-view-only
+                className="rounded-full bg-slate-700 px-3 py-1 text-sm font-semibold text-slate-300"
+              >
+                👁 View only · sign-in works
+              </span>
+            )}
+            {error && <span className="text-sm text-amber-300">{error}</span>}
+          </span>
         </div>
         {tab === "meeting" ? (
           <MorningMeeting data={data} />

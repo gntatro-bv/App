@@ -12,6 +12,10 @@ import { Face } from "./Face";
  * gets marked away by a stray finger. Marking someone away is the
  * adult's job and lives on the small corner button.
  *
+ * On a screen that is not the teacher's own, the corner button is gone
+ * and signing in is all there is — which is exactly what a screen by the
+ * door is for.
+ *
  * That gives three states rather than two. "Not in yet" is the state
  * everybody starts the day in, and it is deliberately NOT absence:
  * nothing downstream treats it as such, so the board and the para pages
@@ -69,8 +73,13 @@ export function MorningMeeting({ data }: { data: ClassData }) {
               </span>
             )}
             <span className="text-sm text-slate-400">
-              {data.frozen ?? "Tap your picture to sign in."}
+              Tap your picture to sign in.
             </span>
+            {data.signInOnly && (
+              <span data-signin-only className="text-sm text-slate-500">
+                {data.signInOnly}
+              </span>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -83,7 +92,6 @@ export function MorningMeeting({ data }: { data: ClassData }) {
                     data-attend={st.name}
                     data-state={out ? "away" : inYet ? "here" : "waiting"}
                     aria-pressed={inYet}
-                    disabled={!!data.frozen}
                     onClick={() => data.signIn(st.id)}
                     className={`flex w-full flex-col items-center gap-2 rounded-2xl border-4 p-3 transition ${
                       out
@@ -122,8 +130,10 @@ export function MorningMeeting({ data }: { data: ClassData }) {
                     </span>
                   </button>
                   {/* Small on purpose: signing in is the children's
-                      button, marking someone away is the adult's. */}
-                  {!data.frozen && (
+                      button, marking someone away is the adult's — and on
+                      a screen that is not the teacher's it is not there
+                      at all. */}
+                  {!data.signInOnly && (
                     <button
                       data-away-toggle={st.name}
                       title={out ? `Bring ${st.name} back` : `Mark ${st.name} away`}

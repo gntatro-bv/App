@@ -1,3 +1,4 @@
+import { todayISO } from "../lib/days";
 import { DEFAULT_AWAY_RULES, type AwayRules } from "../lib/rotations";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -151,6 +152,16 @@ export interface PersistedState {
    * photoSync uses, so the app can tell after a reload whether what is
    * up there is still current without fetching it back. */
   scheduleSync: string;
+  /**
+   * Findings marked off on the Schedule check page: finding id → the
+   * date it was ticked.
+   *
+   * Marking off is not the same as fixing. It hides something for the
+   * rest of the day's check and it comes straight back tomorrow if it is
+   * still true — which is the point. A tick that outlived the problem is
+   * pruned, so this never grows without bound.
+   */
+  checkDismissals: Record<string, string>;
   /** How the teacher's own "enter today's scores" list is ordered. */
   goalOrder: GoalOrder;
   /** How the para page orders goals. Travels with the pushed room, so a
@@ -452,6 +463,11 @@ interface PlanStore extends PersistedState {
   setMeetingPanel: (key: string, on: boolean) => void;
   setAwayRules: (v: AwayRules) => void;
   setScheduleSync: (v: string) => void;
+  markCheckOff: (id: string, on: boolean) => void;
+  /** Start a fresh check: everything ticked comes back. */
+  clearCheckMarks: () => void;
+  /** Forget ticks whose finding is gone — it was actually fixed. */
+  pruneCheckMarks: (liveIds: string[]) => void;
   setGoalOrder: (v: GoalOrder) => void;
   setParaGoalOrder: (v: GoalOrder) => void;
   setAppTheme: (t: AppTheme | null) => void;
@@ -624,6 +640,7 @@ export const usePlanStore = create<PlanStore>()(
       meetingPanels: { attendance: true, today: true },
       awayRules: DEFAULT_AWAY_RULES,
       scheduleSync: "",
+      checkDismissals: {},
       // A ?demo=1 link replaces the whole classroom with invented people.
       // This spread goes LAST so anything the demo sets actually wins —
       // a default written below it silently discards the fixture.
@@ -1439,6 +1456,7 @@ export const usePlanStore = create<PlanStore>()(
           // A restored backup's room is whatever is up there now, which
           // this device has no claim to know — so it re-sends once.
           scheduleSync: "",
+          checkDismissals: data.checkDismissals ?? {},
           goalOrder: data.goalOrder ?? "entered",
           paraGoalOrder: data.paraGoalOrder ?? "leastRecent",
           appTheme: data.appTheme ?? null,
@@ -1822,6 +1840,30 @@ export const usePlanStore = create<PlanStore>()(
 
       setAwayRules: (v) => set({ awayRules: v }),
       setScheduleSync: (v) => set({ scheduleSync: v }),
+
+      markCheckOff: (id, on) =>
+        set((state) => {
+          const next = { ...state.checkDismissals };
+          if (on) next[id] = todayISO();
+          else delete next[id];
+          return { checkDismissals: next };
+        }),
+
+      clearCheckMarks: () => set({ checkDismissals: {} }),
+
+      pruneCheckMarks: (liveIds) =>
+        set((state) => {
+          const live = new Set(liveIds);
+          const today = todayISO();
+          const next: Record<string, string> = {};
+          for (const [id, when] of Object.entries(state.checkDismissals))
+            // Keep only today's ticks, and only for findings still there.
+            if (when === today && live.has(id)) next[id] = when;
+          return Object.keys(next).length ===
+            Object.keys(state.checkDismissals).length
+            ? {}
+            : { checkDismissals: next };
+        }),
       setGoalOrder: (v) => set({ goalOrder: v }),
       setParaGoalOrder: (v) => set({ paraGoalOrder: v }),
       setAppTheme: (t) => set({ appTheme: t }),
@@ -1879,7 +1921,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 21,
+      version: 22,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -1912,6 +1954,7 @@ export const usePlanStore = create<PlanStore>()(
         meetingPanels: state.meetingPanels,
         awayRules: state.awayRules,
         scheduleSync: state.scheduleSync,
+        checkDismissals: state.checkDismissals,
         goalOrder: state.goalOrder,
         paraGoalOrder: state.paraGoalOrder,
         appTheme: state.appTheme,
@@ -2052,6 +2095,8 @@ export const usePlanStore = create<PlanStore>()(
           // existing store's board looks exactly as it did.
           awayRules: state.awayRules ?? DEFAULT_AWAY_RULES,
           scheduleSync: state.scheduleSync ?? "",
+          // v22: ticks on the Schedule check page.
+          checkDismissals: state.checkDismissals ?? {},
           // v17: goal ordering. The defaults reproduce what each side
           // already did, so an existing store looks unchanged.
           goalOrder: state.goalOrder ?? "entered",

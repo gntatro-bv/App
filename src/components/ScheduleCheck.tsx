@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { usePlanStore } from "../state/usePlanStore";
+import { todayISO } from "../lib/days";
 import { runChecks, type Finding, type Severity } from "../lib/scheduleCheck";
 
 const TONE: Record<Severity, { chip: string; card: string; word: string }> = {
@@ -37,10 +38,32 @@ export function ScheduleCheck() {
 
   const testName = scenarios.find((x) => x.id === activeId)?.name ?? null;
 
-  const findings = useMemo(
+  const dismissals = usePlanStore((s) => s.checkDismissals);
+  const markCheckOff = usePlanStore((s) => s.markCheckOff);
+  const clearCheckMarks = usePlanStore((s) => s.clearCheckMarks);
+  const pruneCheckMarks = usePlanStore((s) => s.pruneCheckMarks);
+
+  const all = useMemo(
     () => runChecks({ students, staff, schedule, staffTime }),
     [students, staff, schedule, staffTime],
   );
+
+  /**
+   * Marking something off is not the same as fixing it.
+   *
+   * It hides the row for the rest of today's check — "seen it, not now" —
+   * and it is back tomorrow if it is still true. Ticks whose finding has
+   * gone are pruned, so a list of them cannot build up behind the page,
+   * and so re-ticking works if the same problem returns next week.
+   */
+  const today = todayISO();
+  const isOff = (f: Finding) => dismissals[f.id] === today;
+  const findings = all.filter((f) => !isOff(f));
+  const marked = all.filter(isOff);
+
+  useEffect(() => {
+    pruneCheckMarks(all.map((f) => f.id));
+  }, [all, pruneCheckMarks]);
 
   const counts = {
     problem: findings.filter((f) => f.severity === "problem").length,
@@ -81,6 +104,16 @@ export function ScheduleCheck() {
           </a>
           <h1 className="text-xl font-bold">Schedule check</h1>
         </div>
+        {marked.length > 0 && (
+          <button
+            data-new-check
+            onClick={clearCheckMarks}
+            title="Bring back everything you have marked off and go through the lot again"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+          >
+            ↩ Start a fresh check ({marked.length})
+          </button>
+        )}
         <button
           onClick={() => window.print()}
           className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
@@ -118,11 +151,40 @@ export function ScheduleCheck() {
         </span>
       </div>
 
+      {marked.length > 0 && (
+        <div
+          data-marked-off
+          className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-2.5 no-print"
+        >
+          <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
+            Marked off today ({marked.length})
+            <span className="ml-1.5 font-normal normal-case tracking-normal text-slate-400">
+              — back tomorrow if they are still here
+            </span>
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {marked.map((f) => (
+              <button
+                key={f.id}
+                data-unmark={f.id}
+                onClick={() => markCheckOff(f.id, false)}
+                title="Put it back on the list"
+                className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600 line-through hover:no-underline hover:text-slate-900"
+              >
+                {f.title} ↩
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {findings.length === 0 ? (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-8 text-center font-medium text-emerald-800">
-          Nothing to flag. Every adult has their break, nobody is in two
-          places at once, every block has someone on it, and every child's
-          minutes are met. 🎉
+          {marked.length > 0
+            ? "Nothing left on the list — everything else is marked off above."
+            : `Nothing to flag. Every adult has their break, nobody is in two
+               places at once, every block has someone on it, and every
+               child's minutes are met. 🎉`}
         </p>
       ) : (
         <div className="flex flex-col gap-6">
@@ -163,6 +225,14 @@ export function ScheduleCheck() {
                           {f.where}
                         </span>
                       )}
+                      <button
+                        data-mark-off={f.id}
+                        onClick={() => markCheckOff(f.id, true)}
+                        title="Seen it — hide it for the rest of today's check. It comes back tomorrow if it is still here."
+                        className="ml-auto rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-100 no-print"
+                      >
+                        ✓ Mark off
+                      </button>
                     </div>
                     <p className="mt-0.5 text-sm leading-snug text-slate-600">
                       {f.detail}

@@ -128,6 +128,19 @@ it checks the real one. Three things are deliberately NOT faults:
   differently — Math can be INT-R in the morning and Gen Ed after lunch.
   Only the same slot tagged differently across days is suspicious.
 
+**Marking off is not fixing.** A finding can be ticked on the check
+page: it leaves the list, stops counting toward the toolbar badge, and
+comes back tomorrow if it is still true. `checkDismissals` maps a
+finding id to the date it was ticked, and a tick only hides a finding on
+the day it was made — so "it comes back on the next check" needs no
+extra machinery. `pruneCheckMarks` drops ticks whose finding has gone
+(it was actually fixed) and ticks from other days, so the map cannot
+grow without bound. "Start a fresh check" clears the lot.
+
+This works because finding ids are stable and describe the thing, not
+its numbers — `minutes:${student.id}` stays the same id when a shortfall
+changes from -225 to -100, which is right: it is the same problem.
+
 `npm test` runs the unit suite in `tests/`, which is committed — it
 bundles the real source with esbuild rather than testing a copy.
 
@@ -135,6 +148,16 @@ bundles the real source with esbuild rather than testing a copy.
 
 Changes get checked with Playwright against `npm run preview`, not by
 reasoning about the diff. Browsers are at `/opt/pw-browsers/`.
+
+Two traps that have each cost a debugging session:
+
+- **`page.goto` to the same URL only moves the hash.** The document is
+  not reloaded, so the component never remounts and nothing that happens
+  on mount runs. Call `page.reload()` when a test means "come back to
+  this page".
+- **`?demo=1` resets the demo classroom on load**, deliberately. Any
+  suite about state surviving a reload has to run on a real seeded store,
+  not the demo.
 
 ## This repo
 

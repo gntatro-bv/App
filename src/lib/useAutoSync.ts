@@ -1,6 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import { MIRROR_NAME, fetchEntriesSince, pushTeacherBackup } from "./sync";
+import {
+  MIRROR_NAME,
+  fetchEntriesSince,
+  pushClassSettings,
+  pushTeacherBackup,
+} from "./sync";
+import { todayISO } from "./days";
 import { snapshotForExport } from "./snapshot";
 
 const INTERVAL_MS = 120_000; // every 2 minutes
@@ -37,6 +43,7 @@ async function maybeBackup() {
  */
 export function useAutoSync() {
   const configured = !!usePlanStore((s) => s.syncConfig);
+  useClassSettingsSync(configured);
 
   useEffect(() => {
     if (!configured) return;
@@ -74,4 +81,43 @@ export function useAutoSync() {
       window.removeEventListener("focus", onFocus);
     };
   }, [configured]);
+}
+
+
+/**
+ * Keep a linked classroom screen's settings in step with this laptop.
+ *
+ * They travel in the room state too, but that only moves on Push — so
+ * changing what counts as "in the room" left the board splitting the day
+ * the old way with nothing to say so. This writes the tiny settings row
+ * as soon as anything changes, and the screen picks it up on the poll it
+ * already runs.
+ */
+function useClassSettingsSync(configured: boolean): void {
+  const awayRules = usePlanStore((s) => s.awayRules);
+  const meetingPanels = usePlanStore((s) => s.meetingPanels);
+  const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
+  const specialsDay = specialsDayByDate[todayISO()] || undefined;
+  const line = JSON.stringify({ awayRules, meetingPanels, specialsDay });
+  const sent = useRef("");
+
+  useEffect(() => {
+    if (!configured || sent.current === line) return;
+    const cfg = usePlanStore.getState().syncConfig;
+    if (!cfg) return;
+    // A test schedule must not reach a classroom screen any more than it
+    // may reach a para phone.
+    if (usePlanStore.getState().activeScenarioId) return;
+    sent.current = line;
+    void pushClassSettings(cfg, {
+      kind: "class-settings",
+      awayRules,
+      meetingPanels,
+      specialsDay,
+      updatedAt: new Date().toISOString(),
+    }).catch(() => {
+      // Let the next change try again rather than going quiet for good.
+      sent.current = "";
+    });
+  }, [configured, line, awayRules, meetingPanels, specialsDay]);
 }

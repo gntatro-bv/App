@@ -127,6 +127,21 @@ reasoning about the diff. Browsers are at `/opt/pw-browsers/`.
   teachers have a year of real data in local storage.
 
 
+## An installed app launches with no hash
+
+Every share link is the same page with a different `#` on it, and an
+Android home-screen icon opens the manifest's `start_url` — which throws
+the hash away. A para tapping their icon landed on the teacher's app
+being asked for a link they had already been given.
+
+So `deviceHome.ts` remembers the share link a device was opened with and
+`goToDeviceHome()` (called in `main.tsx`, before React, so there is no
+flash) returns to it on a bare launch. It only ever remembers the four
+no-login routes, it leaves `?demo=1` alone, and it leaves a teacher's own
+laptop alone by checking for a `syncConfig` in the store — which no para
+device ever has. A new share link still wins, because the hash is read
+first.
+
 ## Photographs travel in exactly one direction, sealed
 
 Faces — children's in `studentPhotos`, the adults' in `staffPhotos` —
@@ -200,6 +215,13 @@ and `RotationBoard` are presentational and take a `ClassData`.
   nobody is on it. The colour is part of the card key, so a speech
   pull-out is never folded into an adult's other work and loses its
   orange.
+- The board is laid out **to the viewport**, not to its contents: it is
+  the whole of a wall, so the cards divide the height between them rather
+  than stacking at the top with two thirds of a SMART board left black.
+  The away column only takes its width when it has something in it, and
+  face size is decided by the card (parts × members), because a card
+  split in two cannot give both halves full-size faces without one
+  falling off the bottom.
 - The countdown is only a countdown when the clock is in the block.
   While previewing another one it shows that block's start and end and
   its length instead — counting down from now reported the time until a

@@ -551,6 +551,48 @@ export async function deleteClassRow(
   if (!res.ok) throw new Error(`Removal failed (${res.status})`);
 }
 
+/**
+ * The classroom screens' own settings, in a row of their own.
+ *
+ * These also ride along in the room state, but that is pushed by hand a
+ * few times a day — so a teacher who changes what counts as "in the
+ * room" would watch the board go on splitting the day the old way until
+ * they remembered to Push. This row is written the moment the setting
+ * changes and read on the poll the screen already runs for attendance,
+ * so the two stop disagreeing on their own.
+ */
+export interface ClassSettingsRow {
+  kind: "class-settings";
+  awayRules?: AwayRules;
+  meetingPanels?: Record<string, boolean>;
+  specialsDay?: string;
+  updatedAt: string;
+}
+
+export async function pushClassSettings(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  row: ClassSettingsRow,
+): Promise<void> {
+  if (DEMO) return;
+  await upsertRow(
+    cfg,
+    await classRowId(cfg.roomId, "settings"),
+    row,
+    "Classroom settings",
+  );
+}
+
+export async function fetchClassSettings(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+): Promise<ClassSettingsRow | null> {
+  if (DEMO) return null;
+  return readRow<ClassSettingsRow>(
+    cfg,
+    await classRowId(cfg.roomId, "settings"),
+    "class-settings",
+  );
+}
+
 export async function pushAttendance(
   cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
   row: AttendanceRow,

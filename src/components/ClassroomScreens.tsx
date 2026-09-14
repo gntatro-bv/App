@@ -192,8 +192,10 @@ export function RotationsPage() {
   const data = useLocalClassData();
   return (
     <PhotoContext.Provider value={data.photos}>
-      <div className="min-h-screen bg-slate-900 p-3 text-white">
-        <div className="mb-2 flex justify-end gap-2">
+      {/* The rotation screen is laid out to the viewport, not to its
+          contents — it is the whole of a wall. */}
+      <div className="flex h-screen flex-col overflow-hidden bg-slate-900 p-3 text-white">
+        <div className="mb-2 flex shrink-0 justify-end gap-2">
           <a
             href="#/classroom"
             className="rounded bg-slate-700 px-3 py-1.5 text-sm font-semibold hover:bg-slate-600"

@@ -1,3 +1,4 @@
+import { rememberDeviceHome } from "../lib/deviceHome";
 import { useCallback, useEffect, useState } from "react";
 import { decodeParaConfig, fetchRoomState, type RoomState } from "../lib/sync";
 import { fmtWhen, todayISO } from "../lib/days";
@@ -19,7 +20,11 @@ export function ScheduleBoard() {
     // from local storage, so any config will do to get past this gate.
     if (DEMO) return { url: "demo", anonKey: "demo", roomId: "demo" };
     const m = window.location.hash.match(/[?&]c=([^&]+)/);
-    return m ? decodeParaConfig(m[1]) : null;
+    const decoded = m ? decodeParaConfig(m[1]) : null;
+    // Remember the link, so an installed icon comes back here rather
+    // than to the teacher's app with the config stripped off the hash.
+    if (decoded) rememberDeviceHome(window.location.hash);
+    return decoded;
   });
   const [room, setRoom] = useState<RoomState | null>(null);
   const [error, setError] = useState("");

@@ -1,7 +1,12 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { goToDeviceHome } from "./lib/deviceHome";
 import "./styles/tailwind.css";
+
+// Before React: an installed app launches at the manifest's start_url
+// with no hash, and that is where a para's link would otherwise be lost.
+goToDeviceHome();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

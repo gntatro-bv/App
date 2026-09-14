@@ -185,9 +185,25 @@ and `RotationBoard` are presentational and take a `ClassData`.
   and nothing downstream may read that as absent, or the board would
   black out the whole class every morning until they tapped.
 - Rotation groups are **derived**, never stored: whoever shares an adult
-  and an activity at this minute is a group, and the countdown reads the
+  and an activity at this minute is a part, and the countdown reads the
   block's own end from `slotRange`, not the slot's. A schedule edit moves
   the screen; there is nothing to keep in step.
+- **One adult is one card.** An adult running two things at once is one
+  box split into parts, not two boxes — on a wall you look for the person
+  first, and two cards under the same name read as two groups that do not
+  exist. Each part keeps its own end time; the card's countdown follows
+  the FIRST part to finish, because that is when something changes. The
+  per-part time is printed only when the parts actually differ.
+- Card colour is `scheduleCellColor`'s precedence: **speech, OT and PT
+  are `RELATED_SERVICE_COLOR` wherever they appear**, ahead of whoever is
+  covering; everything else is the adult's own colour, and slate when
+  nobody is on it. The colour is part of the card key, so a speech
+  pull-out is never folded into an adult's other work and loses its
+  orange.
+- The countdown is only a countdown when the clock is in the block.
+  While previewing another one it shows that block's start and end and
+  its length instead — counting down from now reported the time until a
+  lesson that had not started ("127 min").
 - **In the room or out of it is `awayRules`, not a hard-coded list.** A
   service tag cannot decide it on its own: in a real week `genEd` covers
   both Specials, which is down the corridor, and Morning Meeting, which

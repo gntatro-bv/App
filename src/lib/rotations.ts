@@ -1,6 +1,7 @@
 import type { DayKey, MasterSchedule, ScheduleCell } from "../types";
 import { SLOT_COUNT } from "../types";
 import { MORSE_SEED } from "./morseSeed";
+import { RELATED, RELATED_SERVICE_COLOR } from "./colors";
 
 /**
  * The classroom screen: what is happening right now, as groups.
@@ -32,15 +33,40 @@ export interface ClassStaff {
   color: string;
 }
 
-export interface RotationGroup {
-  /** Stable across a rotation so React keeps the card. */
+/** One thing an adult is running: an activity, its children, and its own
+ *  start and end — which need not match the others on the same card. */
+export interface RotationPart {
   key: string;
   activity: string;
   /** Second line: the service, when there is one. */
   service?: string;
-  staff?: ClassStaff;
   members: RotationMember[];
   /** Slot the block started on and the one after it ends. */
+  from: number;
+  to: number;
+}
+
+/**
+ * A card on the rotation screen: ONE adult, and everything they are
+ * running at this minute.
+ *
+ * An adult with two children on two different tasks is one card split in
+ * two, not two cards — on a wall you look for the person first, and two
+ * cards under the same name read as two groups that do not exist.
+ */
+export interface RotationGroup {
+  /** Stable across a rotation so React keeps the card. */
+  key: string;
+  staff?: ClassStaff;
+  parts: RotationPart[];
+  /** Everyone across the parts, for sorting and for the away column. */
+  members: RotationMember[];
+  /** The card's colour: the related-service orange where it applies,
+   * otherwise the covering adult's own — the same precedence the
+   * Program Schedule paints its cells with. */
+  color: string;
+  /** Earliest start and earliest end across the parts: the end is when
+   * something on this card changes. */
   from: number;
   to: number;
   /** Out of the room: lunch, specials, or a related-service pull-out. */
@@ -221,46 +247,96 @@ export function rotationAt(
   const roster = students.filter((s) => !s.archived);
   const out = new Set(absentIds);
 
-  // Group by adult + activity. Two adults running the same activity are
-  // two groups, which is what a rotation is.
-  const groups = new Map<string, RotationGroup>();
+  // First pass: one part per adult + activity. Two adults running the
+  // same activity are two parts, which is what a rotation is.
+  const parts = new Map<
+    string,
+    RotationPart & { staffId?: string; color: string; away: boolean }
+  >();
   for (const st of roster) {
     if (out.has(st.id)) continue;
     const cell = schedule[day]?.[st.id]?.[slot];
     if (!cell || cell.absent) continue;
     const activity = cell.activity ?? "";
     if (!activity.trim()) continue;
-    const key = `${cell.staffId ?? "none"}|${activity}`;
-    const found = groups.get(key);
+    const service = cell.service || undefined;
+    const key = `${cell.staffId ?? "none"}|${activity}|${service ?? ""}`;
+    const found = parts.get(key);
     if (found) {
       found.members.push({ id: st.id, name: st.name });
       continue;
     }
-    groups.set(key, {
+    const person = cell.staffId ? staffById.get(cell.staffId) : undefined;
+    parts.set(key, {
       key,
       activity,
-      service: cell.service || undefined,
-      staff: cell.staffId ? staffById.get(cell.staffId) : undefined,
+      service,
       members: [{ id: st.id, name: st.name }],
       from: slot,
       to: slot + 1,
+      staffId: cell.staffId,
+      // Speech, OT and PT are the schedule's orange wherever they appear,
+      // ahead of whoever is covering — the same precedence
+      // scheduleCellColor uses, so the two screens agree.
+      color: RELATED.has(service ?? "")
+        ? RELATED_SERVICE_COLOR
+        : (person?.color ?? "#475569"),
       away: isAway(cell, rules),
     });
   }
 
-  for (const g of groups.values())
-    g.to = runsTo(
+  for (const p of parts.values())
+    p.to = runsTo(
       schedule,
       day,
-      g.members.map((m) => m.id),
+      p.members.map((m) => m.id),
       slot,
-      g.activity,
-      g.staff?.id,
+      p.activity,
+      p.staffId,
     );
 
-  const all = [...groups.values()];
+  // Second pass: everything one adult is running becomes one card. The
+  // colour is part of the key so a speech pull-out never gets folded in
+  // with an adult's other work and lose its orange.
+  const cards = new Map<string, RotationGroup>();
+  for (const p of parts.values()) {
+    const key = `${p.staffId ?? `none:${p.activity}`}|${p.color}|${p.away}`;
+    const part: RotationPart = {
+      key: p.key,
+      activity: p.activity,
+      service: p.service,
+      members: p.members,
+      from: p.from,
+      to: p.to,
+    };
+    const found = cards.get(key);
+    if (found) {
+      found.parts.push(part);
+      found.members.push(...p.members);
+      // The card changes when its FIRST part does, so that is the end
+      // the countdown has to follow.
+      found.to = Math.min(found.to, p.to);
+      found.from = Math.min(found.from, p.from);
+      continue;
+    }
+    cards.set(key, {
+      key,
+      staff: p.staffId ? staffById.get(p.staffId) : undefined,
+      parts: [part],
+      members: [...p.members],
+      color: p.color,
+      from: p.from,
+      to: p.to,
+      away: p.away,
+    });
+  }
+
+  const all = [...cards.values()];
+  for (const c of all)
+    c.parts.sort((a, b) => a.activity.localeCompare(b.activity));
   const bySize = (a: RotationGroup, b: RotationGroup) =>
-    b.members.length - a.members.length || a.activity.localeCompare(b.activity);
+    b.members.length - a.members.length ||
+    (a.parts[0]?.activity ?? "").localeCompare(b.parts[0]?.activity ?? "");
 
   return {
     slot,
@@ -269,7 +345,7 @@ export function rotationAt(
     absent: roster
       .filter((s) => out.has(s.id))
       .map((s) => ({ id: s.id, name: s.name })),
-    // The countdown follows whichever group changes first, so the screen
+    // The countdown follows whichever card changes first, so the screen
     // never sits past a transition.
     endsAt: all.length
       ? Math.min(...all.map((g) => slotRange(g.to - 1)[1]))

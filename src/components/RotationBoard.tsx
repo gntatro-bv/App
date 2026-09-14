@@ -9,6 +9,7 @@ import {
   slotAt,
   slotRange,
   type RotationGroup,
+  type RotationPart,
 } from "../lib/rotations";
 import { Face } from "./Face";
 
@@ -43,15 +44,25 @@ export function RotationBoard({ data }: { data: ClassData }) {
   const nowMins = now.getHours() * 60 + now.getMinutes();
   const secs = now.getSeconds();
   const [slotFrom] = slot >= 0 ? slotRange(slot) : [0];
-  /** A group runs to the end of ITS block, which may be several slots
-   *  further on than the one we are standing in. */
+  const previewing = preview !== null && preview !== liveSlot;
+  /**
+   * A card runs to the end of its FIRST part to finish, which may be
+   * several slots further on than the one we are standing in.
+   *
+   * While previewing another block the clock is not in it, so counting
+   * down from now would report the time until a lesson that has not
+   * started — the card shows how long the block runs instead.
+   */
   const timing = (g: RotationGroup) => {
     const from = slotRange(g.from)[0];
     const to = slotRange(g.to - 1)[1];
     return {
-      left: Math.max(0, to - nowMins - (secs > 0 ? 1 : 0)),
-      elapsed: to > from ? (nowMins - from) / (to - from) : 0,
-      endLabel: clockOf(to),
+      previewing,
+      left: previewing
+        ? to - from
+        : Math.max(0, to - nowMins - (secs > 0 ? 1 : 0)),
+      elapsed: previewing || to <= from ? 0 : (nowMins - from) / (to - from),
+      endLabel: previewing ? `${clockOf(from)} – ${clockOf(to)}` : clockOf(to),
     };
   };
 
@@ -171,75 +182,145 @@ function GroupCard({
   left,
   elapsed,
   endLabel,
+  previewing,
 }: {
   group: RotationGroup;
   left: number;
   elapsed: number;
   endLabel: string;
+  previewing: boolean;
 }) {
-  // The adult's colour IS the group's colour, the same language the board
-  // and the printed sheet use, so nobody learns a second scheme.
-  const tint = group.staff?.color ?? "#475569";
+  // The adult's colour IS the card's colour — except for speech, OT and
+  // PT, which are the schedule's orange wherever they appear. Either way
+  // it is the language the board and the printed sheet already use, so
+  // nobody learns a second scheme.
+  const tint = group.color;
   const ink = textOn(tint);
+  const split = group.parts.length > 1;
+  // Only worth printing an end per part when they actually differ —
+  // otherwise it repeats the card's own countdown on every row.
+  const staggered =
+    new Set(group.parts.map((p) => p.to)).size > 1;
   return (
     <section
-      data-group={group.activity}
+      data-group={group.parts.map((p) => p.activity).join(" + ")}
+      data-parts={group.parts.length}
       className="flex flex-col overflow-hidden rounded-2xl border-2 bg-white"
       style={{ borderColor: tint }}
     >
+      {/* One adult, one heading. What they are running goes inside. */}
       <header
         className="flex items-center justify-between gap-2 px-3 py-2"
         style={{ background: tint, color: ink }}
       >
-        <span className="text-2xl font-extrabold">{group.activity}</span>
-        {group.staff && (
-          <span className="flex shrink-0 items-center gap-2">
+        {group.staff ? (
+          <span className="flex items-center gap-2">
             <Face
               personId={group.staff.id}
               name={group.staff.name}
               size="sm"
               ring={ink}
             />
-            <span className="text-lg font-bold">{group.staff.name}</span>
+            <span className="text-2xl font-extrabold">{group.staff.name}</span>
+          </span>
+        ) : (
+          <span className="text-2xl font-extrabold">
+            {group.parts[0]?.activity ?? ""}
+          </span>
+        )}
+        {split && (
+          <span
+            className="rounded-full px-2 py-0.5 text-sm font-bold"
+            style={{ background: ink, color: tint }}
+          >
+            {group.parts.length} groups
           </span>
         )}
       </header>
 
-      {group.service && (
-        <p className="bg-slate-50 px-3 py-1.5 text-lg font-semibold text-slate-600">
-          {serviceLabel[group.service as Service] ?? group.service}
-        </p>
-      )}
+      <div className="flex flex-1 flex-col divide-y divide-slate-200">
+        {group.parts.map((part) => (
+          <Part
+            key={part.key}
+            part={part}
+            tint={tint}
+            showActivity={!!group.staff}
+            showEnd={staggered}
+          />
+        ))}
+      </div>
 
-      <div className="flex flex-wrap gap-3 p-3">
-        {group.members.map((m) => (
-          <span key={m.id} className="flex w-16 flex-col items-center gap-1">
+      <div className="mt-auto border-t-2 px-3 pb-3 pt-2" style={{ borderColor: tint }}>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-4xl font-extrabold tabular-nums text-slate-800">
+            {left} min
+          </span>
+          <span className="text-sm text-slate-500">
+            {previewing ? endLabel : `until ${endLabel}`}
+          </span>
+        </div>
+        {!previewing && (
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full rounded-full transition-all"
+              style={{
+                width: `${Math.min(100, Math.max(0, elapsed * 100))}%`,
+                background: tint,
+              }}
+            />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** One activity inside a card: what it is, and who is on it. */
+function Part({
+  part,
+  tint,
+  showActivity,
+  showEnd,
+}: {
+  part: RotationPart;
+  tint: string;
+  showActivity: boolean;
+  showEnd: boolean;
+}) {
+  return (
+    <div data-part={part.activity} className="p-3">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          {showActivity && (
+            <span className="text-xl font-bold text-slate-800">
+              {part.activity}
+            </span>
+          )}
+          {part.service && (
+            <span className="text-base font-semibold text-slate-500">
+              {serviceLabel[part.service as Service] ?? part.service}
+            </span>
+          )}
+        </span>
+        {showEnd && (
+          <span className="text-sm text-slate-400">
+            to {clockOf(slotRange(part.to - 1)[1])}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {part.members.map((m) => (
+          <span key={m.id} className="flex w-20 flex-col items-center gap-1">
             <Face personId={m.id} name={m.name} size="md" ring={tint} />
-            <span className="w-full truncate text-center text-sm font-semibold text-slate-700">
+            {/* Wrap rather than truncate: a name cut to "Barthol…" is no
+                use on a wall, and a second line costs nothing. */}
+            <span className="w-full break-words text-center text-sm font-semibold leading-tight text-slate-700">
               {m.name}
             </span>
           </span>
         ))}
       </div>
-
-      <div className="mt-auto px-3 pb-3">
-        <div className="flex items-baseline justify-between">
-          <span className="text-4xl font-extrabold tabular-nums text-slate-800">
-            {left} min
-          </span>
-          <span className="text-sm text-slate-500">until {endLabel}</span>
-        </div>
-        <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
-          <div
-            className="h-full rounded-full transition-all"
-            style={{
-              width: `${Math.min(100, Math.max(0, elapsed * 100))}%`,
-              background: tint,
-            }}
-          />
-        </div>
-      </div>
-    </section>
+    </div>
   );
 }
 
@@ -252,17 +333,18 @@ function AwayCard({
   back: string;
   mins: number;
 }) {
-  const tint = group.staff?.color ?? "#64748b";
+  const tint = group.color;
   return (
     <div
-      data-away={group.activity}
+      data-away={group.parts.map((p) => p.activity).join(" + ")}
       className="overflow-hidden rounded-xl border border-slate-700 bg-white"
     >
       <div
         className="px-2 py-1 text-sm font-bold"
         style={{ background: tint, color: textOn(tint) }}
       >
-        {group.activity}
+        {group.parts.map((p) => p.activity).join(" · ")}
+        {group.staff ? ` — ${group.staff.name}` : ""}
       </div>
       <div className="flex flex-wrap gap-x-2 gap-y-1 p-2">
         {group.members.map((m) => (

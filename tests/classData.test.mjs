@@ -56,13 +56,14 @@ const staff = [
   { id: "Dee", name: "Dee", color: "#bbf7d0" },
 ];
 const view = rotationAt({ students, staff, schedule: sched, absentIds: [] }, "mon", 2);
-ok(view.here.length === 2, `two groups are in the room (${view.here.length})`);
-ok(view.here[0].members.length === 2, "the bigger group comes first");
-ok(view.here[0].activity === "Math", "and it is the Math group");
-ok(view.here[0].staff?.color === "#bfdbfe", "the card takes the covering adult's own colour");
+ok(view.here.length === 2, `two cards are in the room (${view.here.length})`);
+ok(view.here[0].members.length === 2, "the bigger card comes first");
+ok(view.here[0].parts[0].activity === "Math", "and it is the Math group");
+ok(view.here[0].color === "#bfdbfe", "the card takes the covering adult's own colour");
 ok(view.here[0].to === 5, "the countdown runs to the end of the block, not the slot");
 ok(clockOf(slotRange(view.here[0].to - 1)[1]) === "10:00", "which is 10:00");
-ok(view.away.length === 1 && view.away[0].activity === "Speech", "the speech pull-out is out of the room");
+ok(view.away.length === 1 && view.away[0].parts[0].activity === "Speech",
+   "the speech pull-out is out of the room");
 
 section("Absence takes a child out of their group");
 const withAbsent = rotationAt(
@@ -136,5 +137,93 @@ ok(!isAway(c("", ""), DEFAULT_AWAY_RULES), "and a blank cell is not out on a tec
 section("Untagged blocks fall to the names alone");
 ok(isAway(c("Specials", "")), "an untagged Specials is still out");
 ok(!isAway(c("Centers", "")), "an untagged Centers is not");
+
+
+
+// ---------------------------------------------------------------------
+// One adult is one card.
+// ---------------------------------------------------------------------
+section("An adult running two things is one card, split");
+const twoJobs = roomToSchedule(
+  [
+    { time: "9:15–10:00", student: "Ana", activity: "Gait Trainer", staff: "Carol", service: "INT-R" },
+    { time: "9:15–9:45", student: "Ben", activity: "iReady", staff: "Carol", service: "INT-R" },
+    { time: "9:15–10:00", student: "Cy", activity: "Math", staff: "Dee", service: "INT-R" },
+  ],
+  ids,
+  "mon",
+);
+const merged = rotationAt(
+  { students, staff, schedule: twoJobs, absentIds: [] },
+  "mon",
+  2,
+);
+ok(merged.here.length === 2, `two adults, two cards (${merged.here.length})`);
+const carol = merged.here.find((g) => g.staff?.name === "Carol");
+ok(carol.parts.length === 2, `Carol's two jobs are one card in two parts (${carol.parts.length})`);
+ok(carol.parts.map((p) => p.activity).join() === "Gait Trainer,iReady",
+   "both are named, in order");
+ok(carol.members.length === 2, "and both children count toward the card");
+ok(carol.to === 4, "the card changes when its FIRST part ends, not its last");
+ok(carol.parts.find((p) => p.activity === "Gait Trainer").to === 5,
+   "while each part keeps its own end");
+
+section("Two adults on the same activity stay two cards");
+const shared = roomToSchedule(
+  [
+    { time: "9:15–9:45", student: "Ana", activity: "Math", staff: "Carol" },
+    { time: "9:15–9:45", student: "Ben", activity: "Math", staff: "Dee" },
+  ],
+  ids,
+  "mon",
+);
+const split = rotationAt({ students, staff, schedule: shared, absentIds: [] }, "mon", 2);
+ok(split.here.length === 2, "a rotation is still a rotation");
+
+section("Unstaffed activities are not swept into one card");
+const nobody = roomToSchedule(
+  [
+    { time: "9:15–9:45", student: "Ana", activity: "Centers" },
+    { time: "9:15–9:45", student: "Ben", activity: "Quiet Reading" },
+  ],
+  ids,
+  "mon",
+);
+const loose = rotationAt({ students, staff, schedule: nobody, absentIds: [] }, "mon", 2);
+ok(loose.here.length === 2, "two unrelated blocks with nobody on them stay apart");
+
+section("Speech, OT and PT are the schedule's orange");
+const ORANGE = "#ff9900";
+for (const [key, label] of [["speech", "Speech"], ["ot", "OT"], ["pt", "PT"]]) {
+  const grid = { mon: { a: Array(28).fill(null) } };
+  grid.mon.a[2] = { activity: label, service: key, staffId: "Carol" };
+  const v = rotationAt(
+    { students, staff, schedule: grid, absentIds: [], rules: { tags: {}, outWords: [], inWords: [] } },
+    "mon",
+    2,
+  );
+  ok(v.here[0].color === ORANGE, `${label} is ${ORANGE}, not the adult's colour`);
+}
+
+section("And everything else still follows the adult");
+const plain = { mon: { a: Array(28).fill(null) } };
+plain.mon.a[2] = { activity: "Math", service: "sped", staffId: "Carol" };
+const pv = rotationAt({ students, staff, schedule: plain, absentIds: [] }, "mon", 2);
+ok(pv.here[0].color === "#bfdbfe", "an INT-R block is the covering adult's colour");
+const noOne = { mon: { a: Array(28).fill(null) } };
+noOne.mon.a[2] = { activity: "Centers", service: "sped" };
+const nv = rotationAt({ students, staff, schedule: noOne, absentIds: [] }, "mon", 2);
+ok(nv.here[0].color === "#475569", "a block with nobody on it falls back to slate");
+
+section("A speech block never merges into an adult's other work");
+const mixed = { mon: { a: Array(28).fill(null), b: Array(28).fill(null) } };
+mixed.mon.a[2] = { activity: "Math", service: "sped", staffId: "Carol" };
+mixed.mon.b[2] = { activity: "Speech", service: "speech", staffId: "Carol" };
+const mv = rotationAt(
+  { students, staff, schedule: mixed, absentIds: [], rules: { tags: {}, outWords: [], inWords: [] } },
+  "mon",
+  2,
+);
+ok(mv.here.length === 2, "so its orange survives");
 
 done();

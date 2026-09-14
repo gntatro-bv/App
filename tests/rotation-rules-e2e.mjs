@@ -20,10 +20,12 @@ const goSettings = async () => {
 const groupsNow = async () => {
   await page.goto(`${BASE}#/rotations`);
   await page.waitForTimeout(1000);
-  return {
-    here: await page.locator("[data-group]").evaluateAll((e) => e.map((x) => x.dataset.group)),
-    away: await page.locator("[data-away]").evaluateAll((e) => e.map((x) => x.dataset.away)),
-  };
+  // A card names every activity on it, since one adult running two
+  // things is one card — so flatten before asking what is where.
+  const names = (sel) =>
+    page.locator(sel).evaluateAll((els, key) =>
+      els.flatMap((x) => x.dataset[key].split(" + ")), sel === "[data-group]" ? "group" : "away");
+  return { here: await names("[data-group]"), away: await names("[data-away]") };
 };
 
 console.log("— The panel is in Settings —");

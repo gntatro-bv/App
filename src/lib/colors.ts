@@ -25,7 +25,7 @@ export function textOn(bg: string): string {
 /** Absent blocks are blacked out (white text). */
 export const ABSENT_COLOR = "#000000";
 
-const RELATED: ReadonlySet<string> = new Set(["speech", "ot", "pt"]);
+export const RELATED: ReadonlySet<string> = new Set(["speech", "ot", "pt"]);
 
 /**
  * Schedule cell background: absent = blacked out; related services

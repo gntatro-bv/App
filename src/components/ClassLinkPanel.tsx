@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { dropClassPhotos, sendClassPhotos } from "../lib/classLink";
-import { encodeClassLink, type SyncConfig } from "../lib/sync";
+import {
+  encodeClassLink,
+  encodeClassViewLink,
+  type SyncConfig,
+} from "../lib/sync";
 
 /**
  * Turning the classroom link on, which is the one thing in this app that
@@ -34,7 +38,9 @@ export function ClassLinkPanel({ cfg }: { cfg: SyncConfig }) {
     ...staff.map((s) => s.id),
   ];
   const withFaces = roster.filter((id) => photos[id]);
-  const link = encodeClassLink(cfg, window.location.href.split("#")[0]);
+  const base = window.location.href.split("#")[0];
+  const link = encodeClassLink(cfg, base);
+  const viewLink = encodeClassViewLink(cfg, base);
 
   const send = async () => {
     const code = (classLink?.passcode || pass).trim();
@@ -90,9 +96,9 @@ export function ClassLinkPanel({ cfg }: { cfg: SyncConfig }) {
     }
   };
 
-  const copy = async () => {
-    await navigator.clipboard.writeText(link);
-    setStatus("Classroom link copied.");
+  const copy = async (text: string, what: string) => {
+    await navigator.clipboard.writeText(text);
+    setStatus(`${what} copied.`);
   };
 
   const stale =
@@ -140,7 +146,7 @@ export function ClassLinkPanel({ cfg }: { cfg: SyncConfig }) {
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button
             data-class-copy
-            onClick={copy}
+            onClick={() => copy(link, "Classroom link")}
             className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
           >
             🔗 Copy classroom link
@@ -168,6 +174,21 @@ export function ClassLinkPanel({ cfg }: { cfg: SyncConfig }) {
           </span>
         </div>
       )}
+
+      <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2">
+        <button
+          data-class-view-copy
+          onClick={() => copy(viewLink, "View-only classroom link")}
+          className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+        >
+          👁 Copy view-only link
+        </button>
+        <span className="text-xs text-slate-600">
+          No passcode and no pictures — hand it to the office, an RSP or a
+          sub. Children can still tap themselves in on it; signing someone
+          out stays on your screen.
+        </span>
+      </div>
 
       {stale && (
         <p className="mt-2 text-xs font-medium text-amber-700">{stale}</p>

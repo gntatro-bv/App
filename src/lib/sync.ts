@@ -585,6 +585,22 @@ export function encodeClassLink(cfg: SyncConfig, appUrl: string): string {
   return `${appUrl}#/room?c=${payload}`;
 }
 
+/**
+ * The same two screens to look at and not touch — for the office, an
+ * RSP, a sub, anyone who wants to see where the class is right now.
+ *
+ * It carries no photographs, which is why it needs no passcode: there
+ * is nothing on it the schedule board link does not already show, and
+ * that keeps the classroom passcode out of a link handed round the
+ * building. Nobody can sign a child in or out from it.
+ */
+export function encodeClassViewLink(cfg: SyncConfig, appUrl: string): string {
+  const payload = btoa(
+    JSON.stringify({ u: cfg.url, k: cfg.anonKey, r: cfg.roomId }),
+  );
+  return `${appUrl}#/room-view?c=${payload}`;
+}
+
 /** Wrapper stored in the backup row so it can't be mistaken for a room. */
 export interface TeacherBackup {
   kind: "teacher-backup";

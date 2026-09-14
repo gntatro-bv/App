@@ -148,6 +148,8 @@ export default function App() {
   if (route === "/settings") return <SettingsView />;
   if (route.startsWith("/para-entry")) return <ParaEntry />;
   if (route.startsWith("/board")) return <ScheduleBoard />;
+  if (route.startsWith("/room-view"))
+    return <SharedClassroom viewOnly />;
   if (route.startsWith("/room")) return <SharedClassroom />;
   if (route === "/breaks") return <BreakLog />;
   const reportMatch = route.match(/^\/report\/([^/]+)$/);

@@ -8,6 +8,7 @@ import { formatDate } from "../lib/scheduling";
 import { videoEmbedUrl } from "../lib/video";
 import { NoteBadge } from "./NoteBadge";
 import { ScheduleGrid } from "./ScheduleGrid";
+import { rememberDeviceHome } from "../lib/deviceHome";
 import {
   decodeParaConfig,
   fetchEntriesForDate,
@@ -57,10 +58,16 @@ export function ParaEntry() {
       const decoded = decodeParaConfig(m[1]);
       if (decoded) {
         localStorage.setItem(CFG_KEY, JSON.stringify(decoded));
+        // An installed app opens at the manifest's start_url with no
+        // hash, so the link has to be remembered or the para lands on
+        // the teacher's page asking for a link they already have.
+        rememberDeviceHome(window.location.hash);
         return decoded;
       }
     }
-    return loadJSON<Cfg>(CFG_KEY);
+    const stored = loadJSON<Cfg>(CFG_KEY);
+    if (stored) rememberDeviceHome("#/para-entry");
+    return stored;
   });
   const [room, setRoom] = useState<RoomState | null>(null);
   const [error, setError] = useState("");

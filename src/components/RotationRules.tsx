@@ -42,6 +42,39 @@ export function RotationRules() {
   const isDefault =
     JSON.stringify(rules) === JSON.stringify(DEFAULT_AWAY_RULES);
 
+  /**
+   * Move one activity across, by clicking it.
+   *
+   * Undo the pin that put it where it is first; only if the tag alone
+   * still sends it the wrong way does it need a pin of its own. That
+   * keeps the two word lists as short as they can be, instead of filling
+   * up with names that the tag already handles.
+   */
+  const move = (activity: string, toRoom: boolean) => {
+    const without = (list: string[]) =>
+      list.filter((w) => w.toLowerCase() !== activity.toLowerCase());
+    const next: AwayRules = toRoom
+      ? { ...rules, outWords: without(rules.outWords), inWords: without(rules.inWords) }
+      : { ...rules, inWords: without(rules.inWords), outWords: without(rules.outWords) };
+    const cell = { activity, service: "" } as never;
+    const cellsOf = painted.filter(
+      (c) => c.activity.toLowerCase() === activity.toLowerCase(),
+    );
+    // Judge by the real cells, so an activity that carries two different
+    // tags is pinned if EITHER of them would land on the wrong side.
+    const lands = (r: AwayRules) =>
+      cellsOf.length
+        ? cellsOf.every((c) => isAway({ activity: c.activity, service: c.service } as never, r))
+        : isAway(cell, r);
+    const landsAnywhere = (r: AwayRules) =>
+      cellsOf.length
+        ? cellsOf.some((c) => isAway({ activity: c.activity, service: c.service } as never, r))
+        : isAway(cell, r);
+    if (toRoom && landsAnywhere(next)) next.inWords = [...next.inWords, activity];
+    if (!toRoom && !lands(next)) next.outWords = [...next.outWords, activity];
+    setAwayRules(next);
+  };
+
   return (
     <section
       data-rotation-rules
@@ -112,21 +145,30 @@ export function RotationRules() {
         field="in"
       />
 
-      <h3 className="mt-4 mb-1.5 text-sm font-bold text-slate-700">
+      <h3 className="mt-4 text-sm font-bold text-slate-700">
         This week, as the rules stand
       </h3>
+      <p className="mb-1.5 text-xs text-slate-500">
+        Click anything to move it across. That is usually quicker than
+        typing it into a list above, and it keeps the lists short — a name
+        is only pinned when the tag alone would put it on the wrong side.
+      </p>
       <div className="grid gap-2 sm:grid-cols-2">
         <Preview
           title={`In the room (${inRoom.length})`}
           items={inRoom}
           tone="emerald"
           field="in"
+          onClick={(a) => move(a, false)}
+          verb="Send out of the room"
         />
         <Preview
           title={`Out of the room (${out.length})`}
           items={out}
           tone="slate"
           field="out"
+          onClick={(a) => move(a, true)}
+          verb="Bring into the room"
         />
       </div>
 
@@ -217,11 +259,15 @@ function Preview({
   items,
   tone,
   field,
+  onClick,
+  verb,
 }: {
   title: string;
   items: { activity: string; service: string }[];
   tone: "slate" | "emerald";
   field: string;
+  onClick: (activity: string) => void;
+  verb: string;
 }) {
   return (
     <div
@@ -240,15 +286,21 @@ function Preview({
       ) : (
         <ul className="flex flex-col gap-0.5">
           {items.map((c) => (
-            <li
-              key={`${c.activity}|${c.service}`}
-              data-preview-item={c.activity}
-              className="text-xs text-slate-700"
-            >
-              {c.activity}
-              <span className="ml-1 text-slate-400">
-                {c.service || "untagged"}
-              </span>
+            <li key={`${c.activity}|${c.service}`}>
+              <button
+                data-preview-item={c.activity}
+                onClick={() => onClick(c.activity)}
+                title={`${verb}: ${c.activity}`}
+                className="group flex w-full items-baseline gap-1 rounded px-1 py-0.5 text-left text-xs text-slate-700 hover:bg-white"
+              >
+                <span className="font-medium">{c.activity}</span>
+                <span className="text-slate-400">
+                  {c.service || "untagged"}
+                </span>
+                <span className="ml-auto shrink-0 pl-2 text-slate-300 group-hover:text-indigo-600">
+                  {tone === "emerald" ? "→" : "←"}
+                </span>
+              </button>
             </li>
           ))}
         </ul>

@@ -71,9 +71,20 @@ export function RotationBoard({ data }: { data: ClassData }) {
     minute: "2-digit",
   }).toLowerCase().replace(" ", "");
 
+  /**
+   * How many columns fill the board without leaving a hole.
+   *
+   * This screen lives on a wall and is the whole of that wall — it is
+   * laid out to the viewport rather than to its contents, so the cards
+   * grow instead of leaving two thirds of a SMART board black.
+   */
+  const count = view?.here.length ?? 0;
+  const cols = count <= 1 ? 1 : count <= 4 ? 2 : count <= 9 ? 3 : 4;
+  const hasAside = !!view && (view.away.length > 0 || view.absent.length > 0);
+
   return (
     <>
-      <header className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <header className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <h1 className="flex items-baseline gap-3">
           <span className="text-5xl font-extrabold tabular-nums">{clock}</span>
           <span className="text-lg font-bold uppercase tracking-widest text-slate-400">
@@ -112,39 +123,42 @@ export function RotationBoard({ data }: { data: ClassData }) {
       </header>
 
       {slot < 0 ? (
-        <p className="rounded-2xl bg-slate-800 p-12 text-center text-2xl font-semibold text-slate-400">
+        <p className="flex flex-1 items-center justify-center rounded-2xl bg-slate-800 p-12 text-center text-2xl font-semibold text-slate-400">
           Outside the school day. Use ◀ ▶ to look at a block.
         </p>
       ) : !view || (view.here.length === 0 && view.away.length === 0) ? (
-        <p className="rounded-2xl bg-slate-800 p-12 text-center text-2xl font-semibold text-slate-400">
+        <p className="flex flex-1 items-center justify-center rounded-2xl bg-slate-800 p-12 text-center text-2xl font-semibold text-slate-400">
           Nothing scheduled at {clockOf(slotFrom)}.
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_320px]">
+        <div
+          className="grid min-h-0 flex-1 gap-3"
+          // The sidebar only takes its width when it has something in
+          // it; on a morning when everyone is here the cards get it.
+          style={{
+            gridTemplateColumns: hasAside ? "minmax(0,1fr) 22rem" : "minmax(0,1fr)",
+          }}
+        >
           <div
             data-rotation-cards
-            // Two big cards read best; past four groups the screen has to
-            // get denser or it scrolls, and a board you scroll is useless.
-            className={`grid gap-3 ${
-              view.here.length > 4
-                ? "sm:grid-cols-2 xl:grid-cols-3"
-                : "sm:grid-cols-2"
-            }`}
+            className="grid min-h-0 gap-3"
+            style={{
+              gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+              // Equal rows, so the cards divide the height between them
+              // rather than stacking at the top.
+              gridAutoRows: "minmax(0, 1fr)",
+            }}
           >
             {view.here.map((g) => (
               <GroupCard key={g.key} group={g} {...timing(g)} />
             ))}
           </div>
 
-          <aside className="flex flex-col gap-2">
-            <h2 className="text-xs font-bold uppercase tracking-widest text-slate-400">
+          {hasAside && (
+          <aside className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+            <h2 className="shrink-0 text-xs font-bold uppercase tracking-widest text-slate-400">
               Out of the room
             </h2>
-            {view.away.length === 0 && view.absent.length === 0 && (
-              <p className="rounded-xl bg-slate-800 p-4 text-center text-sm text-slate-500">
-                Everyone is here.
-              </p>
-            )}
             {view.away.map((g) => (
               <AwayCard
                 key={g.key}
@@ -171,6 +185,7 @@ export function RotationBoard({ data }: { data: ClassData }) {
               </div>
             )}
           </aside>
+          )}
         </div>
       )}
     </>
@@ -205,12 +220,12 @@ function GroupCard({
     <section
       data-group={group.parts.map((p) => p.activity).join(" + ")}
       data-parts={group.parts.length}
-      className="flex flex-col overflow-hidden rounded-2xl border-2 bg-white"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border-2 bg-white"
       style={{ borderColor: tint }}
     >
       {/* One adult, one heading. What they are running goes inside. */}
       <header
-        className="flex items-center justify-between gap-2 px-3 py-2"
+        className="flex shrink-0 items-center justify-between gap-2 px-3 py-2"
         style={{ background: tint, color: ink }}
       >
         {group.staff ? (
@@ -238,7 +253,7 @@ function GroupCard({
         )}
       </header>
 
-      <div className="flex flex-1 flex-col divide-y divide-slate-200">
+      <div className="flex min-h-0 flex-1 flex-col divide-y divide-slate-200 overflow-y-auto">
         {group.parts.map((part) => (
           <Part
             key={part.key}
@@ -246,11 +261,15 @@ function GroupCard({
             tint={tint}
             showActivity={!!group.staff}
             showEnd={staggered}
+            big={group.parts.length === 1 && group.members.length <= 4}
           />
         ))}
       </div>
 
-      <div className="mt-auto border-t-2 px-3 pb-3 pt-2" style={{ borderColor: tint }}>
+      <div
+        className="shrink-0 border-t-2 px-3 pb-3 pt-2"
+        style={{ borderColor: tint }}
+      >
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-4xl font-extrabold tabular-nums text-slate-800">
             {left} min
@@ -275,29 +294,37 @@ function GroupCard({
   );
 }
 
-/** One activity inside a card: what it is, and who is on it. */
+/**
+ * One activity inside a card: what it is, and who is on it.
+ *
+ * `big` is decided by the card, not by the part — the space is the
+ * card's to share out, and a card split in two cannot give both halves
+ * the full-size faces without one of them falling off the bottom.
+ */
 function Part({
   part,
   tint,
   showActivity,
   showEnd,
+  big,
 }: {
   part: RotationPart;
   tint: string;
   showActivity: boolean;
   showEnd: boolean;
+  big: boolean;
 }) {
   return (
-    <div data-part={part.activity} className="p-3">
+    <div data-part={part.activity} className="flex-1 p-3">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="flex flex-wrap items-baseline gap-x-2">
           {showActivity && (
-            <span className="text-xl font-bold text-slate-800">
+            <span className="text-2xl font-bold text-slate-800">
               {part.activity}
             </span>
           )}
           {part.service && (
-            <span className="text-base font-semibold text-slate-500">
+            <span className="text-lg font-semibold text-slate-500">
               {serviceLabel[part.service as Service] ?? part.service}
             </span>
           )}
@@ -308,13 +335,25 @@ function Part({
           </span>
         )}
       </div>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-x-4 gap-y-3">
         {part.members.map((m) => (
-          <span key={m.id} className="flex w-20 flex-col items-center gap-1">
-            <Face personId={m.id} name={m.name} size="md" ring={tint} />
+          <span
+            key={m.id}
+            className={`flex flex-col items-center gap-1.5 ${big ? "w-36" : "w-24"}`}
+          >
+            <Face
+              personId={m.id}
+              name={m.name}
+              size={big ? "lg" : "md"}
+              ring={tint}
+            />
             {/* Wrap rather than truncate: a name cut to "Barthol…" is no
                 use on a wall, and a second line costs nothing. */}
-            <span className="w-full break-words text-center text-sm font-semibold leading-tight text-slate-700">
+            <span
+              className={`w-full break-words text-center font-semibold leading-tight text-slate-700 ${
+                big ? "text-lg" : "text-base"
+              }`}
+            >
               {m.name}
             </span>
           </span>

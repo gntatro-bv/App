@@ -1,3 +1,4 @@
+import { rememberDeviceHome } from "../lib/deviceHome";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEMO } from "../lib/demo";
 import { todayDayKey, todayISO } from "../lib/days";
@@ -14,6 +15,7 @@ import {
   fetchAttendance,
   fetchClassKey,
   fetchClassPhoto,
+  fetchClassSettings,
   fetchRoomState,
   pushAttendance,
   type RoomState,
@@ -49,7 +51,11 @@ export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
   const [cfg] = useState<Cfg | null>(() => {
     if (DEMO) return { url: "demo", anonKey: "demo", roomId: "demo" };
     const m = window.location.hash.match(/[?&]c=([^&]+)/);
-    return m ? decodeParaConfig(m[1]) : null;
+    const decoded = m ? decodeParaConfig(m[1]) : null;
+    // Remember the link, so an installed icon comes back here rather
+    // than to the teacher's app with the config stripped off the hash.
+    if (decoded) rememberDeviceHome(window.location.hash);
+    return decoded;
   });
   const [tab, setTab] = useState<"meeting" | "rotations">("meeting");
   const [key, setKey] = useState<CryptoKey | null>(null);
@@ -62,6 +68,13 @@ export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
     present: [] as string[],
     away: [] as string[],
   });
+  // Written by the laptop the moment a setting changes, rather than
+  // waiting for the next Push — see pushClassSettings.
+  const [live, setLive] = useState<{
+    awayRules?: ClassData["rules"];
+    meetingPanels?: Record<string, boolean>;
+    specialsDay?: string;
+  } | null>(null);
   const [error, setError] = useState("");
   const lastLocal = useRef(0);
   const today = todayISO();
@@ -215,14 +228,21 @@ export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
   // ---- attendance, both ways ------------------------------------------
   const pullAttendance = useCallback(async () => {
     if (!cfg) return;
-    try {
-      const row = await fetchAttendance(cfg, today);
-      if (!row) return;
-      if (Date.parse(row.updatedAt) <= lastLocal.current) return;
-      setAttendance({ present: row.present, away: row.away });
-    } catch {
-      /* keep what is on the screen */
-    }
+    // One timer, two small rows: who is here, and how the teacher wants
+    // the day split. Both are a few hundred bytes.
+    const [row, settings] = await Promise.all([
+      fetchAttendance(cfg, today).catch(() => null),
+      fetchClassSettings(cfg).catch(() => null),
+    ]);
+    if (settings)
+      setLive({
+        awayRules: settings.awayRules,
+        meetingPanels: settings.meetingPanels,
+        specialsDay: settings.specialsDay,
+      });
+    if (!row) return;
+    if (Date.parse(row.updatedAt) <= lastLocal.current) return;
+    setAttendance({ present: row.present, away: row.away });
   }, [cfg, today]);
 
   useEffect(() => {
@@ -283,9 +303,13 @@ export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
       signInOnly: viewOnly
         ? "Signing someone out is done on the teacher's screen."
         : undefined,
-      specialsDay: room.specialsDay,
-      panels: room.meetingPanels ?? { attendance: true, today: true },
-      rules: roomRules(room),
+      // The settings row is newer than the room by definition — it is
+      // written on change, the room only on Push.
+      specialsDay: live?.specialsDay ?? room.specialsDay,
+      panels:
+        live?.meetingPanels ??
+        room.meetingPanels ?? { attendance: true, today: true },
+      rules: live?.awayRules ?? roomRules(room),
       photos,
       signIn: (id) =>
         write({
@@ -304,7 +328,7 @@ export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
                 : attendance.away.filter((x) => x !== id),
             }),
     };
-  }, [room, today, attendance, photos, write, viewOnly]);
+  }, [room, today, attendance, photos, write, viewOnly, live]);
 
   if (!cfg)
     return (
@@ -341,8 +365,14 @@ export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
 
   return (
     <PhotoContext.Provider value={photos}>
-      <div className="min-h-screen bg-slate-900 p-4 text-white">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div
+        className={`bg-slate-900 p-3 text-white ${
+          tab === "rotations"
+            ? "flex h-screen flex-col overflow-hidden"
+            : "min-h-screen"
+        }`}
+      >
+        <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
           <div className="flex gap-2">
             {(
               [

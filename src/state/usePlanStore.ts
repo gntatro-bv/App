@@ -89,6 +89,21 @@ export interface PersistedState {
   activeScenarioId: string | null;
   /** The real schedule, held aside while a test is active. Persisted, so
    * closing the tab mid-experiment cannot lose it. */
+  /**
+   * The last time a test schedule was made real, so it can be undone.
+   *
+   * Promoting is the one action that overwrites a whole week of real
+   * work. The week it replaced is kept as a scenario either way, but
+   * without this the test's own name is gone and putting things back is
+   * a two-step dance through a snapshot called "Replaced 16 Sep".
+   */
+  lastPromotion: {
+    /** The scenario holding the week that was replaced. */
+    snapshotId: string;
+    /** What the promoted test was called, so undoing restores its name. */
+    testName: string;
+    at: string;
+  } | null;
   parkedSchedule: {
     masterSchedule: MasterSchedule;
     staffTime: StaffTime;
@@ -289,6 +304,14 @@ interface PlanStore extends PersistedState {
   enterScenario: (id: string | null) => void;
   /** Make the active test the real schedule, keeping the replaced one. */
   promoteScenario: () => void;
+  /**
+   * Put back the week a promotion replaced.
+   *
+   * Nothing is destroyed either way: the week being undone becomes a
+   * test schedule under its own name again, exactly as it was before
+   * the promotion.
+   */
+  undoPromotion: () => void;
   /**
    * Edit one date's schedule without touching the default week. The
    * first edit copies that weekday's default into an override.
@@ -606,6 +629,33 @@ function saveActive(state: PlanStore): Partial<PlanStore> {
   };
 }
 
+/**
+ * Which promotion, if any, can still be undone.
+ *
+ * Normally this is the mark `promoteScenario` leaves. The fallback finds
+ * the newest "Replaced …" snapshot instead, which is what a promotion
+ * made before the mark existed left behind — without it, the one teacher
+ * who needed this first could not use it.
+ */
+export function promotionToUndo(
+  state: Pick<PlanStore, "lastPromotion" | "scenarios">,
+): { snapshotId: string; testName: string; at: string } | null {
+  const mark = state.lastPromotion;
+  if (mark && state.scenarios.some((x) => x.id === mark.snapshotId))
+    return mark;
+  if (mark) return null; // its snapshot was deleted — nothing to put back
+  const orphan = state.scenarios
+    .filter((x) => /^Replaced\b/.test(x.name))
+    .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))[0];
+  return orphan
+    ? {
+        snapshotId: orphan.id,
+        testName: "Test schedule",
+        at: orphan.createdAt ?? "",
+      }
+    : null;
+}
+
 export const usePlanStore = create<PlanStore>()(
   persist(
     (set) => ({
@@ -623,6 +673,7 @@ export const usePlanStore = create<PlanStore>()(
       scenarios: [],
       activeScenarioId: null,
       parkedSchedule: null,
+      lastPromotion: null,
       syncConfig: null,
       lastPulledAt: "",
       lastCloudBackupAt: "",
@@ -975,11 +1026,48 @@ export const usePlanStore = create<PlanStore>()(
           };
         }),
 
+      undoPromotion: () =>
+        set((state) => {
+          const mark = promotionToUndo(state);
+          if (!mark) return state;
+          const snapshot = state.scenarios.find(
+            (x) => x.id === mark.snapshotId,
+          );
+          if (!snapshot) return state;
+          // The week that is real right now goes back to being a test,
+          // under the name it had — so undoing is a true reversal and
+          // not a second promotion with a stranger's label on it.
+          const restored: Scenario = {
+            id: uid(),
+            name: mark.testName,
+            createdAt: new Date().toISOString(),
+            masterSchedule: clone(state.masterSchedule),
+            staffTime: clone(state.staffTime),
+          };
+          return {
+            masterSchedule: clone(snapshot.masterSchedule),
+            staffTime: clone(snapshot.staffTime),
+            scenarios: [
+              ...state.scenarios.filter((x) => x.id !== mark.snapshotId),
+              restored,
+            ],
+            activeScenarioId: null,
+            parkedSchedule: null,
+            scheduleHistory: [],
+            lastPromotion: null,
+            // The room is holding the promoted week; re-send on the next
+            // tick rather than leaving the board on a schedule that is
+            // no longer the real one.
+            scheduleSync: "",
+          };
+        }),
+
       promoteScenario: () =>
         set((state) => {
           const active = state.activeScenarioId;
           const real = state.parkedSchedule;
           if (!active || !real) return state;
+          const promoted = state.scenarios.find((x) => x.id === active);
           // The week being replaced is kept as a test of its own — this
           // is the one action that overwrites real work, so it gets an
           // undo that survives a reload.
@@ -1003,6 +1091,11 @@ export const usePlanStore = create<PlanStore>()(
             activeScenarioId: null,
             parkedSchedule: null,
             scheduleHistory: [],
+            lastPromotion: {
+              snapshotId: snapshot.id,
+              testName: promoted?.name ?? "Test schedule",
+              at: new Date().toISOString(),
+            },
             // masterSchedule and staffTime are already the test's.
             // Per-date overrides come back from the real schedule: they
             // record days that actually happened.
@@ -1425,6 +1518,7 @@ export const usePlanStore = create<PlanStore>()(
           // half-finished experiment survives the round trip.
           activeScenarioId: null,
           parkedSchedule: null,
+          lastPromotion: null,
           syncConfig: data.syncConfig ?? null,
           lastPulledAt: data.lastPulledAt ?? "",
           lastCloudBackupAt: data.lastCloudBackupAt ?? "",
@@ -1935,6 +2029,7 @@ export const usePlanStore = create<PlanStore>()(
         scenarios: state.scenarios,
         activeScenarioId: state.activeScenarioId,
         parkedSchedule: state.parkedSchedule,
+        lastPromotion: state.lastPromotion,
         syncConfig: state.syncConfig,
         lastPulledAt: state.lastPulledAt,
         lastCloudBackupAt: state.lastCloudBackupAt,
@@ -2066,6 +2161,7 @@ export const usePlanStore = create<PlanStore>()(
           scenarios: state.scenarios ?? [],
           activeScenarioId: state.activeScenarioId ?? null,
           parkedSchedule: state.parkedSchedule ?? null,
+          lastPromotion: state.lastPromotion ?? null,
           // v8: para sync config + pull cursor.
           syncConfig: state.syncConfig ?? null,
           lastPulledAt: state.lastPulledAt ?? "",

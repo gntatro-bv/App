@@ -108,6 +108,20 @@ consequences worth remembering:
 Per-date overrides stay with the real schedule — they record days that
 actually happened.
 
+**Promoting is undoable, and destroys nothing.** `promoteScenario` keeps
+the week it replaced as a `Replaced …` scenario and records
+`lastPromotion` — the snapshot's id and the promoted test's NAME, which
+the snapshot alone cannot tell you. `undoPromotion` swaps them back and
+hands the promoted week its original name again, so it is a reversal
+rather than a second promotion wearing a stranger's label. It also
+clears `scheduleSync`, or the board would be left holding a week that is
+no longer the real one.
+
+`promotionToUndo` falls back to the newest `Replaced …` scenario when
+there is no mark, which is what a promotion made before the mark existed
+left behind. Without that the first teacher to need the button could not
+have used it.
+
 ## The schedule checks are arithmetic, not judgement
 
 `runChecks` in `src/lib/scheduleCheck.ts` is every pass that used to be

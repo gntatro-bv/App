@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { usePlanStore } from "../state/usePlanStore";
+import { promotionToUndo, usePlanStore } from "../state/usePlanStore";
 import { minutesDashboard, type MinutesByService } from "../lib/minutes";
 import { DAYS, SERVICES, type MasterSchedule, type Scenario } from "../types";
 import { MORSE_SEED } from "../lib/morseSeed";
@@ -80,6 +80,9 @@ export function ScheduleTestBar() {
   const renameScenario = usePlanStore((s) => s.renameScenario);
   const deleteScenario = usePlanStore((s) => s.deleteScenario);
   const promoteScenario = usePlanStore((s) => s.promoteScenario);
+  const undoPromotion = usePlanStore((s) => s.undoPromotion);
+  const lastPromotion = usePlanStore((s) => s.lastPromotion);
+  const undoable = promotionToUndo({ lastPromotion, scenarios });
 
   const [open, setOpen] = useState<"none" | "diff" | "compare">("none");
   const [against, setAgainst] = useState<string>("");
@@ -164,6 +167,29 @@ export function ScheduleTestBar() {
         >
           + New test
         </button>
+
+        {!active && undoable && (
+          <button
+            data-undo-promote
+            onClick={() => {
+              const snap = scenarios.find((x) => x.id === undoable.snapshotId);
+              if (
+                !confirm(
+                  `Put the real schedule back?\n\n` +
+                    `"${snap?.name ?? "the replaced week"}" becomes the real schedule again.\n` +
+                    `The week that is real now is kept as a test called "${undoable.testName}".\n\n` +
+                    `Nothing is deleted either way.`,
+                )
+              )
+                return;
+              undoPromotion();
+            }}
+            title="Undo making a test schedule real — the week it replaced comes back, and nothing is thrown away"
+            className="rounded border border-rose-300 bg-rose-50 px-2 py-1 text-sm font-medium text-rose-800 hover:bg-rose-100"
+          >
+            ↩ Undo making it real
+          </button>
+        )}
 
         {active && (
           <>

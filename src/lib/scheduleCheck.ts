@@ -2,11 +2,13 @@ import type {
   DayKey,
   MasterSchedule,
   ScheduleCell,
+  Service,
   StaffMember,
   StaffTime,
   Student,
 } from "../types";
 import { DAYS, SERVICES, slotMinutes, SLOT_COUNT } from "../types";
+import { serviceLabel } from "./colors";
 import { minutesDashboard } from "./minutes";
 import { MORSE_SEED } from "./morseSeed";
 
@@ -112,6 +114,23 @@ export interface CheckInput {
  * Who each adult is holding at one moment, grouped by what they are
  * doing. One group = a group session; more than one = two places at once.
  */
+/**
+ * Who each adult is with at one moment, grouped by WHERE that is.
+ *
+ * The service tag is the only thing on a block that says which room it
+ * happens in: INT-R is this classroom, Gen Ed is somebody else's,
+ * Extracurricular is elsewhere again, and speech, OT and PT are with an
+ * outside provider. An adult on two of those at once cannot be in both.
+ *
+ * Two children under the same tag are a GROUP, however differently their
+ * blocks are named — running Math with one and Reading with another at
+ * the same table is an ordinary morning, and flagging it buried the real
+ * clashes. Activities are still listed, so a clash says what the two
+ * things were; they just do not decide it.
+ *
+ * Untagged blocks are left out. Nothing says where they are, so a guess
+ * would only be a guess — and "Counts toward nothing" already names them.
+ */
 function assignmentsAt(
   { students, schedule }: Pick<CheckInput, "students" | "schedule">,
   day: DayKey,
@@ -124,14 +143,16 @@ function assignmentsAt(
   for (const st of students) {
     const cell = cellsOf(schedule, day, st.id)[slot];
     if (!cell || cell.absent || !cell.staffId) continue;
+    if (!cell.service) continue;
     const groups =
       byStaff.get(cell.staffId) ??
       new Map<string, { label: string; kids: string[] }>();
-    const key = baseActivity(cell.activity);
-    const seen = groups.get(key);
-    // Compare folded, display as written.
-    groups.set(key, {
-      label: seen?.label ?? (cell.activity || "(blank)"),
+    const seen = groups.get(cell.service);
+    const activity = cell.activity?.trim() || "(blank)";
+    const activities = new Set(seen ? seen.label.split(" / ") : []);
+    activities.add(activity);
+    groups.set(cell.service, {
+      label: [...activities].join(" / "),
       kids: [...(seen?.kids ?? []), st.name],
     });
     byStaff.set(cell.staffId, groups);
@@ -220,8 +241,11 @@ export function runChecks(input: CheckInput): Finding[] {
       for (const [staffId, groups] of assignmentsAt(input, d.key, slot)) {
         if (groups.size < 2) continue;
         const key = `${staffId}@${slot}`;
-        const detail = [...groups.values()]
-          .map((g) => `${g.label} [${g.kids.join(", ")}]`)
+        const detail = [...groups.entries()]
+          .map(
+            ([service, g]) =>
+              `${serviceLabel[service as Service] ?? service} — ${g.label} [${g.kids.join(", ")}]`,
+          )
           .join("  vs  ");
         const seen = clashes.get(key);
         if (seen) seen.days.push(d.key);

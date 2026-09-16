@@ -119,14 +119,33 @@ same block tagged two ways on different days, and minutes under target.
 
 None of it needs a model, so none of it leaves the device. It reads
 whichever week is live, which means it checks a test schedule exactly as
-it checks the real one. Three things are deliberately NOT faults:
+it checks the real one.
+
+**"Two places at once" means two ROOMS, and the service tag is what says
+which room.** INT-R is this classroom, Gen Ed is somebody else's,
+Extracurricular is elsewhere again, and speech/OT/PT are with an outside
+provider — an adult on two of those in one slot cannot be in both. Two
+children under the SAME tag are a group however differently their blocks
+are named: running Math with one and Reading with another at one table
+is an ordinary morning, and flagging it buried the real clashes.
+Activities are still printed in the detail, they just do not decide it.
+Untagged blocks are skipped — nothing on them says where they are, and
+"Counts toward nothing" already names them.
+
+Note this cuts both ways. Grouping by activity also MISSED a clash when
+both blocks happened to share a name: an adult on "Math (Gen Ed)" with
+one child and "Math (INT-R)" with another was two rooms and read as one
+group.
+
+Four things are deliberately NOT faults:
 
 - speech/OT/PT blocks with an empty staff box — outside providers who are
   not on the staff list;
 - a para flagged `noLunch`, who is not asked for one;
 - the same activity name at two different times of day tagged
   differently — Math can be INT-R in the morning and Gen Ed after lunch.
-  Only the same slot tagged differently across days is suspicious.
+  Only the same slot tagged differently across days is suspicious;
+- one adult with several children on the same tag at the same time.
 
 **Marking off is not fixing.** A finding can be ticked on the check
 page: it leaves the list, stops counting toward the toolbar badge, and

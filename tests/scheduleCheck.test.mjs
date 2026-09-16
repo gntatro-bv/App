@@ -81,16 +81,36 @@ section("Short of the contractual lunch and plan");
 }
 
 section("One adult in two places at once");
+// A "place" is the service tag: INT-R is this classroom, Gen Ed is
+// somebody else's, Extracurricular is elsewhere again. Two children
+// under the SAME tag are a group, whatever their blocks are called.
+{
+  const rows = { a: blank(), b: blank() };
+  rows.a[5] = cell("Reading", "sped", "p1");
+  rows.b[5] = cell("Inclusion — math", "genEd", "p1");
+  const f = runChecks({ ...base, schedule: week(rows), staffTime: goodTime() });
+  const c = one(f, "Two places at once");
+  ok(!!c, "INT-R and Gen Ed at the same moment is a clash");
+  ok(/INT-R/.test(c.detail) && /Gen Ed/.test(c.detail),
+     `both places are named (${c.detail})`);
+  ok(/Reading \[Ana\]/.test(c.detail) && /Ben/.test(c.detail),
+     `along with what each child was doing (${c.detail})`);
+  ok(c.where === "every day", `and it says how often (${c.where})`);
+}
+{
+  const rows = { a: blank(), b: blank() };
+  rows.a[5] = cell("Specials", "genEd", "p1");
+  rows.b[5] = cell("Chess club", "extra", "p1");
+  const f = runChecks({ ...base, schedule: week(rows), staffTime: goodTime() });
+  ok(!!one(f, "Two places at once"), "so is Gen Ed and Extracurricular");
+}
 {
   const rows = { a: blank(), b: blank() };
   rows.a[5] = cell("Reading", "sped", "p1");
   rows.b[5] = cell("Math", "sped", "p1");
   const f = runChecks({ ...base, schedule: week(rows), staffTime: goodTime() });
-  const c = one(f, "Two places at once");
-  ok(!!c, "two different activities are a clash");
-  ok(/Reading \[Ana\]/.test(c.detail) && /Math \[Ben\]/.test(c.detail),
-     `both sides are named, as written (${c.detail})`);
-  ok(c.where === "every day", `and it says how often (${c.where})`);
+  ok(find(f, "Two places at once").length === 0,
+     "but two children on INT-R is one table, not a clash — however the two blocks are named");
 }
 {
   const rows = { a: blank(), b: blank() };
@@ -98,16 +118,36 @@ section("One adult in two places at once");
   rows.b[5] = cell("Reading", "sped", "p1");
   const f = runChecks({ ...base, schedule: week(rows), staffTime: goodTime() });
   ok(find(f, "Two places at once").length === 0,
-     "two children in ONE activity is a group, not a clash");
+     "two children in ONE activity is a group, as before");
 }
 {
-  // "RR/Lunch" and "Lunch 12:30-1:00" are the same room.
-  const rows = { a: blank(), b: blank() };
-  rows.a[5] = cell("RR/Lunch", "extra", "p1");
-  rows.b[5] = cell("Lunch 12:30-1:00", "extra", "p1");
+  const rows = { a: blank(), b: blank(), c: blank() };
+  rows.a[5] = cell("Math", "sped", "p1");
+  rows.b[5] = cell("Reading", "sped", "p1");
+  rows.c[5] = cell("Writing", "sped", "p1");
   const f = runChecks({ ...base, schedule: week(rows), staffTime: goodTime() });
   ok(find(f, "Two places at once").length === 0,
-     "an RR/ prefix and a trailing time do not make it a different place");
+     "nor are three of them");
+}
+{
+  // Nothing on an untagged block says where it is, so it is not evidence
+  // of being anywhere — "Counts toward nothing" already names it.
+  const rows = { a: blank(), b: blank() };
+  rows.a[5] = cell("Reading", "sped", "p1");
+  rows.b[5] = cell("Something", "", "p1");
+  const f = runChecks({ ...base, schedule: week(rows), staffTime: goodTime() });
+  ok(find(f, "Two places at once").length === 0,
+     "an untagged block is not treated as a second place");
+  ok(find(f, "Counts toward nothing").length > 0,
+     "but it is still flagged for having no service on it");
+}
+{
+  const rows = { a: blank(), b: blank() };
+  rows.a[5] = cell("Speech", "speech", "p1");
+  rows.b[5] = cell("Math", "sped", "p1");
+  const f = runChecks({ ...base, schedule: week(rows), staffTime: goodTime() });
+  ok(!!one(f, "Two places at once"),
+     "a related-service pull-out is somewhere else, so that still clashes");
 }
 
 section("Blocks with nobody on them");

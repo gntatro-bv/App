@@ -86,17 +86,29 @@ ok(st.lastPromotion.testName === testName,
 
 console.log("— Undo puts the real week back —");
 await openSchedule();
-ok(await page.locator("[data-undo-promote]").count() === 1, "the undo button is there");
+ok(await page.locator("[data-undo-promote]").count() === 1, "the button is there");
 await page.locator("[data-undo-promote]").click();
+await page.waitForTimeout(500);
+const panel = page.locator("[data-restore-panel]");
+ok(await panel.count() === 1, "it opens a list of the weeks you have saved");
+ok(/the week you replaced/.test(await panel.innerText()),
+   "with the one you replaced marked as such");
+ok(/blocks differ from the real schedule/.test(await panel.innerText()),
+   "and how far each one is from what is real now");
+await panel.locator("[data-restore-pick]").first().click();
 await page.waitForTimeout(1000);
+ok(await page.locator("[data-restore-done]").count() === 1,
+   "and it says plainly that the swap happened");
 ok(await liveActivity() === "REAL WEEK", "the real week is the real schedule again");
 st = await store();
 ok(st.scenarios.some((x) => x.name === testName),
    `and the promoted week is a test again under its own name ("${testName}")`);
-ok(!st.scenarios.some((x) => /^Replaced/.test(x.name)),
-   "the snapshot is consumed rather than left lying about");
+ok(!st.scenarios.some((x) => x.id === "consumed"), "the snapshot is consumed");
+ok(st.scenarios.length === 1,
+   `exactly one week is saved afterwards, not two (${st.scenarios.map((x) => x.name).join(", ")})`);
 ok(st.lastPromotion === null, "there is nothing left to undo");
-ok(await page.locator("[data-undo-promote]").count() === 0, "so the button is gone");
+ok((await page.locator("[data-restore-done]").innerText()).includes("Default week"),
+   "including the reason the grid might still look the same");
 
 console.log("— Nothing was thrown away —");
 await page.locator("button", { hasText: testName }).first().click().catch(() => {});
@@ -127,8 +139,12 @@ console.log("— A promotion made before this existed can still be undone —");
   }, seed("REAL WEEK"));
   await openSchedule(p2);
   ok(await p2.locator("[data-undo-promote]").count() === 1,
-     "the button finds the orphaned snapshot");
+     "the button is there for a promotion made before the mark existed");
   await p2.locator("[data-undo-promote]").click();
+  await p2.waitForTimeout(500);
+  ok(/the week you replaced/.test(await p2.locator("[data-restore-panel]").innerText()),
+     "and the orphaned snapshot is still the one pointed at");
+  await p2.locator("[data-restore-pick]").first().click();
   await p2.waitForTimeout(1000);
   const back = await p2.evaluate(() =>
     JSON.parse(localStorage.getItem("lesson-plan-app")).state.masterSchedule.mon.a[5].activity);

@@ -313,6 +313,14 @@ interface PlanStore extends PersistedState {
    */
   undoPromotion: () => void;
   /**
+   * Make a saved week the real one, keeping the week it replaces.
+   *
+   * The general form of undoing a promotion: the teacher says which
+   * week, rather than the app guessing from a name. Nothing is deleted
+   * — the two simply change places.
+   */
+  makeScenarioReal: (id: string, keepCurrentAs?: string) => void;
+  /**
    * Edit one date's schedule without touching the default week. The
    * first edit copies that weekday's default into an override.
    */
@@ -1026,41 +1034,56 @@ export const usePlanStore = create<PlanStore>()(
           };
         }),
 
-      undoPromotion: () =>
+      makeScenarioReal: (id, keepCurrentAs) =>
         set((state) => {
-          const mark = promotionToUndo(state);
-          if (!mark) return state;
-          const snapshot = state.scenarios.find(
-            (x) => x.id === mark.snapshotId,
-          );
-          if (!snapshot) return state;
-          // The week that is real right now goes back to being a test,
-          // under the name it had — so undoing is a true reversal and
-          // not a second promotion with a stranger's label on it.
-          const restored: Scenario = {
+          const chosen = state.scenarios.find((x) => x.id === id);
+          if (!chosen) return state;
+          // Whatever is real at this moment — which, inside a test, is
+          // the test — is kept, so this can never lose a week.
+          const nowReal = state.parkedSchedule ?? {
+            masterSchedule: state.masterSchedule,
+            staffTime: state.staffTime,
+            scheduleOverrides: state.scheduleOverrides,
+          };
+          const kept: Scenario = {
             id: uid(),
-            name: mark.testName,
+            name:
+              keepCurrentAs ??
+              `Replaced ${new Date().toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric",
+              })}`,
             createdAt: new Date().toISOString(),
-            masterSchedule: clone(state.masterSchedule),
-            staffTime: clone(state.staffTime),
+            masterSchedule: clone(nowReal.masterSchedule),
+            staffTime: clone(nowReal.staffTime),
           };
           return {
-            masterSchedule: clone(snapshot.masterSchedule),
-            staffTime: clone(snapshot.staffTime),
+            masterSchedule: clone(chosen.masterSchedule),
+            staffTime: clone(chosen.staffTime),
             scenarios: [
-              ...state.scenarios.filter((x) => x.id !== mark.snapshotId),
-              restored,
+              ...state.scenarios.filter((x) => x.id !== id),
+              kept,
             ],
             activeScenarioId: null,
             parkedSchedule: null,
             scheduleHistory: [],
             lastPromotion: null,
-            // The room is holding the promoted week; re-send on the next
-            // tick rather than leaving the board on a schedule that is
-            // no longer the real one.
+            // Per-date overrides record days that actually happened, so
+            // they stay with the real schedule whichever week that is.
+            scheduleOverrides: nowReal.scheduleOverrides,
+            // The room is holding the old week; re-send on the next tick
+            // rather than leaving the board on a schedule that is no
+            // longer the real one.
             scheduleSync: "",
           };
         }),
+
+      undoPromotion: () => {
+        const state = usePlanStore.getState();
+        const mark = promotionToUndo(state);
+        if (!mark) return;
+        state.makeScenarioReal(mark.snapshotId, mark.testName);
+      },
 
       promoteScenario: () =>
         set((state) => {

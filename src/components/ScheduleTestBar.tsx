@@ -80,11 +80,14 @@ export function ScheduleTestBar() {
   const renameScenario = usePlanStore((s) => s.renameScenario);
   const deleteScenario = usePlanStore((s) => s.deleteScenario);
   const promoteScenario = usePlanStore((s) => s.promoteScenario);
-  const undoPromotion = usePlanStore((s) => s.undoPromotion);
+  const makeScenarioReal = usePlanStore((s) => s.makeScenarioReal);
   const lastPromotion = usePlanStore((s) => s.lastPromotion);
   const undoable = promotionToUndo({ lastPromotion, scenarios });
 
-  const [open, setOpen] = useState<"none" | "diff" | "compare">("none");
+  const [open, setOpen] = useState<"none" | "diff" | "compare" | "restore">(
+    "none",
+  );
+  const [done, setDone] = useState("");
   const [against, setAgainst] = useState<string>("");
 
   const active = scenarios.find((x) => x.id === activeId) ?? null;
@@ -168,26 +171,21 @@ export function ScheduleTestBar() {
           + New test
         </button>
 
-        {!active && undoable && (
+        {!active && scenarios.length > 0 && (
           <button
             data-undo-promote
             onClick={() => {
-              const snap = scenarios.find((x) => x.id === undoable.snapshotId);
-              if (
-                !confirm(
-                  `Put the real schedule back?\n\n` +
-                    `"${snap?.name ?? "the replaced week"}" becomes the real schedule again.\n` +
-                    `The week that is real now is kept as a test called "${undoable.testName}".\n\n` +
-                    `Nothing is deleted either way.`,
-                )
-              )
-                return;
-              undoPromotion();
+              setDone("");
+              setOpen(open === "restore" ? "none" : "restore");
             }}
-            title="Undo making a test schedule real — the week it replaced comes back, and nothing is thrown away"
-            className="rounded border border-rose-300 bg-rose-50 px-2 py-1 text-sm font-medium text-rose-800 hover:bg-rose-100"
+            title="Make one of your saved weeks the real schedule again — nothing is deleted either way"
+            className={`rounded border px-2 py-1 text-sm font-medium ${
+              undoable
+                ? "border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100"
+                : "border-slate-300 bg-white hover:bg-slate-100"
+            }`}
           >
-            ↩ Undo making it real
+            ↩ Put a week back
           </button>
         )}
 
@@ -258,6 +256,112 @@ export function ScheduleTestBar() {
           A test is a copy of the whole week — grid and para lunch/plan —
           that you can paint on, measure and print without touching the
           real schedule. Make one, try the idea, then keep it or bin it.
+        </p>
+      )}
+
+      {!active && open === "restore" && (
+        <div
+          data-restore-panel
+          className="mt-2 rounded border border-slate-300 bg-white p-2"
+        >
+          <p className="mb-1 text-xs text-slate-600">
+            Pick the week you want to be the real schedule. The week that
+            is real now is kept as a test called{" "}
+            <span className="font-semibold">Replaced …</span> —{" "}
+            <span className="font-semibold">nothing is deleted</span>.
+          </p>
+          <div className="flex flex-col gap-1">
+            {[...scenarios]
+              .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
+              .map((x) => {
+                const differs = changedCells(
+                  master,
+                  x.masterSchedule,
+                  students.map((st) => ({ id: st.id, name: st.name })),
+                ).length;
+                const isReplaced = x.id === undoable?.snapshotId;
+                return (
+                  <div
+                    key={x.id}
+                    data-restore-row={x.name}
+                    className={`flex flex-wrap items-center gap-2 rounded border p-1.5 ${
+                      isReplaced
+                        ? "border-rose-300 bg-rose-50"
+                        : "border-slate-200"
+                    }`}
+                  >
+                    <span className="font-semibold text-slate-800">
+                      {x.name}
+                    </span>
+                    {isReplaced && (
+                      <span className="rounded-full bg-rose-600 px-2 py-0.5 text-xs font-bold text-white">
+                        the week you replaced
+                      </span>
+                    )}
+                    <span className="text-xs text-slate-500">
+                      saved{" "}
+                      {x.createdAt
+                        ? new Date(x.createdAt).toLocaleString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })
+                        : "—"}
+                    </span>
+                    <span
+                      className={`text-xs ${
+                        differs ? "font-semibold text-slate-700" : "text-slate-400"
+                      }`}
+                    >
+                      {differs
+                        ? `${differs} block${differs === 1 ? "" : "s"} differ from the real schedule`
+                        : "identical to the real schedule"}
+                    </span>
+                    <button
+                      data-restore-pick={x.name}
+                      onClick={() => {
+                        if (
+                          !confirm(
+                            `Make "${x.name}" the real schedule?\n\n` +
+                              `The week that is real now is kept as a test called "Replaced …".\n` +
+                              `Nothing is deleted either way.`,
+                          )
+                        )
+                          return;
+                        // Undoing the promotion proper is a true
+                        // reversal: the week going back to being a test
+                        // gets the name it had. Any other choice is a
+                        // fresh swap, so it takes the generic label.
+                        makeScenarioReal(
+                          x.id,
+                          isReplaced ? undoable?.testName : undefined,
+                        );
+                        setOpen("none");
+                        setDone(
+                          `The real schedule is now the week saved as “${x.name}”.`,
+                        );
+                      }}
+                      className="ml-auto rounded bg-emerald-600 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-700"
+                    >
+                      Make this the real one
+                    </button>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
+      {done && (
+        <p
+          data-restore-done
+          className="mt-2 rounded border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-900"
+        >
+          ✓ {done} If the grid looks unchanged, check you are on{" "}
+          <span className="font-semibold">Default week</span> rather than a
+          specific date — a per-date override is kept whichever week is real,
+          because it records a day that actually happened.
         </p>
       )}
 

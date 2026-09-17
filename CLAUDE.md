@@ -122,6 +122,20 @@ there is no mark, which is what a promotion made before the mark existed
 left behind. Without that the first teacher to need the button could not
 have used it.
 
+**But the app must not be the only one who knows which week is which.**
+"↩ Put a week back" opens a list of every saved week with its date and
+how many blocks it differs from the real schedule by, with the one the
+app believes was replaced marked. `makeScenarioReal(id)` is the general
+action; `undoPromotion` is it with the choice made automatically. A
+guessed one-click undo is not enough on its own: if the guess is wrong,
+or the teacher promoted twice, there is nothing to see and nothing to
+correct.
+
+The panel confirms afterwards, in words, which week is now real — and
+says that a grid which looks unchanged probably means the view is on a
+specific date rather than the default week, since per-date overrides
+stay with whichever week is real.
+
 ## The schedule checks are arithmetic, not judgement
 
 `runChecks` in `src/lib/scheduleCheck.ts` is every pass that used to be

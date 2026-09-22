@@ -7,6 +7,54 @@ literacy as a format a Course can take.
 
 ---
 
+## Decided
+
+| Question | Answer |
+|---|---|
+| Word miss | **Tap which part they got wrong** — the miss counts against that segment's skill only |
+| Group auditory drill | **One merged queue**: every child's queue built, then merged; length is the largest card count |
+| Miss window | **Until it is right again** — a miss stays live every session until the card is dealt and not missed |
+| Word gating | **All tags must be at or below the pointer** — exhaustive tagging required |
+
+Two of these need something the model does not have yet.
+
+### "Tap which part" means words are segmented, not just tagged
+
+To offer `sh` and `i` as separate touch targets in `ship`, the app has to
+know **which letters carry which skill**. A list of `skillIds` cannot say
+that. So a word becomes a sequence of segments:
+
+```
+ship → [ {text:"sh", skillId:"sh"}, {text:"i", skillId:"short-i"},
+         {text:"p", skillId:"p"} ]
+```
+
+This is more than a rename. It is what tagging *is* in this app now, and
+it pays for itself three times: the tap targets come straight from it,
+`skillIds` is derived rather than typed, and the all-tags-in-play gate
+becomes exact instead of relying on the teacher having tagged
+exhaustively.
+
+Entry stays fast if the app **proposes the segmentation** — longest
+match against the graphemes in the sequence, so `ship` splits itself and
+the teacher only corrects the awkward ones. Untagged letters stay as
+plain segments and simply are not tappable.
+
+### "Until it is right again" means recording what was DEALT
+
+The drill records misses only; a card with no miss was correct. That
+works while "live" means *the last session*, because the miss itself
+carries the date. It does not work for "until it is right again":
+knowing a card was **not** missed requires knowing it was **shown**.
+
+So a session has to record its deal — `(studentId, date, component,
+cards dealt)` — and a miss clears when a later session dealt the card
+and logged nothing against it. Small addition, unavoidable given the
+answer, and it is also what makes "shown 4 times, missed 3" reportable
+later.
+
+---
+
 ## 1. Data model
 
 ### Already built, unchanged
@@ -203,13 +251,18 @@ are taught as wholes. "The mastery pointer gates everything" cannot
 apply to them: they have no place in the scope and sequence. They need
 a list of their own, with their own introduced-on date.
 
-### One shared card count cannot serve a group
+### One shared card count cannot serve a group — DECIDED
 
-Each child has their own count and their own queue, but a group drill
-shows one card at a time to everyone. Three children with counts of 12,
-15 and 20, and different misses, produce three different queues. This is
-open question B below and it changes the drill screen, not just the
-maths.
+Resolved as a merged queue: build each child's, then merge. A card is
+in if any child needs it; order by how many need it, so the cards the
+whole group is weak on come first. Queue length is the largest card
+count in the group. Everyone sees every card, misses stay per child, and
+nobody sits idle.
+
+Consequence: a child with a count of 12 in a group whose longest is 20
+sees 20 cards. The count stops being a hard limit and becomes "at least
+this many", which is the right trade for not drilling children one at a
+time in front of each other.
 
 ### Phonological awareness in a group lesson
 

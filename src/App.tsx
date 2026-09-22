@@ -9,6 +9,7 @@ import { ScheduleView } from "./components/ScheduleView";
 import { ScheduleCheck } from "./components/ScheduleCheck";
 import { ClassroomPage, RotationsPage } from "./components/ClassroomScreens";
 import { SharedClassroom } from "./components/SharedClassroom";
+import { LiteracyView } from "./components/LiteracyView";
 import { StudentsView } from "./components/StudentsView";
 import { SubPrint } from "./components/SubPrint";
 import { YearHub } from "./components/YearHub";
@@ -132,6 +133,7 @@ export default function App() {
     return <LessonEditor courseId={lessonMatch[1]} lessonId={lessonMatch[2]} />;
   if (route === "/schedule") return <ScheduleView />;
   if (route === "/schedule/check") return <ScheduleCheck />;
+  if (route === "/literacy") return <LiteracyView />;
   if (route === "/classroom") return <ClassroomPage />;
   if (route === "/rotations") return <RotationsPage />;
   if (route === "/students") return <StudentsView />;

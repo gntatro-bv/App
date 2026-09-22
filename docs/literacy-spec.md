@@ -115,8 +115,35 @@ This file is the source of truth for design decisions. When a decision here conf
   deliberately, and it matches "PA data flows into that goal so drill
   data and IEP progress live in one place".
 
+## The sequence
+
+Loaded: **95% Phonics Core, as modified by Colleen Zink** (K-12 Literacy
+& Dyslexia Coordinator, revised Fall 2025) — 119 steps, digraphs before
+blends, `-alk` removed, vowel teams separated. Seeded in
+`src/lib/literacySeed.ts`; the teacher can edit, reorder and extend it.
+
+Reading the real document settled something the model had assumed wrong:
+
+- **Not every step is a card.** 23 of the 119 are concepts — the
+  syllable types and divisions, the FLOSS rule, the Great Spelling
+  Rules, the blend families, schwa position. They take their place in
+  the sequence and the pointer moves past them, but they put nothing in
+  front of a child. A model of "one skill, one card" would have printed
+  a flashcard saying "VC/CV Syllable Division".
+- **A grapheme recurs under different sounds.** `ea` three times, `oo`
+  and `ie` twice, `-ed` three ways, `y` twice. They are separate
+  teaching points and separate rows; the drill de-duplicates cards
+  within a session so a child is never shown `ea` twice in one drill.
+- **A step can carry several cards.** `ing/ang/ong/ung`, the Wild Old
+  Words, Soft c, Wicked W.
+
 ## Open questions
-- The teacher's actual scope and sequence, to be pasted in.
+- Which steps count as **vowels** for the auditory priority band. Seeded
+  as every vowel grapheme including teams and r-controlled (49 of 119),
+  which is a guess at what "vowels" means in that band.
+- **Blend families have no cards** at present, on the grounds that a
+  blend is a combination of known graphemes rather than a new one, and
+  that blends belong to the blending drill (component 4, still open).
 - **What the para outline actually says.** Settled that it is an outline
   and read-only; not settled what is on it — the component list, the
   skill being taught, the words, a note? To be asked when that part is

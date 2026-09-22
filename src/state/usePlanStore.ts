@@ -1,5 +1,10 @@
 import { todayISO } from "../lib/days";
-import { LIT_DEFAULTS, type LitState } from "../types/literacy";
+import {
+  LIT_DEFAULTS,
+  type LitPointer,
+  type LitSkill,
+  type LitState,
+} from "../types/literacy";
 import { DEFAULT_AWAY_RULES, type AwayRules } from "../lib/rotations";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -495,6 +500,14 @@ interface PlanStore extends PersistedState {
   setMeetingPanel: (key: string, on: boolean) => void;
   setAwayRules: (v: AwayRules) => void;
   setScheduleSync: (v: string) => void;
+  /** Replace the scope and sequence wholesale (loading a published one). */
+  setLitSkills: (v: LitSkill[]) => void;
+  updateLitSkill: (id: string, patch: Partial<LitSkill>) => void;
+  moveLitSkill: (id: string, by: number) => void;
+  removeLitSkill: (id: string) => void;
+  addLitSkill: (label: string) => void;
+  /** The group pointer, or a child's own when a studentId is given. */
+  setLitPointer: (target: { groupId?: string; studentId?: string }, v: LitPointer) => void;
   markCheckOff: (id: string, on: boolean) => void;
   /** Start a fresh check: everything ticked comes back. */
   clearCheckMarks: () => void;
@@ -1971,6 +1984,75 @@ export const usePlanStore = create<PlanStore>()(
 
       setAwayRules: (v) => set({ awayRules: v }),
       setScheduleSync: (v) => set({ scheduleSync: v }),
+
+      setLitSkills: (v) => set({ litSkills: v }),
+
+      updateLitSkill: (id, patch) =>
+        set((state) => ({
+          litSkills: state.litSkills.map((x) =>
+            x.id === id ? { ...x, ...patch } : x,
+          ),
+        })),
+
+      moveLitSkill: (id, by) =>
+        set((state) => {
+          const i = state.litSkills.findIndex((x) => x.id === id);
+          const j = i + by;
+          if (i < 0 || j < 0 || j >= state.litSkills.length) return state;
+          const next = [...state.litSkills];
+          [next[i], next[j]] = [next[j], next[i]];
+          return { litSkills: next };
+        }),
+
+      removeLitSkill: (id) =>
+        set((state) => ({
+          litSkills: state.litSkills.filter((x) => x.id !== id),
+          // A pointer at the skill that just went would put nothing in
+          // play, silently. Step it back to the one before instead.
+          litGroups: state.litGroups.map((g) =>
+            g.pointer.throughSkillId === id
+              ? {
+                  ...g,
+                  pointer: {
+                    ...g.pointer,
+                    throughSkillId:
+                      state.litSkills[
+                        Math.max(
+                          0,
+                          state.litSkills.findIndex((x) => x.id === id) - 1,
+                        )
+                      ]?.id ?? null,
+                  },
+                }
+              : g,
+          ),
+        })),
+
+      addLitSkill: (label) =>
+        set((state) => ({
+          litSkills: [
+            ...state.litSkills,
+            { id: uid(), label, cards: [] },
+          ],
+        })),
+
+      setLitPointer: (target, v) =>
+        set((state) => {
+          if (target.studentId) {
+            const prev = state.litStudents[target.studentId] ?? {};
+            return {
+              litStudents: {
+                ...state.litStudents,
+                [target.studentId]: { ...prev, pointer: v },
+              },
+            };
+          }
+          return {
+            litGroups: state.litGroups.map((g) =>
+              g.id === target.groupId ? { ...g, pointer: v } : g,
+            ),
+          };
+        }),
 
       markCheckOff: (id, on) =>
         set((state) => {

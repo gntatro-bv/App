@@ -1,4 +1,5 @@
 import { todayISO } from "../lib/days";
+import { LIT_DEFAULTS, type LitState } from "../types/literacy";
 import { DEFAULT_AWAY_RULES, type AwayRules } from "../lib/rotations";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -73,7 +74,7 @@ type RowPatch = Partial<
 >;
 
 /** The shape persisted to localStorage (state minus actions). */
-export interface PersistedState {
+export interface PersistedState extends LitState {
   plans: WeeklyPlan[];
   students: Student[];
   masterSchedule: MasterSchedule;
@@ -700,6 +701,7 @@ export const usePlanStore = create<PlanStore>()(
       awayRules: DEFAULT_AWAY_RULES,
       scheduleSync: "",
       checkDismissals: {},
+      ...LIT_DEFAULTS,
       // A ?demo=1 link replaces the whole classroom with invented people.
       // This spread goes LAST so anything the demo sets actually wins —
       // a default written below it silently discards the fixture.
@@ -1574,6 +1576,18 @@ export const usePlanStore = create<PlanStore>()(
           // this device has no claim to know — so it re-sends once.
           scheduleSync: "",
           checkDismissals: data.checkDismissals ?? {},
+          ...LIT_DEFAULTS,
+          litSkills: data.litSkills ?? LIT_DEFAULTS.litSkills,
+          litGroups: data.litGroups ?? LIT_DEFAULTS.litGroups,
+          litStudents: data.litStudents ?? LIT_DEFAULTS.litStudents,
+          litWords: data.litWords ?? LIT_DEFAULTS.litWords,
+          litMisses: data.litMisses ?? LIT_DEFAULTS.litMisses,
+          litPriorityOrder: data.litPriorityOrder ?? LIT_DEFAULTS.litPriorityOrder,
+          litVowelFocus: data.litVowelFocus ?? LIT_DEFAULTS.litVowelFocus,
+          litPresentation: data.litPresentation ?? LIT_DEFAULTS.litPresentation,
+          litCycle: data.litCycle ?? LIT_DEFAULTS.litCycle,
+          litHandwritingSequence:
+            data.litHandwritingSequence ?? LIT_DEFAULTS.litHandwritingSequence,
           goalOrder: data.goalOrder ?? "entered",
           paraGoalOrder: data.paraGoalOrder ?? "leastRecent",
           appTheme: data.appTheme ?? null,
@@ -2038,7 +2052,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 22,
+      version: 23,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -2073,6 +2087,16 @@ export const usePlanStore = create<PlanStore>()(
         awayRules: state.awayRules,
         scheduleSync: state.scheduleSync,
         checkDismissals: state.checkDismissals,
+        litSkills: state.litSkills,
+        litGroups: state.litGroups,
+        litStudents: state.litStudents,
+        litWords: state.litWords,
+        litMisses: state.litMisses,
+        litPriorityOrder: state.litPriorityOrder,
+        litVowelFocus: state.litVowelFocus,
+        litPresentation: state.litPresentation,
+        litCycle: state.litCycle,
+        litHandwritingSequence: state.litHandwritingSequence,
         goalOrder: state.goalOrder,
         paraGoalOrder: state.paraGoalOrder,
         appTheme: state.appTheme,
@@ -2216,6 +2240,24 @@ export const usePlanStore = create<PlanStore>()(
           scheduleSync: state.scheduleSync ?? "",
           // v22: ticks on the Schedule check page.
           checkDismissals: state.checkDismissals ?? {},
+          // v23: the structured literacy lesson app. An existing store
+          // has none of it, and an empty scope and sequence is the
+          // honest starting point — nothing is in play until the teacher
+          // loads one.
+          ...LIT_DEFAULTS,
+          litSkills: state.litSkills ?? LIT_DEFAULTS.litSkills,
+          litGroups: state.litGroups ?? LIT_DEFAULTS.litGroups,
+          litStudents: state.litStudents ?? LIT_DEFAULTS.litStudents,
+          litWords: state.litWords ?? LIT_DEFAULTS.litWords,
+          litMisses: state.litMisses ?? LIT_DEFAULTS.litMisses,
+          litPriorityOrder:
+            state.litPriorityOrder ?? LIT_DEFAULTS.litPriorityOrder,
+          litVowelFocus: state.litVowelFocus ?? LIT_DEFAULTS.litVowelFocus,
+          litPresentation:
+            state.litPresentation ?? LIT_DEFAULTS.litPresentation,
+          litCycle: state.litCycle ?? LIT_DEFAULTS.litCycle,
+          litHandwritingSequence:
+            state.litHandwritingSequence ?? LIT_DEFAULTS.litHandwritingSequence,
           // v17: goal ordering. The defaults reproduce what each side
           // already did, so an existing store looks unchanged.
           goalOrder: state.goalOrder ?? "entered",

@@ -3,6 +3,7 @@ import { usePlanStore } from "../state/usePlanStore";
 import { SEQ_95 } from "../lib/literacySeed";
 import { cardsInPlay } from "../lib/literacyQueue";
 import type { LitSkill } from "../types/literacy";
+import { LiteracyDrillSettings, LiteracyWordBank } from "./LiteracyWordBank";
 
 /**
  * The scope and sequence, and how far along it the class is working.
@@ -40,6 +41,7 @@ export function LiteracyView() {
   };
   const [editing, setEditing] = useState<string | null>(null);
   const [newSkill, setNewSkill] = useState("");
+  const [tab, setTab] = useState<"sequence" | "words" | "settings">("sequence");
 
   const pointerIndex = skills.findIndex((s) => s.id === pointerId);
   const inPlay = useMemo(
@@ -77,7 +79,34 @@ export function LiteracyView() {
         )}
       </header>
 
-      {skills.length === 0 ? (
+      <nav className="mb-4 flex gap-1 border-b border-slate-200">
+        {(
+          [
+            ["sequence", "Scope & sequence"],
+            ["words", "Word bank"],
+            ["settings", "Drill settings"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            data-lit-tab={k}
+            onClick={() => setTab(k)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${
+              tab === k
+                ? "border-indigo-600 text-indigo-700"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "words" ? (
+        <LiteracyWordBank pointer={pointerId ? { throughSkillId: pointerId } : undefined} />
+      ) : tab === "settings" ? (
+        <LiteracyDrillSettings />
+      ) : skills.length === 0 ? (
         <p className="rounded-lg border border-slate-200 bg-white p-8 text-center text-slate-600">
           No sequence loaded yet. Load the 95% one and edit it, or add
           skills one at a time below — the order you put them in is the

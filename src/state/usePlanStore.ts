@@ -1,4 +1,5 @@
 import { todayISO } from "../lib/days";
+import { makeWord } from "../lib/literacyWords";
 import {
   LIT_COMPONENTS,
   LIT_COMPONENT_LABEL,
@@ -6,7 +7,15 @@ import {
   type LitPointer,
   type LitSkill,
   type LitState,
+  type LitWord,
 } from "../types/literacy";
+
+/** The literacy settings that are a single stored value. */
+type LitSettingKey =
+  | "litPriorityOrder"
+  | "litVowelFocus"
+  | "litVowelCap"
+  | "litPresentation";
 import { DEFAULT_AWAY_RULES, type AwayRules } from "../lib/rotations";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -504,6 +513,10 @@ interface PlanStore extends PersistedState {
   setMeetingPanel: (key: string, on: boolean) => void;
   setAwayRules: (v: AwayRules) => void;
   setScheduleSync: (v: string) => void;
+  addLitWord: (text: string) => void;
+  updateLitWord: (id: string, word: LitWord) => void;
+  removeLitWord: (id: string) => void;
+  setLitSetting: <K extends LitSettingKey>(key: K, v: LitState[K]) => void;
   /** Replace the scope and sequence wholesale (loading a published one). */
   setLitSkills: (v: LitSkill[]) => void;
   updateLitSkill: (id: string, patch: Partial<LitSkill>) => void;
@@ -2009,6 +2022,28 @@ export const usePlanStore = create<PlanStore>()(
       setAwayRules: (v) => set({ awayRules: v }),
       setScheduleSync: (v) => set({ scheduleSync: v }),
 
+      addLitWord: (text) =>
+        set((state) => {
+          const clean = text.trim();
+          if (!clean) return state;
+          return {
+            litWords: [
+              ...state.litWords,
+              makeWord(uid(), clean, state.litSkills),
+            ],
+          };
+        }),
+
+      updateLitWord: (id, word) =>
+        set((state) => ({
+          litWords: state.litWords.map((w) => (w.id === id ? word : w)),
+        })),
+
+      removeLitWord: (id) =>
+        set((state) => ({ litWords: state.litWords.filter((w) => w.id !== id) })),
+
+      setLitSetting: (key, v) => set({ [key]: v } as Partial<PlanStore>),
+
       setLitSkills: (v) => set({ litSkills: v }),
 
       updateLitSkill: (id, patch) =>
@@ -2199,6 +2234,8 @@ export const usePlanStore = create<PlanStore>()(
         litMisses: state.litMisses,
         litPriorityOrder: state.litPriorityOrder,
         litVowelFocus: state.litVowelFocus,
+        litVowelCap: state.litVowelCap,
+        litVowelCycle: state.litVowelCycle,
         litPresentation: state.litPresentation,
         litCycle: state.litCycle,
         litHandwritingSequence: state.litHandwritingSequence,

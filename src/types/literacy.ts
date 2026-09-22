@@ -146,11 +146,29 @@ export interface LitMiss {
   reasons: string[];
 }
 
+/**
+ * One part of a word, and the teaching point it carries.
+ *
+ * Words are segmented rather than merely tagged because a miss is
+ * recorded against the part that was actually wrong. A list of skill ids
+ * cannot say WHICH letters carry which skill, so it cannot produce the
+ * tap targets — "ship" has to offer `sh` and `i` separately.
+ *
+ * A segment with no skill is a letter the sequence does not name. It is
+ * shown, it is not tappable, and it does not gate the word.
+ */
+export interface LitSegment {
+  text: string;
+  skillId?: string;
+}
+
 /** A word in the teacher's own bank. */
 export interface LitWord {
   id: string;
   text: string;
-  /** Which teaching points it exercises — how "SH words" gets asked. */
+  /** In order, and concatenating to `text`. */
+  segments: LitSegment[];
+  /** Derived from the segments — never typed. How "SH words" is asked. */
   skillIds: string[];
   /** The teacher's own characteristics: syllable type, real/nonsense… */
   tags: string[];
@@ -167,6 +185,16 @@ export interface LitState {
   litPriorityOrder: LitPriority[];
   /** Which vowels the vowel band prioritises. Empty means all of them. */
   litVowelFocus: string[];
+  /**
+   * The most vowels the vowel band may take in one drill. 0 is no cap.
+   *
+   * This exists because an uncapped vowel band starves the rotation.
+   * Late in the sequence there are around fifty vowel cards in play, so
+   * a fifteen-card queue that fills yesterday's misses and then vowels
+   * never reaches the remainder on any day — and the remainder is the
+   * band whose whole purpose is that nothing falls off completely.
+   */
+  litVowelCap: number;
   /** Randomised is the teacher's default. It changes the order cards are
    * shown in, never which cards were chosen. */
   litPresentation: "random" | "priority";
@@ -179,6 +207,9 @@ export interface LitState {
    * and the tail is never reached.
    */
   litCycle: Record<string, number>;
+  /** The same trick inside the vowel band, so a cap rotates through the
+   * vowels rather than serving the first n every day. */
+  litVowelCycle: Record<string, number>;
   /** Letter of the day, in the teacher's order; the date picks one. */
   litHandwritingSequence: string[];
 }
@@ -190,7 +221,11 @@ export const LIT_DEFAULTS: LitState = {
   litMisses: [],
   litPriorityOrder: ["missedYesterday", "vowels", "missedVisual", "remainder"],
   litVowelFocus: [],
+  // Uncapped by default: it reproduces the behaviour described in the
+  // spec, and a number chosen here would be a guess at someone's class.
+  litVowelCap: 0,
   litPresentation: "random",
   litCycle: {},
+  litVowelCycle: {},
   litHandwritingSequence: [],
 };

@@ -185,4 +185,117 @@ section("Presentation changes the order, never the cards");
   ok(presentationOrder([], "random").length === 0, "and an empty drill is not a crash");
 }
 
+
+section("An uncapped vowel band starves the rotation");
+{
+  // Five vowels in play, a queue of four: the vowels fill it and the
+  // remainder never runs. This is the behaviour the cap exists for.
+  const many = [
+    skill("v1", ["a"], true), skill("v2", ["e"], true), skill("v3", ["i"], true),
+    skill("v4", ["o"], true), skill("v5", ["u"], true),
+    skill("c1", ["m"]), skill("c2", ["s"]), skill("c3", ["t"]),
+  ];
+  const q = buildAuditoryQueue({
+    ...base, skills: many, pointer: through("c3"), count: 4,
+    order: ["vowels", "remainder"], cyclePosition: 0,
+  });
+  ok(q.cards.every((c) => "aeiou".includes(c)),
+     `every card is a vowel (${q.cards.join()})`);
+  ok(q.cyclePosition === 0, "and the remainder never moved");
+}
+
+section("A cap lets the remainder run again");
+{
+  // Eight cards in play, five of them vowels, a queue of four a day.
+  const many = [
+    skill("v1", ["a"], true), skill("v2", ["e"], true), skill("v3", ["i"], true),
+    skill("v4", ["o"], true), skill("v5", ["u"], true),
+    skill("c1", ["m"]), skill("c2", ["s"]), skill("c3", ["t"]),
+  ];
+  const run = (cap, days) => {
+    let pos = 0, vpos = 0;
+    const seen = new Set();
+    for (let d = 0; d < days; d++) {
+      const q = buildAuditoryQueue({
+        ...base, skills: many, pointer: through("c3"), count: 4,
+        order: ["vowels", "remainder"], vowelCap: cap,
+        cyclePosition: pos, vowelPosition: vpos,
+      });
+      q.cards.forEach((c) => seen.add(c));
+      pos = q.cyclePosition;
+      vpos = q.vowelPosition;
+    }
+    return seen;
+  };
+
+  const capped = buildAuditoryQueue({
+    ...base, skills: many, pointer: through("c3"), count: 4,
+    order: ["vowels", "remainder"], vowelCap: 2, cyclePosition: 0, vowelPosition: 0,
+  });
+  const fromVowelBand = Object.values(capped.from).filter((b) => b === "vowels");
+  ok(fromVowelBand.length === 2, `the band itself took only its cap (${fromVowelBand.length})`);
+  ok(Object.values(capped.from).includes("remainder"),
+     "and the remainder ran, which is the whole point");
+
+  // Over a week: uncapped, the consonants are never reached at all.
+  const never = run(0, 5);
+  ok(!["m", "s", "t"].some((c) => never.has(c)),
+     `uncapped, five days of drills never deal a consonant (${[...never].join()})`);
+  const withCap = run(2, 5);
+  ok(["m", "s", "t"].every((c) => withCap.has(c)),
+     `capped, every consonant comes up inside five days (${[...withCap].join()})`);
+  ok(["a", "e", "i", "o", "u"].every((c) => withCap.has(c)),
+     "and every vowel still does too");
+}
+
+section("The cap rotates through the vowels");
+{
+  const many = [
+    skill("v1", ["a"], true), skill("v2", ["e"], true), skill("v3", ["i"], true),
+    skill("v4", ["o"], true), skill("v5", ["u"], true),
+  ];
+  const day = (vp) => buildAuditoryQueue({
+    ...base, skills: many, pointer: through("v5"), count: 2,
+    order: ["vowels"], vowelCap: 2, cyclePosition: 0, vowelPosition: vp,
+  });
+  const d1 = day(0);
+  ok(d1.cards.join() === "a,e", `day one (${d1.cards.join()})`);
+  ok(d1.vowelPosition === 2, "and the vowel position moved");
+  const d2 = day(d1.vowelPosition);
+  ok(d2.cards.join() === "i,o", `day two carries on (${d2.cards.join()})`);
+  const d3 = day(d2.vowelPosition);
+  ok(d3.cards.join() === "u,a", `day three wraps (${d3.cards.join()})`);
+  ok(d3.vowelPosition === 6, "the position keeps counting past the wrap");
+}
+
+section("A cap bigger than the pool takes the pool");
+{
+  const many = [skill("v1", ["a"], true), skill("v2", ["e"], true)];
+  const q = buildAuditoryQueue({
+    ...base, skills: many, pointer: through("v2"), count: 9,
+    order: ["vowels"], vowelCap: 5, vowelPosition: 0,
+  });
+  ok(q.cards.length === 2, "each vowel once, no repeats");
+  ok(q.vowelPosition === 2, "and the position advances by what was dealt");
+}
+
+section("No cap is the old behaviour exactly");
+{
+  const q = buildAuditoryQueue({ ...base, count: 2, vowelCap: 0 });
+  ok(q.cards.join() === "a,i", "uncapped still takes the vowels in order");
+  ok(q.vowelPosition === 0, "and never touches the vowel position");
+}
+
+section("The cap never outranks the overall count");
+{
+  const many = [
+    skill("v1", ["a"], true), skill("v2", ["e"], true), skill("v3", ["i"], true),
+  ];
+  const q = buildAuditoryQueue({
+    ...base, skills: many, pointer: through("v3"), count: 1,
+    order: ["vowels"], vowelCap: 3, vowelPosition: 0,
+  });
+  ok(q.cards.length === 1, "the child's card count still wins");
+}
+
 done();

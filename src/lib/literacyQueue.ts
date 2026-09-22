@@ -55,8 +55,12 @@ export interface QueueInput {
   order: LitPriority[];
   /** Which vowels the vowel band prioritises. Empty means all of them. */
   vowelFocus: string[];
+  /** Most vowels the band may take in one drill; 0 is no cap. */
+  vowelCap?: number;
   /** How many cards this child has been dealt from the remainder, ever. */
   cyclePosition: number;
+  /** The same, inside the vowel band, when it is capped. */
+  vowelPosition?: number;
 }
 
 export interface QueueResult {
@@ -66,6 +70,8 @@ export interface QueueResult {
   from: Record<string, LitPriority>;
   /** The new cycle position to store — only the remainder moves it. */
   cyclePosition: number;
+  /** The new position inside the vowel band, when it is capped. */
+  vowelPosition: number;
 }
 
 /**
@@ -96,23 +102,53 @@ export function buildAuditoryQueue(input: QueueInput): QueueResult {
     missedVisualToday = [],
     order,
     vowelFocus,
+    vowelCap = 0,
     cyclePosition,
+    vowelPosition = 0,
   } = input;
 
   const inPlay = cardsInPlay(skills, pointer);
   const allowed = new Set(inPlay.map((c) => c.card));
   const cards: string[] = [];
-  const from: Record<string, LitPriority> = {};
+  const fromBand: Record<string, LitPriority> = {};
   let position = cyclePosition;
+  let vowelPos = vowelPosition;
+
+  /**
+   * Deal from a pool by walking it from a kept position, wrapping once.
+   *
+   * Both the remainder and a capped vowel band need this: serving a
+   * pool from the front every day means the back of it is never
+   * reached. `limit` is how many this band may take; the overall card
+   * count still applies on top.
+   */
+  const rotate = (pool: string[], band: LitPriority, from: number, limit: number) => {
+    if (pool.length === 0) return from;
+    let at = from;
+    let dealt = 0;
+    const start = from % pool.length;
+    for (let i = 0; i < pool.length; i++) {
+      if (cards.length >= count || dealt >= limit) break;
+      const card = pool[(start + i) % pool.length];
+      if (!allowed.has(card) || fromBand[card]) continue;
+      cards.push(card);
+      fromBand[card] = band;
+      dealt++;
+      // Only what was actually dealt moves the position on, or a day
+      // that needed nothing here would skip a stretch of the pool.
+      at++;
+    }
+    return at;
+  };
 
   const take = (candidates: string[], band: LitPriority) => {
     for (const card of candidates) {
       if (cards.length >= count) return;
       // A card already chosen by a higher band is not taken twice — the
       // lower band just moves on to its next candidate.
-      if (!allowed.has(card) || from[card]) continue;
+      if (!allowed.has(card) || fromBand[card]) continue;
       cards.push(card);
-      from[card] = band;
+      fromBand[card] = band;
     }
   };
 
@@ -134,34 +170,27 @@ export function buildAuditoryQueue(input: QueueInput): QueueResult {
       );
     } else if (band === "vowels") {
       const wanted = new Set(vowelFocus);
-      take(
-        inPlay
-          .filter((c) => c.isVowel && (wanted.size === 0 || wanted.has(c.card)))
-          .map((c) => c.card),
-        band,
-      );
+      const pool = inPlay
+        .filter((c) => c.isVowel && (wanted.size === 0 || wanted.has(c.card)))
+        .map((c) => c.card);
+      // Uncapped, the band takes every vowel in play — which late in the
+      // sequence is around fifty, enough to fill any queue on its own and
+      // leave the remainder never running. A cap rotates through them
+      // instead, so the vowels are all covered over a few days AND the
+      // rest of the sequence still gets dealt.
+      if (vowelCap > 0) vowelPos = rotate(pool, band, vowelPos, vowelCap);
+      else take(pool, band);
     } else if (band === "missedVisual") {
       take(missedVisualToday, band);
     } else if (band === "remainder") {
       // The rotation. Start where this child left off and walk forward,
       // wrapping once — so the tail of the sequence is reached in time
       // instead of the first few cards being re-dealt every day.
-      const pool = inPlay.map((c) => c.card);
-      if (pool.length === 0) continue;
-      const start = position % pool.length;
-      for (let i = 0; i < pool.length && cards.length < count; i++) {
-        const card = pool[(start + i) % pool.length];
-        if (from[card]) continue;
-        cards.push(card);
-        from[card] = band;
-        // Only what is actually dealt advances the position, or a day
-        // that needed nothing from the remainder would skip a stretch.
-        position++;
-      }
+      position = rotate(inPlay.map((c) => c.card), band, position, Infinity);
     }
   }
 
-  return { cards, from, cyclePosition: position };
+  return { cards, from: fromBand, cyclePosition: position, vowelPosition: vowelPos };
 }
 
 /**

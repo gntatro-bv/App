@@ -20,6 +20,16 @@ export function CourseView({ courseId }: Props) {
   );
   const calendar = usePlanStore((s) => s.calendar);
   const templates = usePlanStore((s) => s.templates);
+  const litSkills = usePlanStore((s) => s.litSkills);
+  /** Where this group is working, for the chip beside the name. */
+  const litLabel = (() => {
+    const at = course?.literacy?.throughSkillId;
+    if (!at) return "Set the scope & sequence";
+    const i = litSkills.findIndex((x) => x.id === at);
+    return i < 0
+      ? "Set the scope & sequence"
+      : `${litSkills[i].label} · ${i + 1} of ${litSkills.length}`;
+  })();
   const store = usePlanStore();
   const canUndo = usePlanStore((s) => s.courseHistory.length > 0);
 
@@ -109,6 +119,16 @@ export function CourseView({ courseId }: Props) {
             ← Year Planner
           </a>
           <h1 className="text-xl font-bold">{course.name}</h1>
+          {course.literacy && (
+            <a
+              data-course-literacy
+              href={`#/literacy?course=${course.id}`}
+              title="The scope and sequence, and how far along this group is working"
+              className="rounded-full bg-violet-100 px-2.5 py-1 text-sm font-semibold text-violet-800 hover:bg-violet-200"
+            >
+              📖 {litLabel}
+            </a>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -338,21 +358,34 @@ export function CourseView({ courseId }: Props) {
             className="w-64 rounded border border-slate-300 px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-400"
           />
         </label>
-        <label className="flex flex-col text-sm">
-          <span className="mb-1 text-slate-700">Template</span>
-          <select
-            value={templateId}
-            onChange={(e) => setTemplateId(e.target.value)}
-            className="rounded border border-slate-300 px-2 py-1.5"
+        {/* A structured literacy lesson has a fixed shape, so there is
+            no template to choose — saying so beats a dropdown that
+            silently does nothing. */}
+        {course.literacy ? (
+          <p
+            data-lit-lesson-note
+            className="mb-1 max-w-sm text-xs text-slate-600"
           >
-            <option value="">(none)</option>
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            Comes ready with the fourteen components in order — handwriting
+            through reading — so there is no template to pick.
+          </p>
+        ) : (
+          <label className="flex flex-col text-sm">
+            <span className="mb-1 text-slate-700">Template</span>
+            <select
+              value={templateId}
+              onChange={(e) => setTemplateId(e.target.value)}
+              className="rounded border border-slate-300 px-2 py-1.5"
+            >
+              <option value="">(none)</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
           + Add lesson
         </button>

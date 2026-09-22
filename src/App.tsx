@@ -133,7 +133,7 @@ export default function App() {
     return <LessonEditor courseId={lessonMatch[1]} lessonId={lessonMatch[2]} />;
   if (route === "/schedule") return <ScheduleView />;
   if (route === "/schedule/check") return <ScheduleCheck />;
-  if (route === "/literacy") return <LiteracyView />;
+  if (route.startsWith("/literacy")) return <LiteracyView />;
   if (route === "/classroom") return <ClassroomPage />;
   if (route === "/rotations") return <RotationsPage />;
   if (route === "/students") return <StudentsView />;

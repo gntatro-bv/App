@@ -21,12 +21,23 @@ export function LiteracyView() {
   const moveLitSkill = usePlanStore((s) => s.moveLitSkill);
   const removeLitSkill = usePlanStore((s) => s.removeLitSkill);
   const addLitSkill = usePlanStore((s) => s.addLitSkill);
-  const groups = usePlanStore((s) => s.litGroups);
+  const courses = usePlanStore((s) => s.courses);
+  const setLitPointer = usePlanStore((s) => s.setLitPointer);
 
-  // Until groups exist, the page carries a pointer of its own so the
-  // sequence can be marked up and looked at. Groups arrive next phase.
-  const [localPointer, setLocalPointer] = useState<string | null>(null);
-  const pointerId = groups[0]?.pointer.throughSkillId ?? localPointer;
+  /**
+   * The sequence is the teacher's, one of it; the pointer belongs to a
+   * course, because a course is the group. Opened from a course, this
+   * page marks that course's pointer. Opened on its own it is just the
+   * sequence, and marking a step previews what would be in play.
+   */
+  const courseId = window.location.hash.match(/[?&]course=([^&]+)/)?.[1];
+  const course = courses.find((c) => c.id === courseId);
+  const [preview, setPreview] = useState<string | null>(null);
+  const pointerId = course ? (course.literacy?.throughSkillId ?? null) : preview;
+  const setPointer = (id: string) => {
+    if (course) setLitPointer({ courseId: course.id }, { throughSkillId: id });
+    else setPreview(id);
+  };
   const [editing, setEditing] = useState<string | null>(null);
   const [newSkill, setNewSkill] = useState("");
 
@@ -43,12 +54,17 @@ export function LiteracyView() {
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <a
-            href="#/"
+            href={course ? `#/course/${course.id}` : "#/year"}
             className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
           >
-            ← Home
+            ← {course ? course.name : "Year Planner"}
           </a>
           <h1 className="text-xl font-bold">Scope &amp; sequence</h1>
+          {course && (
+            <span className="rounded-full bg-violet-100 px-2.5 py-1 text-sm font-semibold text-violet-800">
+              {course.name}
+            </span>
+          )}
         </div>
         {skills.length === 0 && (
           <button
@@ -149,7 +165,7 @@ export function LiteracyView() {
                   <span className="ml-auto flex items-center gap-1">
                     <button
                       data-set-pointer={s.label}
-                      onClick={() => setLocalPointer(s.id)}
+                      onClick={() => setPointer(s.id)}
                       title="Everything up to and including this is in play"
                       className={`rounded px-2 py-0.5 text-xs font-medium ${
                         s.id === pointerId

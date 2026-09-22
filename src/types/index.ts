@@ -1,3 +1,4 @@
+import type { LitPointer } from "./literacy";
 /** A session-type id. Built-ins ("reading", "math"…) plus any custom
  * subjects the teacher adds in the Session Key editor. */
 export type SessionType = string;
@@ -459,6 +460,16 @@ export interface Course {
   id: string;
   name: string;
   studentIds: string[];
+  /**
+   * Set when this course runs structured literacy lessons: its lessons
+   * are the fourteen components rather than free sections, and this is
+   * how far along the scope and sequence the group is working.
+   *
+   * A course IS the group — it already has the children and the meeting
+   * days — so literacy is a format a course can take rather than a
+   * second, parallel idea of a group.
+   */
+  literacy?: LitPointer;
   /** Reuses the session color coding. */
   type: SessionType;
   /** Which weekdays this group meets. */

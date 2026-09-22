@@ -90,13 +90,6 @@ export function PlanList() {
             🔄 Rotations
           </a>
           <a
-            href="#/literacy"
-            data-nav-literacy
-            className="rounded bg-violet-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-violet-800"
-          >
-            📖 Literacy
-          </a>
-          <a
             href="#/schedule"
             className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
           >

@@ -1,5 +1,7 @@
 import { todayISO } from "../lib/days";
 import {
+  LIT_COMPONENTS,
+  LIT_COMPONENT_LABEL,
   LIT_DEFAULTS,
   type LitPointer,
   type LitSkill,
@@ -406,7 +408,9 @@ interface PlanStore extends PersistedState {
   setNoSchoolDay: (date: string, reason: string | null) => void;
   importNoSchoolDays: (entries: Record<string, string>) => void;
 
-  addCourse: (name: string) => string;
+  /** `literacy` makes it a structured literacy course: its lessons are
+   *  the fourteen components, gated by the scope and sequence. */
+  addCourse: (name: string, literacy?: boolean) => string;
   updateCourse: (
     id: string,
     patch: Partial<Omit<Course, "id" | "items">>,
@@ -506,8 +510,11 @@ interface PlanStore extends PersistedState {
   moveLitSkill: (id: string, by: number) => void;
   removeLitSkill: (id: string) => void;
   addLitSkill: (label: string) => void;
-  /** The group pointer, or a child's own when a studentId is given. */
-  setLitPointer: (target: { groupId?: string; studentId?: string }, v: LitPointer) => void;
+  /** The course's pointer, or a child's own when a studentId is given. */
+  setLitPointer: (
+    target: { courseId?: string; studentId?: string },
+    v: LitPointer,
+  ) => void;
   markCheckOff: (id: string, on: boolean) => void;
   /** Start a fresh check: everything ticked comes back. */
   clearCheckMarks: () => void;
@@ -1591,7 +1598,6 @@ export const usePlanStore = create<PlanStore>()(
           checkDismissals: data.checkDismissals ?? {},
           ...LIT_DEFAULTS,
           litSkills: data.litSkills ?? LIT_DEFAULTS.litSkills,
-          litGroups: data.litGroups ?? LIT_DEFAULTS.litGroups,
           litStudents: data.litStudents ?? LIT_DEFAULTS.litStudents,
           litWords: data.litWords ?? LIT_DEFAULTS.litWords,
           litMisses: data.litMisses ?? LIT_DEFAULTS.litMisses,
@@ -1638,7 +1644,7 @@ export const usePlanStore = create<PlanStore>()(
           },
         })),
 
-      addCourse: (name) => {
+      addCourse: (name, literacy) => {
         const id = uid();
         set((state) => ({
           courses: [
@@ -1652,6 +1658,10 @@ export const usePlanStore = create<PlanStore>()(
               meetingRotation: [],
               skipDates: {},
               items: [],
+              // An empty pointer, not a missing one: the course IS a
+              // literacy course from the moment it is made, it just has
+              // not been told how far along the group is working.
+              ...(literacy ? { literacy: { throughSkillId: null } } : {}),
             },
           ],
         }));
@@ -1672,16 +1682,30 @@ export const usePlanStore = create<PlanStore>()(
         const id = uid();
         set((state) => {
           const tpl = state.templates.find((t) => t.id === templateId);
+          const course = state.courses.find((c) => c.id === courseId);
+          // A structured literacy lesson has a fixed shape — the
+          // fourteen components in order — so it ignores the template
+          // list entirely rather than asking the teacher to rebuild it.
+          const litSections = course?.literacy
+            ? LIT_COMPONENTS.map((key) => ({
+                id: uid(),
+                name: LIT_COMPONENT_LABEL[key],
+                content: "",
+                visible: true,
+              }))
+            : null;
           const lesson: Lesson = {
             id,
             kind: "lesson",
             title,
-            sections: (tpl?.sections ?? []).map((s) => ({
-              id: uid(),
-              name: s.name,
-              content: s.defaultContent,
-              visible: s.visible,
-            })),
+            sections:
+              litSections ??
+              (tpl?.sections ?? []).map((s) => ({
+                id: uid(),
+                name: s.name,
+                content: s.defaultContent,
+                visible: s.visible,
+              })),
             standards: tpl?.standards ?? "",
             notes: "",
             tags: [],
@@ -2009,12 +2033,12 @@ export const usePlanStore = create<PlanStore>()(
           litSkills: state.litSkills.filter((x) => x.id !== id),
           // A pointer at the skill that just went would put nothing in
           // play, silently. Step it back to the one before instead.
-          litGroups: state.litGroups.map((g) =>
-            g.pointer.throughSkillId === id
+          courses: state.courses.map((c) =>
+            c.literacy?.throughSkillId === id
               ? {
-                  ...g,
-                  pointer: {
-                    ...g.pointer,
+                  ...c,
+                  literacy: {
+                    ...c.literacy,
                     throughSkillId:
                       state.litSkills[
                         Math.max(
@@ -2024,7 +2048,7 @@ export const usePlanStore = create<PlanStore>()(
                       ]?.id ?? null,
                   },
                 }
-              : g,
+              : c,
           ),
         })),
 
@@ -2048,8 +2072,8 @@ export const usePlanStore = create<PlanStore>()(
             };
           }
           return {
-            litGroups: state.litGroups.map((g) =>
-              g.id === target.groupId ? { ...g, pointer: v } : g,
+            courses: state.courses.map((c) =>
+              c.id === target.courseId ? { ...c, literacy: v } : c,
             ),
           };
         }),
@@ -2170,7 +2194,6 @@ export const usePlanStore = create<PlanStore>()(
         scheduleSync: state.scheduleSync,
         checkDismissals: state.checkDismissals,
         litSkills: state.litSkills,
-        litGroups: state.litGroups,
         litStudents: state.litStudents,
         litWords: state.litWords,
         litMisses: state.litMisses,
@@ -2328,7 +2351,6 @@ export const usePlanStore = create<PlanStore>()(
           // loads one.
           ...LIT_DEFAULTS,
           litSkills: state.litSkills ?? LIT_DEFAULTS.litSkills,
-          litGroups: state.litGroups ?? LIT_DEFAULTS.litGroups,
           litStudents: state.litStudents ?? LIT_DEFAULTS.litStudents,
           litWords: state.litWords ?? LIT_DEFAULTS.litWords,
           litMisses: state.litMisses ?? LIT_DEFAULTS.litMisses,

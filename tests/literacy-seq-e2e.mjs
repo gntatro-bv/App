@@ -12,13 +12,12 @@ await page.addInitScript(() => sessionStorage.setItem("teacher-lock-skipped", "1
 const store = () => page.evaluate(() =>
   JSON.parse(localStorage.getItem("lesson-plan-app") ?? '{"state":{}}').state);
 
-console.log("— It is reachable from home —");
-await page.goto(BASE);
+console.log("— The sequence page, opened on its own —");
+// Reached from a literacy course in normal use; see
+// tests/literacy-course-e2e.mjs. On its own it is just the sequence.
+await page.goto(`${BASE}#/literacy`);
 await page.waitForTimeout(1200);
-ok(await page.locator("[data-nav-literacy]").count() === 1, "there is a Literacy link on the home screen");
-await page.locator("[data-nav-literacy]").click();
-await page.waitForTimeout(800);
-ok(/Scope & sequence/.test(await page.locator("h1").innerText()), "and it opens the scope and sequence");
+ok(/Scope & sequence/.test(await page.locator("h1").innerText()), "it opens the scope and sequence");
 
 console.log("— It starts empty, and says so —");
 ok(await page.locator("[data-skill]").count() === 0, "no sequence is assumed");

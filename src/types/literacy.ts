@@ -81,15 +81,9 @@ export interface LitPointer {
   onlySkillIds?: string[];
 }
 
-/** A small group that runs a lesson together. */
-export interface LitGroup {
-  id: string;
-  name: string;
-  studentIds: string[];
-  /** Groups are expected to move together, so the pointer lives here. */
-  pointer: LitPointer;
-  createdAt: string;
-}
+/* A group is a Course. It already carries the children, the meeting
+ * days and the lessons, and it holds the pointer in `Course.literacy` —
+ * a second idea of "group" would only be something to keep in step. */
 
 /**
  * The auditory drill's priority bands, in the order they fill the queue.
@@ -166,7 +160,6 @@ export interface LitWord {
 export interface LitState {
   /** The scope and sequence. The order of this array IS the sequence. */
   litSkills: LitSkill[];
-  litGroups: LitGroup[];
   litStudents: Record<string, LitStudentSettings>;
   litWords: LitWord[];
   /** Append-only, like the IEP entries: a re-score is another row. */
@@ -192,7 +185,6 @@ export interface LitState {
 
 export const LIT_DEFAULTS: LitState = {
   litSkills: [],
-  litGroups: [],
   litStudents: {},
   litWords: [],
   litMisses: [],

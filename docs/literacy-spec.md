@@ -105,6 +105,14 @@ This file is the source of truth for design decisions. When a decision here conf
   goal link is a `goalId` string and nothing more.
 - **Where literacy data lives.** In `usePlanStore` with everything else,
   so it is one app.
+- **It is not a section of its own — it is a FORMAT a course can have.**
+  A course in the Year Planner already is the group: it has the
+  children, the meeting days and the lessons. So "structured literacy"
+  is a choice made when the group is set up, `Course.literacy` holds
+  that group's pointer, and there is no separate idea of a literacy
+  group to keep in step with it. A literacy course's lessons come with
+  the fourteen components in order instead of a template's sections, and
+  its course page carries a chip saying where the group is working.
 - **Paras get an outline, not the app.** The drills, the error logging,
   the word bank, the queues and the scope and sequence are the teacher's
   alone. What a para receives is the general shape of the day's lesson,

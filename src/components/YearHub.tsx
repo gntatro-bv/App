@@ -15,6 +15,7 @@ export function YearHub() {
   const sessionTypes = usePlanStore((s) => s.sessionTypes);
   const addCourse = usePlanStore((s) => s.addCourse);
   const [newName, setNewName] = useState("");
+  const [newLiteracy, setNewLiteracy] = useState(false);
 
   const days = classDays(calendar);
   const today = new Date().toISOString().slice(0, 10);
@@ -143,11 +144,11 @@ export function YearHub() {
           onSubmit={(e) => {
             e.preventDefault();
             if (!newName.trim()) return;
-            const id = addCourse(newName.trim());
+            const id = addCourse(newName.trim(), newLiteracy);
             setNewName("");
             window.location.hash = `#/course/${id}`;
           }}
-          className="mt-4 flex gap-2"
+          className="mt-4 flex flex-wrap items-center gap-2"
         >
           <input
             value={newName}
@@ -155,9 +156,35 @@ export function YearHub() {
             placeholder="New course name (e.g. Emery Reading)"
             className="w-72 rounded border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-indigo-400"
           />
+          {/* What KIND of lessons this group has. A structured literacy
+              course gets the fourteen components in order and the scope
+              and sequence; anything else gets the usual free sections. */}
+          <span className="flex overflow-hidden rounded border border-slate-300">
+            {([false, true] as const).map((v) => (
+              <button
+                key={String(v)}
+                type="button"
+                data-course-format={v ? "literacy" : "standard"}
+                aria-pressed={newLiteracy === v}
+                onClick={() => setNewLiteracy(v)}
+                className={`px-2.5 py-1.5 text-sm font-medium ${
+                  newLiteracy === v
+                    ? "bg-indigo-600 text-white"
+                    : "bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {v ? "📖 Structured literacy" : "Ordinary lessons"}
+              </button>
+            ))}
+          </span>
           <button className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700">
             + Create course
           </button>
+          <p className="w-full text-xs text-slate-500">
+            {newLiteracy
+              ? "Lessons come ready with the fourteen components in order, and the group works from your scope and sequence."
+              : "Lessons start from whichever template you pick, as they always have."}
+          </p>
         </form>
       </section>
     </div>

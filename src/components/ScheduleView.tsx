@@ -123,6 +123,10 @@ export function ScheduleView() {
   /** How far down the student-name row must sit so the sticky editor bar
    * never covers it. */
   const [barH, setBarH] = useState(0);
+  /** How tall the pinned day row is, so the grid's own header sits below
+   * it rather than under it. */
+  const [tabsH, setTabsH] = useState(0);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
   const [showRoomInfo, setShowRoomInfo] = useState(false);
   // Open on its own whenever a test is live, so the way back is never
   // hidden behind a toggle.
@@ -212,6 +216,7 @@ export function ScheduleView() {
   useEffect(() => {
     const measure = () =>
       setBarH(barRef.current ? barRef.current.offsetHeight : 0);
+      setTabsH(tabsRef.current ? tabsRef.current.offsetHeight : 0);
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
@@ -912,7 +917,16 @@ export function ScheduleView() {
       )}
 
       {editDate === null ? (
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          ref={tabsRef}
+          data-day-bar
+          style={{ top: barH, zIndex: 35 }}
+          // Pinned, so the day can still be changed from the bottom of a
+          // long roster. Sticky costs nothing until the scroll reaches
+          // it: the row sits in its normal place first and only then
+          // takes height from the grid.
+          className="sticky -mx-1 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-100/95 px-1 py-1 backdrop-blur no-print"
+        >
           <DayTabs day={day} onSelect={setDay} />
           <button
             onClick={() => setCopyDays(copyDays ? null : [])}
@@ -1151,7 +1165,7 @@ export function ScheduleView() {
                   80px wide, so the weekday is abbreviated on a specific
                   date to make room for the date under it. */}
               <th
-                style={{ top: barH }}
+                style={{ top: barH + tabsH }}
                 className="sticky left-0 z-30 w-20 border border-slate-700 bg-slate-800 p-1 leading-tight print:static print:p-0.5"
               >
                 <span
@@ -1180,7 +1194,7 @@ export function ScheduleView() {
               {students.map((st) => (
                 <th
                   key={st.id}
-                  style={{ top: barH }}
+                  style={{ top: barH + tabsH }}
                   className="sticky z-20 border border-slate-700 bg-slate-800 p-1 print:static"
                 >
                   <div className="flex items-center justify-center gap-1">

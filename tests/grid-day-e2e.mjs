@@ -28,24 +28,63 @@ ok(/Time/.test(await page.locator("[data-grid-day]").locator("..").innerText()),
    "and the column is still labelled Time");
 
 console.log("— And it stays there once the tabs have gone —");
-const tabs = page.locator("button", { hasText: /^Monday$/ }).first();
 ok(await onScreen("[data-grid-day]"), "it starts on screen");
+const restingTabs = await page.locator("[data-day-bar]").boundingBox();
 await page.mouse.wheel(0, 900);
 await page.waitForTimeout(600);
-const tabBox = await tabs.boundingBox();
-ok(!tabBox || tabBox.y < 0, "the day tabs have scrolled away");
-ok(await onScreen("[data-grid-day]"), "the corner day has not");
+const pinnedTabs = await page.locator("[data-day-bar]").boundingBox();
+ok(pinnedTabs.y < restingTabs.y,
+   "the day row has moved up the page — it pinned rather than scrolling off");
+ok(await onScreen("[data-day-bar]"), "so it is still reachable");
+ok(await onScreen("[data-grid-day]"), "and the corner day is still in view");
 ok((await page.locator("[data-grid-day]").innerText()) === day,
    "and still says the same day");
+
+console.log("— And the tabs come with it, so the day can still be changed —");
+{
+  const bar = await page.locator("[data-day-bar]").boundingBox();
+  ok(bar && bar.y >= 0 && bar.y < 60,
+     `the day row is pinned near the top (y=${Math.round(bar?.y ?? -1)})`);
+  const head = await page.locator("[data-grid-day]").boundingBox();
+  ok(head.y >= bar.y + bar.height - 1,
+     `the grid header clears it rather than hiding under it (${Math.round(head.y)} vs ${Math.round(bar.y + bar.height)})`);
+  // The real test: switch day without scrolling back up.
+  const before = await page.locator("[data-grid-day]").innerText();
+  await page.locator("[data-day-bar] button", { hasText: /^Tuesday$/ }).click();
+  await page.waitForTimeout(500);
+  ok((await page.locator("[data-grid-day]").innerText()) === "Tuesday",
+     `the day changed from the pinned row (${before} → Tuesday)`);
+  const still = await page.evaluate(() => window.scrollY);
+  ok(still > 200, `without jumping back to the top (scrollY ${Math.round(still)})`);
+  ok(await onScreen("[data-grid-day]"), "and the grid header is still in view");
+}
+
+console.log("— The editor bar stacks above both, never over them —");
+{
+  await page.locator("table td").nth(12).click();
+  await page.waitForTimeout(600);
+  const editor = await page.locator(".sticky.top-0.z-40").first().boundingBox();
+  if (editor) {
+    const bar = await page.locator("[data-day-bar]").boundingBox();
+    ok(bar.y >= editor.y + editor.height - 1,
+       `the day row sits below the editor bar (${Math.round(bar.y)} vs ${Math.round(editor.y + editor.height)})`);
+    const head = await page.locator("[data-grid-day]").boundingBox();
+    ok(head.y >= bar.y + bar.height - 1, "and the grid header below that");
+  } else {
+    ok(true, "no editor bar open on this click — nothing to stack");
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+}
 
 console.log("— It fits the 80px corner —");
 const box = await page.locator("[data-grid-day]").boundingBox();
 ok(box.width <= 80, `${Math.round(box.width)}px of 80`);
 
 console.log("— Switching day switches the label —");
-await page.mouse.wheel(0, -900);
+await page.mouse.wheel(0, -1200);
 await page.waitForTimeout(400);
-await page.locator("button", { hasText: /^Friday$/ }).first().click();
+await page.locator("[data-day-bar] button", { hasText: /^Friday$/ }).click();
 await page.waitForTimeout(500);
 ok((await page.locator("[data-grid-day]").innerText()) === "Friday",
    "the corner follows the tabs");

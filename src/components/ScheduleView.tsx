@@ -1144,11 +1144,38 @@ export function ScheduleView() {
         >
           <thead>
             <tr className="bg-slate-800 text-white">
+              {/* The corner cell is the one place pinned both down and
+                  across, so it is where the day belongs: the tabs above
+                  the grid scroll away, and scrolling a long roster left
+                  you with no way to tell Monday from Thursday. It is
+                  80px wide, so the weekday is abbreviated on a specific
+                  date to make room for the date under it. */}
               <th
                 style={{ top: barH }}
-                className="sticky left-0 z-30 w-20 border border-slate-700 bg-slate-800 p-1 print:static print:p-0.5"
+                className="sticky left-0 z-30 w-20 border border-slate-700 bg-slate-800 p-1 leading-tight print:static print:p-0.5"
               >
-                Time
+                <span
+                  data-grid-day
+                  className="block text-[11px] font-bold text-amber-300"
+                >
+                  {editDate && editWeekday
+                    ? dayLabel(editWeekday).slice(0, 3)
+                    : dayLabel(day)}
+                </span>
+                {editDate && (
+                  <span
+                    data-grid-date
+                    className="block text-[10px] font-semibold text-amber-200"
+                  >
+                    {new Date(`${editDate}T12:00:00`).toLocaleDateString(
+                      undefined,
+                      { month: "short", day: "numeric" },
+                    )}
+                  </span>
+                )}
+                <span className="block text-[10px] font-normal text-slate-300">
+                  Time
+                </span>
               </th>
               {students.map((st) => (
                 <th

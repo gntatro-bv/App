@@ -10,6 +10,7 @@ import { ScheduleCheck } from "./components/ScheduleCheck";
 import { ClassroomPage, RotationsPage } from "./components/ClassroomScreens";
 import { SharedClassroom } from "./components/SharedClassroom";
 import { LiteracyView } from "./components/LiteracyView";
+import { AssessmentReport } from "./components/AssessmentReport";
 import { StudentsView } from "./components/StudentsView";
 import { SubPrint } from "./components/SubPrint";
 import { YearHub } from "./components/YearHub";
@@ -147,6 +148,7 @@ export default function App() {
   if (route === "/search") return <SearchView />;
   if (route === "/data") return <DataDashboard />;
   if (route === "/district-report") return <DistrictReport />;
+  if (route === "/assessed") return <AssessmentReport />;
   if (route === "/settings") return <SettingsView />;
   if (route.startsWith("/para-entry")) return <ParaEntry />;
   if (route.startsWith("/board")) return <ScheduleBoard />;

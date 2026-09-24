@@ -172,4 +172,48 @@ ok(six.length === 6 && six[5] === "Level 6", "growing names the new columns rath
 ok(R.setLevelCount(def(["a", "b", "c"], []), 99).length === 6, "6 is the ceiling");
 ok(R.setLevelCount(def(["a", "b", "c"], []), 1).length === 3, "3 is the floor");
 
+section("a rubric can have every box written out");
+const efCat = {
+  id: "c1",
+  label: "Getting started",
+  cells: ["Needs an adult", "After a prompt", "After a glance", "On their own"],
+};
+const ef = { style: "cells", levels: ["1", "2", "3", "4"], categories: [efCat] };
+ok(R.cellText(ef, efCat, 0) === "Needs an adult", "a rater reads the category's own words");
+ok(
+  R.cellText(ef, { ...efCat, cells: ["", "", "", ""] }, 2) === "3",
+  "a box left empty falls back to the column heading rather than a blank button",
+);
+ok(
+  R.cellText({ ...ef, style: "shared" }, efCat, 0) === "1",
+  "the shared shape ignores cells even when they are there — switching back changes nothing but the display",
+);
+
+section("resizing takes the cells with it");
+const grown = R.resizeLevels(ef, 6);
+ok(grown.levels.length === 6, "the scale grows");
+ok(
+  grown.categories[0].cells.length === 6,
+  "and every category's words grow with it, so nothing ends up under the wrong column",
+);
+ok(
+  grown.categories[0].cells[3] === "On their own" && grown.categories[0].cells[4] === "",
+  "what was written stays where it was; the new boxes are empty",
+);
+const shrunk = R.resizeLevels(grown, 3);
+ok(shrunk.categories[0].cells.length === 3, "trimming trims the words too");
+ok(
+  R.resizeLevels({ levels: ["a", "b", "c"], categories: [{ id: "x", label: "X" }] }, 5)
+    .categories[0].cells === undefined,
+  "a shared-words rubric grows no cells it was not using",
+);
+
+section("the shape is part of what was sent");
+const r1 = round();
+ok(
+  R.roundMark(r1, "A") !== R.roundMark(r1, "B"),
+  "rewriting the rubric changes the mark, so the card can say the link is out of date",
+);
+ok(R.roundMark(r1, "A") === R.roundMark(r1, "A"), "and an unchanged one does not");
+
 done();

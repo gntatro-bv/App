@@ -62,6 +62,36 @@ for (const label of ["Follows directions", "Starts work alone"]) {
 }
 ok(await teacher.locator("[data-rubric-cat]").count() === 2, "two categories");
 
+console.log("— Or every box is written out —");
+await teacher.locator('[data-rubric-style="cells"]').click();
+await teacher.waitForTimeout(400);
+const catId = await teacher.locator("[data-rubric-cat]").first().getAttribute("data-rubric-cat");
+ok(await teacher.locator("[data-rubric-cell]").count() === 8,
+   "two categories × four levels of boxes to type in");
+for (let i = 1; i <= 4; i++)
+  await teacher.locator(`[data-rubric-cell="${catId}|${i}"]`).fill(`Level ${i} here: own words`);
+await teacher.waitForTimeout(300);
+ok(await teacher.locator(`[data-rubric-cell="${catId}|1"]`).inputValue() === "Level 1 here: own words",
+   "and they hold what is typed");
+await teacher.locator("[data-rubric-levels]").selectOption("5");
+await teacher.waitForTimeout(400);
+ok(await teacher.locator(`[data-rubric-cell="${catId}|4"]`).inputValue() === "Level 4 here: own words",
+   "growing the scale leaves the written words under the columns they were written for");
+ok(await teacher.locator(`[data-rubric-cell="${catId}|5"]`).inputValue() === "",
+   "and the new column is empty rather than borrowed from the one beside it");
+await teacher.locator("[data-rubric-levels]").selectOption("4");
+await teacher.waitForTimeout(400);
+await teacher.locator('[data-rubric-style="shared"]').click();
+await teacher.waitForTimeout(300);
+ok(await teacher.locator("[data-rubric-cell]").count() === 0, "switching back hides the boxes");
+await teacher.locator('[data-rubric-style="cells"]').click();
+await teacher.waitForTimeout(300);
+ok(await teacher.locator(`[data-rubric-cell="${catId}|1"]`).inputValue() === "Level 1 here: own words",
+   "and switching does not throw the words away");
+// Leave this goal on the written-out shape: the rest of the run checks
+// that it reaches the rater that way.
+await teacher.waitForTimeout(200);
+
 console.log("— A round is one send —");
 await teacher.goto(`${BASE}#/rubrics`);
 await teacher.waitForTimeout(900);
@@ -112,6 +142,8 @@ ok(row.items.length === 1 && row.items[0].raters.join() === "Ms. Kowalski",
    "carrying only the rater who was actually asked about that child");
 ok(row.items[0].categories.length === 2 && row.items[0].levels.length === 4,
    "and its own copy of the rubric, so a later rewrite can't change what was asked");
+ok(row.items[0].style === "cells" && row.items[0].categories[0].cells.length === 4,
+   "including which shape it is and every box that was written");
 ok(!JSON.stringify(row).includes("fullName"), "no last names travel with it");
 
 console.log("— The colleague opens the link —");
@@ -144,6 +176,8 @@ await staff.locator('[data-rubric-me="Ms. Kowalski"]').click();
 await staff.waitForTimeout(500);
 ok(await staff.locator("[data-rubric-child]").count() === 1, "the right colleague sees the child");
 ok(await staff.locator("[data-level]").count() === 8, "two categories × four levels of buttons");
+ok(/Level 3 here: own words/.test(await staff.locator("[data-rubric-child]").innerText()),
+   "and on a written-out rubric they read the words typed for that box, not the column heading");
 
 console.log("— Tapping is the whole interaction —");
 const studentId = await staff.locator("[data-rubric-child]").getAttribute("data-rubric-child");
@@ -158,6 +192,26 @@ await staff.locator(`[data-level="${studentId}|${cats[1]}|1"]`).click();
 await staff.waitForTimeout(200);
 await staff.locator(`[data-rubric-comment="${studentId}"]`).fill("Much better since the seat change.");
 await staff.waitForTimeout(200);
+
+console.log("— A rewritten rubric is not silently the old one —");
+await teacher.goto(`${BASE}#/rubrics`);
+await teacher.waitForTimeout(900);
+ok(await teacher.locator("[data-round-stale]").count() === 0, "nothing has changed yet");
+await teacher.goto(`${BASE}#/students`);
+await teacher.waitForTimeout(900);
+await teacher.locator("button", { hasText: /Show IEP goals \([1-9]\d*\)/ }).first().click();
+await teacher.waitForTimeout(600);
+await teacher.locator("[data-rubric-toggle]").first().click();
+await teacher.waitForTimeout(400);
+await teacher.locator(`[data-rubric-cell="${catId}|1"]`).fill("Reworded after sending");
+await teacher.waitForTimeout(400);
+await teacher.goto(`${BASE}#/rubrics`);
+await teacher.waitForTimeout(900);
+ok(await teacher.locator("[data-round-stale]").count() === 1,
+   "rewriting a box after sending says the link is asking the old question");
+await teacher.locator("[data-round-send]").click();
+await teacher.waitForTimeout(1200);
+ok(await teacher.locator("[data-round-stale]").count() === 0, "and sending settles it");
 
 console.log("— A half-finished answer survives the page closing —");
 await staff.reload();

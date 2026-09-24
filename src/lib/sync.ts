@@ -730,7 +730,17 @@ export interface RubricRow {
     /** Who is asked about this child. */
     raters: string[];
     levels: string[];
-    categories: { id: string; label: string; help?: string }[];
+    /** "cells" = every box is written out; the level names are then only
+     * the column headings. Missing means the shared-words shape. */
+    style?: "shared" | "cells";
+    categories: {
+      id: string;
+      label: string;
+      help?: string;
+      /** One description per level, index-aligned, on a written-out
+       * rubric. */
+      cells?: string[];
+    }[];
   }[];
   updatedAt: string;
 }

@@ -202,13 +202,32 @@ for each category.
 - **The rubric hangs off the GOAL**, because the goal is the thing being
   judged. `GoalDef.rubric` present = the goal offers one; absent = the
   goal is untouched and does not appear on the rubrics page at all.
-- **Levels are named once per rubric, not per category.** A rater taps a
-  column, and a grid whose columns mean something different on every row
-  is a grid nobody reads carefully. What varies per rubric is how MANY
-  columns (3–6): a yes/working-on-it/got-it needs three, a behaviour
-  scale wants six. `pctOfScale` is how two different lengths are
-  compared — level 1 is 0%, the top level is 100%, so 2.5 of 4 and 3.5
-  of 6 both read as halfway.
+- **Two shapes, and `style` picks which.** "shared" (the default, and
+  what a rubric written before this existed still is) names the levels
+  once and judges every category against those same words — quick to
+  write, quick to tap, right when the categories are alike. "cells"
+  writes out every box: what a 1, a 2, a 3 looks like for THAT category.
+  Executive functioning is the case that needs it, because "usually"
+  means something different for starting a task than it does for packing
+  a bag, and a shared column quietly asks two questions under one
+  heading.
+- **Switching shape throws nothing away** — the level names stay, and
+  cells already written stay on their category — so a rubric can be
+  tried both ways. `cellText` falls back to the shared level name
+  wherever a box was left empty, so a half-written rubric is still
+  answerable rather than offering a blank button.
+- **Resizing the scale must take the cells with it** (`resizeLevels`, not
+  `setLevelCount` alone). A row whose words no longer line up with the
+  columns is worse than a blank one, because it still reads as an
+  answer.
+- On the rater's page a written-out rubric's choices **stack full width**
+  and the shared one keeps its row of columns. Side by side, sentences
+  shrink to two words a line on a phone.
+- **How MANY columns is per rubric either way (3–6)**: a
+  yes/working-on-it/got-it needs three, a behaviour scale wants six.
+  `pctOfScale` is how two different lengths are compared — level 1 is
+  0%, the top level is 100%, so 2.5 of 4 and 3.5 of 6 both read as
+  halfway.
 - **A ROUND is one send**, and it keeps its own copy of the rubric and
   its own rater list. A rubric rewritten in January must not change what
   October's raters were shown, or the two rounds cannot be read against
@@ -246,6 +265,10 @@ for each category.
   but relying on that would be an accident waiting to be a bug.
 - **The round row carries first names only**, like the room state, and
   no photographs at all. This link leaves the caseload team.
+- **`sentMark` covers the rubrics too**, not just the round's own
+  fields. Rewriting a box after sending leaves the link asking the old
+  question, and the card says "Changed since it was sent" until Send is
+  tapped — the same fingerprint trick as `scheduleSync`.
 - The round's four-digit code sits in the row in plaintext, like the
   room PIN: it decides which colleague answers under which name, not
   whether someone holding the link can read it.

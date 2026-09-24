@@ -231,6 +231,7 @@ function ChildCard({
     }
   };
 
+  const written = item.style === "cells";
   const answered = item.categories.filter((c) => scores[c.id]).length;
   const all = answered === item.categories.length;
 
@@ -267,23 +268,42 @@ function ChildCard({
           {cat.help && (
             <div className="mb-1 text-xs text-slate-500">{cat.help}</div>
           )}
-          <div className="flex flex-wrap gap-1">
+          {/* A written-out rubric is sentences, not labels: side by side
+              they shrink to two words a line on a phone. So its choices
+              stack full width and read as a list, and only the short
+              shared labels keep the row of columns. */}
+          <div className={written ? "flex flex-col gap-1" : "flex flex-wrap gap-1"}>
             {item.levels.map((label, i) => {
               const level = i + 1;
               const on = scores[cat.id] === level;
+              const words = written ? cat.cells?.[i]?.trim() || label : label;
               return (
                 <button
                   key={level}
                   data-level={`${item.studentId}|${cat.id}|${level}`}
                   onClick={() => set(cat.id, level)}
-                  className={`min-w-[5.5rem] flex-1 rounded-lg border px-2 py-3 text-sm font-medium ${
+                  className={`rounded-lg border px-2 py-3 text-sm font-medium ${
+                    written
+                      ? "flex w-full items-start gap-2 text-left"
+                      : "min-w-[5.5rem] flex-1"
+                  } ${
                     on
                       ? "border-sky-700 bg-sky-700 text-white"
                       : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-sky-50"
                   }`}
                 >
-                  <span className="block text-xs opacity-70">{level}</span>
-                  {label}
+                  <span
+                    className={
+                      written
+                        ? `mt-0.5 shrink-0 rounded px-1.5 text-xs font-bold tabular-nums ${
+                            on ? "bg-white/20" : "bg-slate-200"
+                          }`
+                        : "block text-xs opacity-70"
+                    }
+                  >
+                    {level}
+                  </span>
+                  <span className={written ? "font-normal" : ""}>{words}</span>
                 </button>
               );
             })}

@@ -4,6 +4,7 @@ import { todayISO } from "../lib/days";
 import { formatDate } from "../lib/scheduling";
 import { uid } from "../lib/defaults";
 import {
+  cellText,
   collectedOn,
   newCode,
   pctOfScale,
@@ -172,10 +173,6 @@ function RoundCard({
   const [busy, setBusy] = useState("");
 
   const state = roundState(round, today);
-  // A round changed since it was sent still shows the raters the old
-  // dates and the old names — the most likely way to be misled here is
-  // to reopen one and never send it.
-  const stale = round.sentMark !== roundMark(round);
   const link = cfg
     ? encodeRubricLink(cfg, round.id, window.location.href.split("#")[0])
     : "";
@@ -193,6 +190,17 @@ function RoundCard({
       };
     })
     .filter((r): r is NonNullable<typeof r> => r !== null);
+
+  // A round changed since it was sent still shows the raters the old
+  // dates and the old names — the most likely way to be misled here is
+  // to reopen one and never send it. The rubrics go into the mark as
+  // well, since rewriting one after sending leaves the link asking the
+  // old questions.
+  const mark = roundMark(
+    round,
+    JSON.stringify(rows.map((r) => r.goal.rubric)),
+  );
+  const stale = round.sentMark !== mark;
 
   const asked = new Set(rows.flatMap((r) => ratersFor(round, r.item)));
   const done = [...asked].filter((name) =>
@@ -236,6 +244,7 @@ function RoundCard({
           goalLabel: r.goal.label,
           raters: ratersFor(round, r.item),
           levels: r.goal.rubric!.levels,
+          style: r.goal.rubric!.style,
           categories: r.goal.rubric!.categories,
         })),
         updatedAt: new Date().toISOString(),
@@ -243,7 +252,7 @@ function RoundCard({
       await pushRubricRound(cfg, row);
       patch(round.id, {
         sentAt: new Date().toISOString(),
-        sentMark: roundMark(round),
+        sentMark: mark,
       });
       setBusy("");
       onStatus(`"${round.name}" is live. Send the link and the code.`);
@@ -455,6 +464,10 @@ function ResultTable({
                         <td
                           key={n}
                           className="border border-slate-200 px-2 py-1 text-center tabular-nums"
+                          // On a written-out rubric the number alone
+                          // says little — hovering gives back the words
+                          // they actually chose.
+                          title={v ? cellText(def, cat, v - 1) : undefined}
                         >
                           {v ?? "–"}
                         </td>
@@ -479,10 +492,11 @@ function ResultTable({
             </tbody>
           </table>
           <div className="mt-1 text-[11px] text-slate-500">
-            Level 1 = "{def.levels[0]}", level {def.levels.length} = "
-            {def.levels[def.levels.length - 1]}". Percent is where the average
-            sits on this scale, so a {res.levels}-point rubric can be read
-            beside a longer one.
+            {def.style === "cells"
+              ? `Written out: each category has its own words for levels 1–${def.levels.length}. Hover a number to see what they picked. `
+              : `Level 1 = "${def.levels[0]}", level ${def.levels.length} = "${def.levels[def.levels.length - 1]}". `}
+            Percent is where the average sits on this scale, so a {res.levels}
+            -point rubric can be read beside a longer one.
           </div>
           {res.comments.length > 0 && (
             <div className="mt-1 flex flex-col gap-0.5 text-[11px] text-slate-600">

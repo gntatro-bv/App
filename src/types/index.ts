@@ -78,21 +78,39 @@ export interface RubricCategory {
   /** A line of clarification under the category, for staff who do not
    * live in this child's IEP. */
   help?: string;
+  /**
+   * Written-out rubrics only: what each level looks like for THIS
+   * category, index-aligned with `levels`. A blank or missing entry
+   * falls back to the shared level name, so a half-written rubric is
+   * still answerable.
+   */
+  cells?: string[];
 }
 
 /**
  * A rubric hangs off a goal, because that is the thing being judged.
  *
- * The levels are named once for the whole rubric rather than per
- * category: a rater taps a column, and a grid whose columns mean
- * something different on every row is a grid nobody reads. The scale
- * length is per rubric (3–6) — level 1 is always the low end, and
- * `levels.length` is the top.
+ * It comes in two shapes, and which one is right depends on the goal:
+ *
+ * - "shared" names the levels once for the whole rubric, and every
+ *   category is judged against those same words. Quick to write, quick
+ *   to tap, and right when the categories are alike.
+ * - "cells" writes out every box — what a 1, a 2, a 3 looks like for
+ *   each category separately. Slower to set up and the only honest way
+ *   to ask about executive functioning, where "usually" means something
+ *   different for starting a task than it does for packing a bag.
+ *
+ * The scale length is per rubric (3–6) either way: level 1 is always
+ * the low end and `levels.length` is the top, which is what lets two
+ * rubrics of different lengths be compared at all.
  */
 export interface RubricDef {
   /** 3–6 labels, low to high. The index + 1 is the score. */
   levels: string[];
   categories: RubricCategory[];
+  /** Missing = "shared", so every rubric written before this existed
+   * keeps behaving exactly as it did. */
+  style?: "shared" | "cells";
 }
 
 /** Who is asked about which child. */

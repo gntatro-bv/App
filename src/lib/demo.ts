@@ -726,6 +726,44 @@ const DEMO_CATS = [
   { id: "demo-cat-3", label: "Asks for help when stuck", help: "Words, sign or device — any way of asking counts." },
 ];
 
+/**
+ * The written-out shape, which is the one executive functioning needs:
+ * "usually" means something different for starting a task than it does
+ * for packing a bag, so every box gets its own words.
+ */
+const DEMO_EF_CATS = [
+  {
+    id: "demo-ef-1",
+    label: "Getting started",
+    cells: [
+      "Does not begin until an adult sits down with them.",
+      "Begins after a verbal prompt or two.",
+      "Begins after a glance or a gesture.",
+      "Takes out materials and begins on their own.",
+    ],
+  },
+  {
+    id: "demo-ef-2",
+    label: "Keeping track of materials",
+    cells: [
+      "Materials are lost or left behind most days.",
+      "Finds them with an adult searching alongside.",
+      "Finds them with a reminder of where to look.",
+      "Knows where their things are and packs them up.",
+    ],
+  },
+  {
+    id: "demo-ef-3",
+    label: "Changing activities",
+    cells: [
+      "A change ends the work session.",
+      "Moves on after several minutes and support.",
+      "Moves on with a warning beforehand.",
+      "Moves on with the rest of the group.",
+    ],
+  },
+];
+
 export function demoRubricRounds(students: Student[]): {
   rubricRounds: RubricRound[];
   rubricResponses: RubricResponse[];
@@ -746,7 +784,18 @@ export function demoRubricRounds(students: Student[]): {
                 categories: DEMO_CATS,
               },
             }
-          : g,
+          : // A second goal carries the written-out shape, so the demo
+            // shows both kinds rather than only the quick one.
+            i === 1 && st.id === picked[0].id
+            ? {
+                ...g,
+                rubric: {
+                  style: "cells" as const,
+                  levels: ["Not yet", "Prompted", "Reminded", "On their own"],
+                  categories: DEMO_EF_CATS,
+                },
+              }
+            : g,
       ),
     };
   });

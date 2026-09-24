@@ -1,5 +1,6 @@
 import type {
   GoalDef,
+  RubricCategory,
   RubricDef,
   RubricResponse,
   RubricRound,
@@ -39,6 +40,45 @@ export function setLevelCount(def: RubricDef, n: number): string[] {
   const next = def.levels.slice(0, want);
   while (next.length < want) next.push(`Level ${next.length + 1}`);
   return next;
+}
+
+/**
+ * Resize the scale, cells and all.
+ *
+ * On a written-out rubric every category holds one description per
+ * level, so a scale that grows or shrinks without taking the cells with
+ * it leaves a row whose words no longer line up with the columns —
+ * which is worse than a blank, because it still reads as an answer.
+ */
+export function resizeLevels(def: RubricDef, n: number): RubricDef {
+  const levels = setLevelCount(def, n);
+  return {
+    ...def,
+    levels,
+    categories: def.categories.map((c) =>
+      c.cells
+        ? {
+            ...c,
+            cells: Array.from({ length: levels.length }, (_, i) => c.cells?.[i] ?? ""),
+          }
+        : c,
+    ),
+  };
+}
+
+/**
+ * The words a rater sees for one box.
+ *
+ * A written-out rubric falls back to the shared level name wherever a
+ * cell was left empty, so a half-finished rubric is still answerable
+ * rather than offering a blank button.
+ */
+export function cellText(def: RubricDef, cat: RubricCategory, i: number): string {
+  if (def.style === "cells") {
+    const own = cat.cells?.[i]?.trim();
+    if (own) return own;
+  }
+  return def.levels[i] ?? `Level ${i + 1}`;
 }
 
 /* ---------- the round's state ---------- */
@@ -318,8 +358,9 @@ export function parseRubricGoalId(
  * card compares this against `sentMark` and says so — the same trick
  * `scheduleSync` uses to notice a board that has gone stale.
  */
-export function roundMark(round: RubricRound): string {
+export function roundMark(round: RubricRound, rubrics = ""): string {
   return JSON.stringify([
+    rubrics,
     round.name,
     round.due,
     round.closedAt ?? "",

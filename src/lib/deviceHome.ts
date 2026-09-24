@@ -13,8 +13,20 @@
  */
 const KEY = "sped-device-home";
 
-/** Only ever the four no-login pages — never a teacher route. */
-const SHARED = ["#/para-entry", "#/board", "#/room-view", "#/room"];
+/**
+ * Only ever the no-login pages, never a teacher route.
+ *
+ * "#/rubric?" carries the question mark on purpose: "#/rubrics" is the
+ * teacher's own list of rounds, and a bare prefix would have a laptop
+ * adopt it as its home page.
+ */
+const SHARED = [
+  "#/para-entry",
+  "#/board",
+  "#/room-view",
+  "#/room",
+  "#/rubric?",
+];
 
 export function rememberDeviceHome(hash: string): void {
   if (!SHARED.some((r) => hash.startsWith(r))) return;

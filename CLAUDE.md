@@ -191,6 +191,68 @@ changes from -225 to -100, which is right: it is the same problem.
 `npm test` runs the unit suite in `tests/`, which is committed — it
 bundles the real source with esbuild rather than testing a copy.
 
+## A rubric is an opinion, and the app says so
+
+Other adults see a child where the teacher does not — a gen-ed room, PE,
+art. A rubric asks them, and the whole feature is built around the fact
+that they have no account and are not going to make one: they get a
+link, tap their own name from a list the teacher typed, and tap a level
+for each category.
+
+- **The rubric hangs off the GOAL**, because the goal is the thing being
+  judged. `GoalDef.rubric` present = the goal offers one; absent = the
+  goal is untouched and does not appear on the rubrics page at all.
+- **Levels are named once per rubric, not per category.** A rater taps a
+  column, and a grid whose columns mean something different on every row
+  is a grid nobody reads carefully. What varies per rubric is how MANY
+  columns (3–6): a yes/working-on-it/got-it needs three, a behaviour
+  scale wants six. `pctOfScale` is how two different lengths are
+  compared — level 1 is 0%, the top level is 100%, so 2.5 of 4 and 3.5
+  of 6 both read as halfway.
+- **A ROUND is one send**, and it keeps its own copy of the rubric and
+  its own rater list. A rubric rewritten in January must not change what
+  October's raters were shown, or the two rounds cannot be read against
+  each other.
+- **The due date closes a round; only the teacher reopens it.** Nobody
+  presses anything to close one — `roundOpen` is `today <= due`, and the
+  link then says so and names the teacher instead of swallowing answers.
+  `reopenRubricRound` REQUIRES a new date, because the old one would
+  shut it again the moment it was looked at. Reopening still needs a
+  Send: the page reads the date off the pushed row, so a round the
+  teacher closed is closed for everybody regardless of what any one
+  device's clock says.
+- **The average never becomes a score.** `rubricPoints` returns its own
+  list, drawn as a diamond in its own colour beside the goal's data, and
+  `student.data` is never written to. Letting it in would quietly move
+  every percentage, trend, parent report and assessment count in the app
+  — and an opinion three colleagues formed is not an observation the
+  teacher made. The goal card says "not counted as a score" in words.
+- **Only closed rounds are drawn.** A point that moves as answers
+  trickle in is not a data point.
+- **Overall is the mean of the CATEGORY averages**, not of every tap.
+  Otherwise a category three people answered outvotes one that two did.
+  A category nobody answered is absent rather than zero, and a category
+  the raters split on (more than one level apart) is flagged — that
+  disagreement is the thing a rubric is worth reading for, and an
+  average is exactly what hides it.
+- **Answers ride the `entries` table**, namespaced
+  `rubric:<roundId>:<goalId>:<categoryId>` the way routine check-offs
+  use `pt:<itemId>`. It is already append-only and insert-only, so
+  several colleagues answering at once cannot overwrite each other and a
+  change of mind is a newer row; and the teacher's existing pull
+  collects them, so a rubric adds no second poll to the day.
+  `applyParaEntries` takes them out of the stream before the goal
+  lookup — an id that matches no goal is ignored by every other reader,
+  but relying on that would be an accident waiting to be a bug.
+- **The round row carries first names only**, like the room state, and
+  no photographs at all. This link leaves the caseload team.
+- The round's four-digit code sits in the row in plaintext, like the
+  room PIN: it decides which colleague answers under which name, not
+  whether someone holding the link can read it.
+- **Taps are kept on the rater's own device as they go.** A lesson
+  interrupting someone halfway costs nothing, and they can send part of
+  a rubric and finish later.
+
 ## Verify by driving the app
 
 Changes get checked with Playwright against `npm run preview`, not by
@@ -208,7 +270,7 @@ Two traps that have each cost a debugging session:
 
 ## This repo
 
-- Vite + React + TypeScript + Zustand (`persist`, currently version 11)
+- Vite + React + TypeScript + Zustand (`persist`, currently version 24)
   + Tailwind. Deploys to GitHub Pages on push.
 - Student day is 8:40–3:45: **28 slots**, the first worth 20 minutes and
   the rest 15 (`slotMinutes`), totalling 425.

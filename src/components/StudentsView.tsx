@@ -1,5 +1,7 @@
 import { Fragment, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
+import { RubricEditor } from "./RubricEditor";
+import { newRubric } from "../lib/rubrics";
 import { Face } from "./Face";
 import type { GoalDef, PtItem, Student, TherapyKey } from "../types";
 import { SERVICES, THERAPIES, therapyOf, therapyPatch } from "../types";
@@ -180,6 +182,7 @@ function StudentCard({ student }: { student: Student }) {
 
   /** Which goal/PT row's directions+video editor is expanded. */
   const [helpOpen, setHelpOpen] = useState<string | null>(null);
+  const [rubricOpen, setRubricOpen] = useState<string | null>(null);
   const hasHelp = (x: {
     directions?: string;
     videoUrl?: string;
@@ -472,6 +475,26 @@ function StudentCard({ student }: { student: Student }) {
                 ⓘ
               </button>
               <button
+                data-rubric-toggle={g.id}
+                onClick={() => {
+                  // Turning it ON is what makes the goal available to a
+                  // rubric round; the button then opens and closes the
+                  // editor, so a mis-tap does not throw the rubric away.
+                  if (!g.rubric) setGoal(g.id, { rubric: newRubric() });
+                  setRubricOpen(rubricOpen === g.id ? null : g.id);
+                }}
+                title={
+                  g.rubric
+                    ? "Rubric — what other staff are asked to rate"
+                    : "Add a rubric: let other staff rate this goal from a link"
+                }
+                className={`px-1 font-bold ${
+                  g.rubric ? "text-sky-700" : "text-slate-300 hover:text-sky-600"
+                }`}
+              >
+                ▦
+              </button>
+              <button
                 onClick={() => copyGoal(g)}
                 data-copy-goal={g.label}
                 title="Copy this goal — paste it onto another child, scores left behind"
@@ -495,6 +518,16 @@ function StudentCard({ student }: { student: Student }) {
                 ×
               </button>
             </div>
+            {rubricOpen === g.id && g.rubric && (
+              <RubricEditor
+                rubric={g.rubric}
+                onChange={(next) => setGoal(g.id, { rubric: next })}
+                onRemove={() => {
+                  setGoal(g.id, { rubric: undefined });
+                  setRubricOpen(null);
+                }}
+              />
+            )}
             {helpOpen === g.id && (
               <HelpFields
                 directions={g.directions ?? ""}

@@ -17,6 +17,7 @@ type LitSettingKey =
   | "litVowelCap"
   | "litPresentation";
 import { DEFAULT_AWAY_RULES, type AwayRules } from "../lib/rotations";
+import { parseRubricGoalId } from "../lib/rubrics";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
@@ -47,6 +48,8 @@ import type {
   StaffTime,
   MissedService,
   MissedServiceKey,
+  RubricResponse,
+  RubricRound,
   Scenario,
   Student,
   TherapyKey,
@@ -194,6 +197,19 @@ export interface PersistedState extends LitState {
    * pruned, so this never grows without bound.
    */
   checkDismissals: Record<string, string>;
+  /**
+   * Rubrics sent to staff who are not in this app: gen-ed teachers,
+   * specials teachers, anyone who sees the child somewhere the teacher
+   * does not.
+   *
+   * The rubric itself lives on the goal it judges; a ROUND is one send
+   * of it — its own rater list, its own due date, kept afterwards so
+   * October can be read against January. The answers are flat and
+   * append-only because several people write them at once and a change
+   * of mind is a newer row, never an edit.
+   */
+  rubricRounds: RubricRound[];
+  rubricResponses: RubricResponse[];
   /** How the teacher's own "enter today's scores" list is ordered. */
   goalOrder: GoalOrder;
   /** How the para page orders goals. Travels with the pushed room, so a
@@ -533,6 +549,16 @@ interface PlanStore extends PersistedState {
   clearCheckMarks: () => void;
   /** Forget ticks whose finding is gone — it was actually fixed. */
   pruneCheckMarks: (liveIds: string[]) => void;
+  addRubricRound: (round: RubricRound) => void;
+  patchRubricRound: (id: string, patch: Partial<RubricRound>) => void;
+  /** Shut a round now, before its due date. */
+  closeRubricRound: (id: string) => void;
+  /** Open a closed round again with a new date to answer by. */
+  reopenRubricRound: (id: string, due: string) => void;
+  /** Drops the round and every answer given to it. */
+  removeRubricRound: (id: string) => void;
+  /** Record answers — the teacher's own, or a rater's arriving by sync. */
+  addRubricResponses: (rows: RubricResponse[]) => void;
   setGoalOrder: (v: GoalOrder) => void;
   setParaGoalOrder: (v: GoalOrder) => void;
   setAppTheme: (t: AppTheme | null) => void;
@@ -734,6 +760,8 @@ export const usePlanStore = create<PlanStore>()(
       awayRules: DEFAULT_AWAY_RULES,
       scheduleSync: "",
       checkDismissals: {},
+      rubricRounds: [],
+      rubricResponses: [],
       ...LIT_DEFAULTS,
       // A ?demo=1 link replaces the whole classroom with invented people.
       // This spread goes LAST so anything the demo sets actually wins —
@@ -1354,9 +1382,28 @@ export const usePlanStore = create<PlanStore>()(
           if (entries.length === 0) return state;
           let students = state.students;
           let newest = state.lastPulledAt;
+          const rubric: RubricResponse[] = [];
           for (const e of entries) {
             if (e.created_at && e.created_at > newest) newest = e.created_at;
             if (skipName && e.para_name === skipName) continue;
+            // Rubric answers travel as goal_id
+            // "rubric:<roundId>:<goalId>:<categoryId>" — they are not
+            // scores and must never reach `student.data`, so they are
+            // taken out of the stream here.
+            const rub = parseRubricGoalId(e.goal_id);
+            if (rub) {
+              rubric.push({
+                roundId: rub.roundId,
+                studentId: e.student_id,
+                goalId: rub.goalId,
+                categoryId: rub.categoryId,
+                rater: e.para_name,
+                value: e.value,
+                at: e.created_at ?? new Date().toISOString(),
+                comment: e.note?.trim() || undefined,
+              });
+              continue;
+            }
             // Routine check-offs travel as goal_id "<therapy>:<itemId>"
             // (pt/ot/slp) → the matching therapy log.
             const routine = /^(pt|ot|slp):(.+)$/.exec(e.goal_id);
@@ -1406,7 +1453,25 @@ export const usePlanStore = create<PlanStore>()(
               };
             });
           }
-          return { students, lastPulledAt: newest };
+          const seen = new Set(
+            state.rubricResponses.map(
+              (r) =>
+                `${r.roundId}|${r.studentId}|${r.goalId}|${r.categoryId}|${r.rater}|${r.at}`,
+            ),
+          );
+          const fresh = rubric.filter(
+            (r) =>
+              !seen.has(
+                `${r.roundId}|${r.studentId}|${r.goalId}|${r.categoryId}|${r.rater}|${r.at}`,
+              ),
+          );
+          return {
+            students,
+            lastPulledAt: newest,
+            ...(fresh.length
+              ? { rubricResponses: [...state.rubricResponses, ...fresh] }
+              : {}),
+          };
         }),
 
       removeStudent: (id) =>
@@ -1609,6 +1674,8 @@ export const usePlanStore = create<PlanStore>()(
           // this device has no claim to know — so it re-sends once.
           scheduleSync: "",
           checkDismissals: data.checkDismissals ?? {},
+          rubricRounds: data.rubricRounds ?? [],
+          rubricResponses: data.rubricResponses ?? [],
           ...LIT_DEFAULTS,
           litSkills: data.litSkills ?? LIT_DEFAULTS.litSkills,
           litStudents: data.litStudents ?? LIT_DEFAULTS.litStudents,
@@ -2136,6 +2203,64 @@ export const usePlanStore = create<PlanStore>()(
             ? {}
             : { checkDismissals: next };
         }),
+      addRubricRound: (round) =>
+        set((state) => ({ rubricRounds: [...state.rubricRounds, round] })),
+
+      patchRubricRound: (id, patch) =>
+        set((state) => ({
+          rubricRounds: state.rubricRounds.map((r) =>
+            r.id === id ? { ...r, ...patch } : r,
+          ),
+        })),
+
+      closeRubricRound: (id) =>
+        set((state) => ({
+          rubricRounds: state.rubricRounds.map((r) =>
+            r.id === id ? { ...r, closedAt: new Date().toISOString() } : r,
+          ),
+        })),
+
+      // Reopening clears `closedAt` and moves the due date: the date is
+      // what shuts a round, so putting one back without a new date
+      // would close it again the moment it was looked at.
+      reopenRubricRound: (id, due) =>
+        set((state) => ({
+          rubricRounds: state.rubricRounds.map((r) =>
+            r.id === id ? { ...r, closedAt: undefined, due } : r,
+          ),
+        })),
+
+      removeRubricRound: (id) =>
+        set((state) => ({
+          rubricRounds: state.rubricRounds.filter((r) => r.id !== id),
+          rubricResponses: state.rubricResponses.filter(
+            (r) => r.roundId !== id,
+          ),
+        })),
+
+      // Append-only, and duplicates are dropped by timestamp: the same
+      // answer can arrive twice (a pull that overlaps a local save) and
+      // the count of who answered must not double.
+      addRubricResponses: (rows) =>
+        set((state) => {
+          if (!rows.length) return state;
+          const seen = new Set(
+            state.rubricResponses.map(
+              (r) =>
+                `${r.roundId}|${r.studentId}|${r.goalId}|${r.categoryId}|${r.rater}|${r.at}`,
+            ),
+          );
+          const add = rows.filter(
+            (r) =>
+              !seen.has(
+                `${r.roundId}|${r.studentId}|${r.goalId}|${r.categoryId}|${r.rater}|${r.at}`,
+              ),
+          );
+          return add.length
+            ? { rubricResponses: [...state.rubricResponses, ...add] }
+            : state;
+        }),
+
       setGoalOrder: (v) => set({ goalOrder: v }),
       setParaGoalOrder: (v) => set({ paraGoalOrder: v }),
       setAppTheme: (t) => set({ appTheme: t }),
@@ -2193,7 +2318,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 23,
+      version: 24,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -2228,6 +2353,8 @@ export const usePlanStore = create<PlanStore>()(
         awayRules: state.awayRules,
         scheduleSync: state.scheduleSync,
         checkDismissals: state.checkDismissals,
+        rubricRounds: state.rubricRounds,
+        rubricResponses: state.rubricResponses,
         litSkills: state.litSkills,
         litStudents: state.litStudents,
         litWords: state.litWords,
@@ -2382,6 +2509,10 @@ export const usePlanStore = create<PlanStore>()(
           scheduleSync: state.scheduleSync ?? "",
           // v22: ticks on the Schedule check page.
           checkDismissals: state.checkDismissals ?? {},
+          // v24: rubrics sent to other staff. Nothing to backfill — a
+          // goal without a `rubric` simply does not offer one.
+          rubricRounds: state.rubricRounds ?? [],
+          rubricResponses: state.rubricResponses ?? [],
           // v23: the structured literacy lesson app. An existing store
           // has none of it, and an empty scope and sequence is the
           // honest starting point — nothing is in play until the teacher

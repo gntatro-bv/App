@@ -7,7 +7,9 @@ import type {
   ClassKeyRow,
   ParaEntry,
   RoomState,
+  RubricRow,
 } from "./sync";
+import type { RubricResponse, RubricRound } from "../types";
 import { recentSamples } from "./goalOrder";
 
 /**
@@ -517,9 +519,12 @@ export const demoPhotos = (): Record<string, string> => ({
 export function demoState() {
   const today = new Date();
   seedN = 20260817; // same numbers on every load
-  const students = withRoutines(demoStudents());
+  const rubrics = demoRubricRounds(withRoutines(demoStudents()));
+  const students = rubrics.students;
   return {
     students,
+    rubricRounds: rubrics.rubricRounds,
+    rubricResponses: rubrics.rubricResponses,
     studentPhotos: demoPhotos(),
     staffPhotos: demoStaffPhotos(),
     masterSchedule: demoSchedule(),
@@ -695,11 +700,139 @@ export function demoPutAttendance(row: AttendanceRow): void {
   localStorage.setItem(DEMO_ATTEND_KEY, JSON.stringify(row));
 }
 
+const DEMO_RUBRIC_KEY = "sped-demo-rubrics";
+
+/** Rounds round-trip through local storage, so the demo rubric link
+ *  behaves exactly as it does against Supabase — including a colleague
+ *  answering it and the answers showing up on the teacher's side. */
+export const demoGetRubric = (roundId: string): RubricRow | null =>
+  readJSON<Record<string, RubricRow>>(DEMO_RUBRIC_KEY, {})[roundId] ?? null;
+
+export function demoPutRubric(row: RubricRow): void {
+  const all = readJSON<Record<string, RubricRow>>(DEMO_RUBRIC_KEY, {});
+  all[row.id] = row;
+  localStorage.setItem(DEMO_RUBRIC_KEY, JSON.stringify(all));
+}
+
+/**
+ * One rubric the demo already has: a closed round with three colleagues'
+ * answers in it, so the results table and the mark on the goal's graph
+ * have something to show. An empty rubrics page would demo nothing.
+ */
+const DEMO_RATERS = ["Ms. Kowalski (Gen Ed)", "Mr. Idris (PE)", "Ms. Fontaine (Art)"];
+const DEMO_CATS = [
+  { id: "demo-cat-1", label: "Follows a 2-step direction" },
+  { id: "demo-cat-2", label: "Starts work without a prompt" },
+  { id: "demo-cat-3", label: "Asks for help when stuck", help: "Words, sign or device — any way of asking counts." },
+];
+
+export function demoRubricRounds(students: Student[]): {
+  rubricRounds: RubricRound[];
+  rubricResponses: RubricResponse[];
+  students: Student[];
+} {
+  const today = new Date();
+  const picked = students.slice(0, 3);
+  const withRubric = students.map((st) => {
+    if (!picked.some((p) => p.id === st.id) || !st.goals.length) return st;
+    return {
+      ...st,
+      goals: st.goals.map((g, i) =>
+        i === 0
+          ? {
+              ...g,
+              rubric: {
+                levels: ["Not yet", "With prompting", "Usually", "Independent"],
+                categories: DEMO_CATS,
+              },
+            }
+          : g,
+      ),
+    };
+  });
+
+  const closed: RubricRound = {
+    id: "demo-round-fall",
+    name: "Fall check-in",
+    opened: iso(addDays(today, -35)),
+    due: iso(addDays(today, -21)),
+    closedAt: `${iso(addDays(today, -21))}T15:00:00.000Z`,
+    raters: DEMO_RATERS,
+    items: picked
+      .filter((st) => st.goals.length)
+      .map((st) => ({ studentId: st.id, goalId: st.goals[0].id })),
+    code: "4182",
+    note: "Thinking of a typical week, not their best day.",
+  };
+  const open: RubricRound = {
+    id: "demo-round-winter",
+    name: "Winter check-in",
+    opened: iso(addDays(today, -2)),
+    due: iso(addDays(today, 5)),
+    raters: DEMO_RATERS,
+    items: picked
+      .filter((st) => st.goals.length)
+      .map((st) => ({ studentId: st.id, goalId: st.goals[0].id })),
+    code: "7310",
+  };
+
+  // Ratings that differ between raters on purpose: a rubric whose three
+  // colleagues all say the same thing hides the one column the screen
+  // exists to show.
+  const spread = [
+    [2, 3, 2],
+    [3, 3, 1],
+    [4, 2, 3],
+  ];
+  const rubricResponses: RubricResponse[] = [];
+  closed.items.forEach((item, si) => {
+    DEMO_RATERS.forEach((rater, ri) => {
+      // The art teacher answered only the first round's first child, so
+      // "still to answer" is not always empty.
+      if (ri === 2 && si > 0) return;
+      DEMO_CATS.forEach((cat, ci) => {
+        rubricResponses.push({
+          roundId: closed.id,
+          studentId: item.studentId,
+          goalId: item.goalId,
+          categoryId: cat.id,
+          rater,
+          value: Math.max(1, Math.min(4, spread[ci][ri] + (si === 2 ? 1 : 0))),
+          at: `${iso(addDays(today, -24 + ri))}T12:0${ci}:00.000Z`,
+          ...(ri === 0 && ci === 0
+            ? { comment: "Much steadier since we moved her seat." }
+            : {}),
+        });
+      });
+    });
+  });
+  // One answer already in on the open round, so its progress is partial.
+  if (open.items.length)
+    DEMO_CATS.forEach((cat, ci) =>
+      rubricResponses.push({
+        roundId: open.id,
+        studentId: open.items[0].studentId,
+        goalId: open.items[0].goalId,
+        categoryId: cat.id,
+        rater: DEMO_RATERS[0],
+        value: 3,
+        at: `${iso(addDays(today, -1))}T09:0${ci}:00.000Z`,
+      }),
+    );
+
+  return {
+    students: withRubric,
+    rubricRounds: [closed, open],
+    rubricResponses,
+  };
+}
+
 /** Wipe the demo back to its opening state. */
 export function resetDemo(): void {
   localStorage.removeItem(DEMO_STORE_KEY);
   localStorage.removeItem(DEMO_ENTRIES_KEY);
   localStorage.removeItem(DEMO_ATTEND_KEY);
+  localStorage.removeItem(DEMO_RUBRIC_KEY);
   localStorage.setItem(DEMO_ROOM_KEY, JSON.stringify(buildDemoRoom()));
 }
 

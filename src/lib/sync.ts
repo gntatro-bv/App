@@ -11,6 +11,8 @@ import {
   demoInsertEntries,
   demoPutAttendance,
   demoRoomState,
+  demoGetRubric,
+  demoPutRubric,
 } from "./demo";
 
 /**
@@ -686,6 +688,147 @@ export async function fetchTeacherBackup(
   const rows = (await res.json()) as { state: TeacherBackup }[];
   const state = rows[0]?.state;
   return state?.kind === "teacher-backup" ? state : null;
+}
+
+/* ---------- rubrics sent to staff outside the app ---------- */
+
+/**
+ * One round, as the people answering it need it.
+ *
+ * It carries first names and goal labels only — the same rule the room
+ * state follows, and it matters more here, because this link goes to
+ * colleagues who are not on the caseload team at all. No photographs
+ * travel with it: the rubric page never asks for one.
+ *
+ * The rubric definition is copied ONTO the round rather than read from
+ * the goal, so a rubric rewritten in November does not silently change
+ * what October's raters were shown.
+ */
+export interface RubricRow {
+  kind: "rubric";
+  id: string;
+  name: string;
+  /** ISO date, inclusive. Past it the form is read-only — the page
+   * enforces it, and so does the teacher's own reading of the round. */
+  due: string;
+  closedAt?: string;
+  /** Names to pick from. */
+  raters: string[];
+  note?: string;
+  /** Four digits typed once. Like the room PIN it is in the row in
+   * plaintext: it decides which colleague answers under which name, not
+   * whether someone holding the link can read it. */
+  code?: string;
+  /** Who is asking, so the page can say a name instead of "the teacher". */
+  teacherName?: string;
+  items: {
+    studentId: string;
+    /** First name only. */
+    name: string;
+    goalId: string;
+    goalLabel: string;
+    /** Who is asked about this child. */
+    raters: string[];
+    levels: string[];
+    categories: { id: string; label: string; help?: string }[];
+  }[];
+  updatedAt: string;
+}
+
+export async function pushRubricRound(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  row: RubricRow,
+): Promise<void> {
+  if (DEMO) return demoPutRubric(row);
+  await upsertRow(
+    cfg,
+    await classRowId(cfg.roomId, `rubric:${row.id}`),
+    row,
+    "Rubric",
+  );
+}
+
+export async function fetchRubricRound(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  roundId: string,
+): Promise<RubricRow | null> {
+  if (DEMO) return demoGetRubric(roundId);
+  return readRow<RubricRow>(
+    cfg,
+    await classRowId(cfg.roomId, `rubric:${roundId}`),
+    "rubric",
+  );
+}
+
+/** Take a round down altogether, so its link stops resolving. */
+export async function deleteRubricRound(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  roundId: string,
+): Promise<void> {
+  if (DEMO) return;
+  await deleteClassRow(cfg, `rubric:${roundId}`);
+}
+
+/**
+ * One rater's answers for one child, written as entries.
+ *
+ * Entries are insert-only and append-only, which is exactly what this
+ * needs: several colleagues answer at the same time and none of them
+ * can overwrite another, and a change of mind is a newer row. The
+ * teacher's existing pull collects them with everything else, so a
+ * rubric adds no second poll to the day.
+ */
+export async function submitRubric(
+  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  args: {
+    roundId: string;
+    studentId: string;
+    goalId: string;
+    rater: string;
+    /** categoryId → level, 1-based. */
+    scores: Record<string, number>;
+    comment?: string;
+    date: string;
+  },
+): Promise<void> {
+  const rows: ParaEntry[] = Object.entries(args.scores)
+    .filter(([, v]) => Number.isFinite(v) && v >= 1)
+    .map(([categoryId, value]) => ({
+      room_id: cfg.roomId,
+      student_id: args.studentId,
+      goal_id: `rubric:${args.roundId}:${args.goalId}:${categoryId}`,
+      date: args.date,
+      value,
+      para_name: args.rater,
+      ...(args.comment?.trim() ? { note: args.comment.trim() } : {}),
+    }));
+  await insertEntries(cfg, rows);
+}
+
+/** The rubric link: the room capability plus which round to open. */
+export function encodeRubricLink(
+  cfg: SyncConfig,
+  roundId: string,
+  appUrl: string,
+): string {
+  const payload = btoa(
+    JSON.stringify({ u: cfg.url, k: cfg.anonKey, r: cfg.roomId, d: roundId }),
+  );
+  return `${appUrl}#/rubric?c=${payload}`;
+}
+
+/** The round id rides in the same `c=` payload as the room. */
+export function decodeRubricConfig(
+  param: string,
+): (Pick<SyncConfig, "url" | "anonKey" | "roomId"> & { roundId: string }) | null {
+  const base = decodeParaConfig(param);
+  if (!base) return null;
+  try {
+    const { d } = JSON.parse(atob(param));
+    return typeof d === "string" && d ? { ...base, roundId: d } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The para link carries everything except the PIN. */

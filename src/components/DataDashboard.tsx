@@ -5,6 +5,7 @@ import { MISSED_SERVICES, THERAPIES, therapyOf } from "../types";
 import { absentMapFromPlans } from "../lib/absences";
 import { clockLabel, fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
 import { recentSamples, sortGoals } from "../lib/goalOrder";
+import { rubricPoints, type RubricPoint } from "../lib/rubrics";
 import { formatDate, sessionDays } from "../lib/scheduling";
 import {
   MIRROR_NAME,
@@ -17,6 +18,10 @@ import { GoalOrderSetting } from "./GoalOrderSetting";
 import { NoteBadge } from "./NoteBadge";
 
 const LINE = "#2563eb";
+/** Rubric marks are their own colour AND their own shape — a diamond,
+ * never a dot — because the one thing the chart must not do is let a
+ * staff opinion read as a score somebody measured. */
+const RUBRIC = "#0369a1";
 
 /**
  * IEP goal data tracker — the app version of the spreadsheet: one tab
@@ -49,6 +54,13 @@ export function DataDashboard() {
               👪 Parent report
             </a>
           )}
+          <a
+            href="#/rubrics"
+            data-nav-rubrics
+            className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            ▦ Rubrics
+          </a>
           <a
             href="#/assessed"
             data-nav-assessed
@@ -592,6 +604,8 @@ function StudentData({ student }: { student: Student }) {
   const setGoalValue = usePlanStore((s) => s.setGoalValue);
   const plans = usePlanStore((s) => s.plans);
   const today = todayISO();
+  const rounds = usePlanStore((st) => st.rubricRounds);
+  const rubricAnswers = usePlanStore((st) => st.rubricResponses);
 
   /** dateISO → absent student ids, from the weekly plans' absence chips. */
   const absentMap = useMemo(() => absentMapFromPlans(plans), [plans]);
@@ -640,7 +654,12 @@ function StudentData({ student }: { student: Student }) {
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {student.goals.map((g) => (
-          <GoalSummary key={g.id} goal={g} data={student.data?.[g.id] ?? {}} />
+          <GoalSummary
+            key={g.id}
+            goal={g}
+            data={student.data?.[g.id] ?? {}}
+            rubric={rubricPoints(rounds, rubricAnswers, student, g, today)}
+          />
         ))}
       </div>
 
@@ -1265,9 +1284,13 @@ function ValueCell({
 function GoalSummary({
   goal,
   data,
+  rubric = [],
 }: {
   goal: GoalDef;
   data: Record<string, number>;
+  /** Closed rubric rounds for this goal. They are drawn beside the
+   * goal's own data and never counted with it — see `rubricPoints`. */
+  rubric?: RubricPoint[];
 }) {
   const points = Object.entries(data).sort(([a], [b]) => (a < b ? -1 : 1));
   const values = points.map(([, v]) => v);
@@ -1305,8 +1328,27 @@ function GoalSummary({
             Number of Samples
           </div>
         </div>
-        <Sparkline points={points} max={goal.max} unit={unit} />
+        <Sparkline
+          points={points}
+          max={goal.max}
+          unit={unit}
+          rubric={rubric}
+        />
       </div>
+      {rubric.length > 0 && (
+        <div
+          data-goal-rubric
+          className="mt-1.5 flex items-center gap-1 text-[11px] text-sky-800"
+        >
+          <span className="text-sky-600">◆</span>
+          Staff rubric {rubric[rubric.length - 1].roundName}:{" "}
+          <span className="font-semibold tabular-nums">
+            {rubric[rubric.length - 1].avg.toFixed(1)} of{" "}
+            {rubric[rubric.length - 1].levels}
+          </span>{" "}
+          ({rubric[rubric.length - 1].raters} raters) — not counted as a score
+        </div>
+      )}
       <div className="mt-1.5 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
         Last assessed:{" "}
         <span className="font-medium text-slate-700">
@@ -1322,10 +1364,12 @@ function Sparkline({
   points,
   max,
   unit,
+  rubric = [],
 }: {
   points: [string, number][];
   max: number;
   unit: string;
+  rubric?: RubricPoint[];
 }) {
   const W = 130;
   const H = 40;
@@ -1351,6 +1395,22 @@ function Sparkline({
   const y = (v: number) => H - PAD - (Math.min(v, max) / max) * (H - PAD * 2);
   const path = points.map(([, v], i) => `${x(i)},${y(v)}`).join(" ");
   const [lastDate, lastVal] = points[points.length - 1];
+
+  // A rubric round sits on the date it was collected, which is almost
+  // never one of the dates a score was taken — so it is placed between
+  // the two scores it fell between rather than given a slot of its own.
+  // Giving it a slot would move every score's position, which is the
+  // chart telling a small lie about when the data was taken.
+  const at = (d: string) => Date.parse(`${d}T12:00:00`);
+  const xOfDate = (d: string) => {
+    if (points.length < 2) return W / 2;
+    const k = points.findIndex(([pd]) => pd >= d);
+    if (k === -1) return W - PAD;
+    if (k === 0) return PAD;
+    const span = at(points[k][0]) - at(points[k - 1][0]);
+    const f = span > 0 ? (at(d) - at(points[k - 1][0])) / span : 0;
+    return x(k - 1) + f * (x(k) - x(k - 1));
+  };
 
   return (
     <svg
@@ -1386,6 +1446,23 @@ function Sparkline({
           <title>{`${formatDate(d)}: ${v}${unit}`}</title>
         </circle>
       ))}
+      {rubric.map((r) => {
+        const cx = xOfDate(r.date);
+        const cy = y(r.value);
+        const s = 4;
+        return (
+          <polygon
+            key={r.roundId}
+            data-rubric-mark={r.roundId}
+            points={`${cx},${cy - s} ${cx + s},${cy} ${cx},${cy + s} ${cx - s},${cy}`}
+            fill="#ffffff"
+            stroke={RUBRIC}
+            strokeWidth="2"
+          >
+            <title>{`${r.roundName}: ${r.avg} of ${r.levels} (${r.pct}% of the scale) from ${r.raters} staff — a rubric, not a score`}</title>
+          </polygon>
+        );
+      })}
     </svg>
   );
 }

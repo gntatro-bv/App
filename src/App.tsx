@@ -11,6 +11,8 @@ import { ClassroomPage, RotationsPage } from "./components/ClassroomScreens";
 import { SharedClassroom } from "./components/SharedClassroom";
 import { LiteracyView } from "./components/LiteracyView";
 import { AssessmentReport } from "./components/AssessmentReport";
+import { RubricsView } from "./components/RubricsView";
+import { RubricForm } from "./components/RubricForm";
 import { StudentsView } from "./components/StudentsView";
 import { SubPrint } from "./components/SubPrint";
 import { YearHub } from "./components/YearHub";
@@ -108,6 +110,11 @@ export default function App() {
     DEMO ||
     route.startsWith("/para-entry") ||
     route.startsWith("/board") ||
+    // A rubric goes to a colleague who is not in this app at all. The
+    // round's own code is its gate — "/rubrics" (the teacher's list of
+    // them) is NOT this route and stays behind the passcode.
+    route.startsWith("/rubric?") ||
+    route === "/rubric" ||
     // The classroom screen has a passcode of its own, which is a
     // stronger gate than the teacher's — it also decrypts the faces.
     route.startsWith("/room");
@@ -149,7 +156,9 @@ export default function App() {
   if (route === "/data") return <DataDashboard />;
   if (route === "/district-report") return <DistrictReport />;
   if (route === "/assessed") return <AssessmentReport />;
+  if (route === "/rubrics") return <RubricsView />;
   if (route === "/settings") return <SettingsView />;
+  if (route.startsWith("/rubric")) return <RubricForm />;
   if (route.startsWith("/para-entry")) return <ParaEntry />;
   if (route.startsWith("/board")) return <ScheduleBoard />;
   if (route.startsWith("/room-view"))

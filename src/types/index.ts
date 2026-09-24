@@ -65,6 +65,99 @@ export interface GoalDef {
   photos?: string[];
   /** Hidden on the para page until this date (pause after over-practice). */
   pausedUntil?: string;
+  /** Turn this goal into something other adults can rate. Present = the
+   * goal offers a rubric; absent = it does not, and nothing about the
+   * goal changes. */
+  rubric?: RubricDef;
+}
+
+/** One row of a rubric — the thing a rater gives a level to. */
+export interface RubricCategory {
+  id: string;
+  label: string;
+  /** A line of clarification under the category, for staff who do not
+   * live in this child's IEP. */
+  help?: string;
+}
+
+/**
+ * A rubric hangs off a goal, because that is the thing being judged.
+ *
+ * The levels are named once for the whole rubric rather than per
+ * category: a rater taps a column, and a grid whose columns mean
+ * something different on every row is a grid nobody reads. The scale
+ * length is per rubric (3–6) — level 1 is always the low end, and
+ * `levels.length` is the top.
+ */
+export interface RubricDef {
+  /** 3–6 labels, low to high. The index + 1 is the score. */
+  levels: string[];
+  categories: RubricCategory[];
+}
+
+/** Who is asked about which child. */
+export interface RubricRoundItem {
+  studentId: string;
+  goalId: string;
+  /** The raters asked about this child. Empty or missing = all of the
+   * round's raters — a PE teacher need not be asked about everyone. */
+  raters?: string[];
+}
+
+/**
+ * One send: a rubric (or several) put in front of named staff with a
+ * date to answer by.
+ *
+ * A round is the unit of comparison — October's round against January's
+ * — so it keeps its own rater list and its own items even if the goal's
+ * rubric is later rewritten.
+ */
+export interface RubricRound {
+  id: string;
+  name: string;
+  /** ISO date it was opened. */
+  opened: string;
+  /** ISO date, inclusive: the last day answers are taken. Past it, the
+   * link says the round has closed until the teacher reopens it. */
+  due: string;
+  /** Set when the teacher shuts it early. Cleared by reopening. */
+  closedAt?: string;
+  /** Names typed by the teacher. These are colleagues, not app staff —
+   * a specials teacher has no account and needs none. */
+  raters: string[];
+  items: RubricRoundItem[];
+  /** Four digits, sent alongside the link. Empty = no code. */
+  code?: string;
+  /** A line of context at the top of the form. */
+  note?: string;
+  /** When this round was last put where the raters can reach it. */
+  sentAt?: string;
+  /** A fingerprint of what was sent. The date, the names and the
+   * children all live in the pushed row, so changing any of them here
+   * leaves the link showing the old ones until Send is tapped — and the
+   * card has to say so rather than let a reopened round look live. */
+  sentMark?: string;
+}
+
+/**
+ * One rater's level for one category of one child, in one round.
+ *
+ * Flat and append-only, exactly as it travels: a rater who changes their
+ * mind writes a newer row and the newest wins, so nothing has to be
+ * edited in place on a table several people are writing to at once.
+ */
+export interface RubricResponse {
+  roundId: string;
+  studentId: string;
+  goalId: string;
+  categoryId: string;
+  rater: string;
+  value: number;
+  /** ISO timestamp — what decides which answer is the current one. */
+  at: string;
+  /** The rater's note about this child, repeated on each of their rows
+   * so the newest answer always carries the newest words. */
+  comment?: string;
 }
 
 /** A therapy routine task (stander, floor, peanut…) checked off once per day. */

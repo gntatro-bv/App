@@ -609,6 +609,7 @@ function RoutinePanel({
 function StudentData({ student }: { student: Student }) {
   const calendar = usePlanStore((s) => s.calendar);
   const setGoalValue = usePlanStore((s) => s.setGoalValue);
+  const setGoalNote = usePlanStore((s) => s.setGoalNote);
   const plans = usePlanStore((s) => s.plans);
   const today = todayISO();
   const rounds = usePlanStore((st) => st.rubricRounds);
@@ -713,6 +714,8 @@ function StudentData({ student }: { student: Student }) {
                       setGoalValue(student.id, g.id, date, v);
                       if (v !== null) mirrorEntry(student.id, g.id, date, v);
                     }}
+                    onNote={(t) => setGoalNote(student.id, g.id, date, t)}
+                    dateLabel={formatDate(date)}
                   />
                 ))}
               </tr>
@@ -738,6 +741,9 @@ function StudentData({ student }: { student: Student }) {
  */
 function TodayEntry({ student, today }: { student: Student; today: string }) {
   const setGoalValue = usePlanStore((s) => s.setGoalValue);
+  const setGoalNote = usePlanStore((s) => s.setGoalNote);
+  /** goalId → the note being typed beside today's score. */
+  const [notes, setNotes] = useState<Record<string, string>>({});
 
   const goalOrder = usePlanStore((s) => s.goalOrder);
   // Same ordering the para page offers, as an independent setting.
@@ -762,6 +768,19 @@ function TodayEntry({ student, today }: { student: Student; today: string }) {
     trials?: { c: number; a: number },
   ) => {
     setGoalValue(student.id, goalId, today, value, trials);
+    // The note is written after the score, because setGoalValue clears
+    // the date's note when the point is cleared and would otherwise
+    // race with it.
+    const note = notes[goalId];
+    if (note?.trim()) setGoalNote(student.id, goalId, today, note);
+    setNotes((n) => {
+      const { [goalId]: _gone, ...rest } = n;
+      return rest;
+    });
+    // The note is deliberately NOT mirrored. The mirror exists to tell
+    // the para screens a goal is already scored; the teacher's own
+    // notes stay on the teacher's side, like the "why" on a missed
+    // service.
     mirrorEntry(student.id, goalId, today, value, trials);
   };
 
@@ -783,12 +802,16 @@ function TodayEntry({ student, today }: { student: Student; today: string }) {
                 key={g.id}
                 goal={g}
                 onSave={(v) => save(g.id, v)}
+                note={notes[g.id] ?? ""}
+                onNote={(t) => setNotes({ ...notes, [g.id]: t })}
               />
             ) : (
               <TodayInput
                 key={g.id}
                 goal={g}
                 onSave={(v, trials) => save(g.id, v, trials)}
+                note={notes[g.id] ?? ""}
+                onNote={(t) => setNotes({ ...notes, [g.id]: t })}
               />
             ),
           )}
@@ -822,16 +845,13 @@ function TodayEntry({ student, today }: { student: Student; today: string }) {
                     {by ? (
                       <span className="font-normal text-slate-500"> · {by}</span>
                     ) : null}
-                    {note ? (
-                      <>
-                        {" "}
-                        <NoteBadge
-                          note={note}
-                          context={`${g.label}${by ? ` — ${by}` : ""}`}
-                          className="text-sm"
-                        />
-                      </>
-                    ) : null}
+                    {" "}
+                    <NoteBadge
+                      note={note ?? ""}
+                      context={`${g.label} · ${formatDate(today)}${by ? ` — ${by}` : ""}`}
+                      onSave={(t) => setGoalNote(student.id, g.id, today, t)}
+                      className={note ? "text-sm" : "text-sm opacity-30 hover:opacity-100"}
+                    />
                     <button
                       onClick={() => setGoalValue(student.id, g.id, today, null)}
                       title="Clear (lets it be scored again)"
@@ -905,10 +925,15 @@ function RecentNotes({ student }: { student: Student }) {
 function TimedCountInput({
   goal,
   onSave,
+  note,
+  onNote,
 }: {
   goal: GoalDef;
   onSave: (value: number) => void;
+  note: string;
+  onNote: (text: string) => void;
 }) {
+  const [noteOpen, setNoteOpen] = useState(false);
   const windowMin = goal.windowMin ?? 10;
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [count, setCount] = useState(0);
@@ -947,7 +972,8 @@ function TimedCountInput({
   const ss = Math.floor((remaining % 60_000) / 1000);
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-white p-2">
+    <div className="rounded border border-slate-200 bg-white p-2">
+      <div className="flex flex-wrap items-center gap-2">
       <span className="min-w-0 flex-1 text-sm font-medium">
         {goal.label}
         <span className="ml-1.5 whitespace-nowrap text-xs font-normal text-slate-500">
@@ -1039,17 +1065,67 @@ function TimedCountInput({
           </button>
         </>
       )}
+      </div>
+      <NoteLine
+        note={note}
+        onNote={onNote}
+        open={noteOpen}
+        onToggle={() => setNoteOpen(true)}
+      />
     </div>
+  );
+}
+
+
+/**
+ * The note that rides along with a score being entered — the same
+ * affordance the para page has had all along: a 📝 that opens a line,
+ * and stays open once there is something in it.
+ */
+function NoteLine({
+  note,
+  onNote,
+  open,
+  onToggle,
+}: {
+  note: string;
+  onNote: (t: string) => void;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return open || note.trim() !== "" ? (
+    <input
+      data-note-line
+      value={note}
+      onChange={(e) => onNote(e.target.value)}
+      placeholder="Note — saved with the score"
+      className="mt-1 w-full rounded border border-amber-200 bg-amber-50/60 px-2 py-1.5 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-amber-400"
+    />
+  ) : (
+    <button
+      type="button"
+      data-note-open
+      onClick={onToggle}
+      title="Add a note — saved with the score"
+      className="mt-1 self-start rounded-full border border-slate-200 bg-slate-50 px-1.5 text-xs text-slate-400 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700"
+    >
+      📝
+    </button>
   );
 }
 
 function TodayInput({
   goal,
   onSave,
+  note,
+  onNote,
 }: {
   goal: GoalDef;
   onSave: (value: number, trials?: { c: number; a: number }) => void;
+  note: string;
+  onNote: (text: string) => void;
 }) {
+  const [noteOpen, setNoteOpen] = useState(false);
   const [draft, setDraft] = useState("");
   /** Run of +/− taps (true = correct) driving the % box live. */
   const [tally, setTally] = useState<boolean[]>([]);
@@ -1089,7 +1165,8 @@ function TodayInput({
   };
 
   return (
-    <label className="flex items-center gap-2 rounded border border-slate-200 bg-white p-2">
+    <div className="flex flex-col rounded border border-slate-200 bg-white p-2">
+      <label className="flex items-center gap-2">
       <span className="min-w-0 flex-1 truncate text-sm font-medium">
         {goal.label}
       </span>
@@ -1188,7 +1265,14 @@ function TodayInput({
         )}
       </span>
       <span className="w-12 shrink-0 text-sm text-slate-500">{unit}</span>
-    </label>
+      </label>
+      <NoteLine
+        note={note}
+        onNote={onNote}
+        open={noteOpen}
+        onToggle={() => setNoteOpen(true)}
+      />
+    </div>
   );
 }
 
@@ -1198,6 +1282,8 @@ function ValueCell({
   by,
   trials,
   note,
+  onNote,
+  dateLabel,
   absent,
   onCommit,
 }: {
@@ -1206,8 +1292,12 @@ function ValueCell({
   by?: string;
   /** Raw tally behind the score (from the +/− buttons), if any. */
   trials?: { c: number; a: number };
-  /** Para's one-line note sent with the score, if any. */
+  /** The note on this date — a para's, sent with the score, or the
+   * teacher's own. Either can be edited here. */
   note?: string;
+  /** Write the note for this cell's date. */
+  onNote: (text: string) => void;
+  dateLabel: string;
   /** Student was marked absent this date — blank means "wasn't here",
    * not "not collected". The cell stays editable (came in late, etc.). */
   absent?: boolean;
@@ -1236,7 +1326,7 @@ function ValueCell({
   const showAbs = absent && value === undefined && draft === null;
   return (
     <td
-      className={`relative border border-slate-200 p-0 text-center ${
+      className={`group relative border border-slate-200 p-0 text-center ${
         showAbs ? "bg-amber-50" : ""
       }`}
     >
@@ -1248,13 +1338,18 @@ function ValueCell({
           {by[0]}
         </span>
       )}
-      {note && (
-        <NoteBadge
-          note={note}
-          context={`${goal.label}${by ? ` — ${by}` : ""}`}
-          className="absolute left-0.5 top-0.5 text-[11px] leading-none"
-        />
-      )}
+      {/* A 📝 in every cell of a full grid is noise, so an empty one
+          only appears under the pointer — but it is always reachable,
+          because a note about last Tuesday is written on the Tuesday
+          it is about. */}
+      <NoteBadge
+        note={note ?? ""}
+        context={`${goal.label} · ${dateLabel}${by ? ` — ${by}` : ""}`}
+        onSave={onNote}
+        className={`absolute left-0.5 top-0.5 text-[11px] leading-none ${
+          note ? "" : "opacity-0 focus:opacity-100 group-hover:opacity-40"
+        }`}
+      />
       {trials && (
         <span className="pointer-events-none absolute bottom-0 left-0 right-0 text-center text-[9px] leading-none tabular-nums text-indigo-500">
           {trials.c}/{trials.a}

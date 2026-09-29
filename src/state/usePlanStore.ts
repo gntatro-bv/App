@@ -471,6 +471,14 @@ interface PlanStore extends PersistedState {
     trials?: { c: number; a: number },
   ) => void;
   /** Mark a therapy routine task (PT/OT/Speech) done for a date. */
+  /** A note on one goal on one date — the teacher's own, written on the
+   * Data Tracker the way a para writes one on their page. */
+  setGoalNote: (
+    studentId: string,
+    goalId: string,
+    date: string,
+    text: string,
+  ) => void;
   setRoutineDone: (
     studentId: string,
     therapy: TherapyKey,
@@ -1341,6 +1349,21 @@ export const usePlanStore = create<PlanStore>()(
               dataTrials: { ...st.dataTrials, [goalId]: tr },
               dataNotes: { ...st.dataNotes, [goalId]: notes },
             };
+          }),
+        })),
+
+      // A note can exist without a score. "Refused, nothing to record"
+      // is worth keeping, and losing it because there is no number
+      // beside it would be the opposite of the point.
+      setGoalNote: (studentId, goalId, date, text) =>
+        set((state) => ({
+          students: state.students.map((st) => {
+            if (st.id !== studentId) return st;
+            const notes = { ...(st.dataNotes?.[goalId] ?? {}) };
+            const clean = text.trim();
+            if (clean) notes[date] = clean;
+            else delete notes[date];
+            return { ...st, dataNotes: { ...st.dataNotes, [goalId]: notes } };
           }),
         })),
 

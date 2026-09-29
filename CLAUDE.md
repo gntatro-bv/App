@@ -301,6 +301,37 @@ for each category.
   interrupting someone halfway costs nothing, and they can send part of
   a rubric and finish later.
 
+## Notes are written on both sides now
+
+A para has always been able to put a line beside a score — "refused
+twice, then 4/5" — and the teacher could only read it. The Data Tracker
+writes them too, in the three places a note is actually thought of:
+
+- **Beside a score being entered**, with the same 📝 the para page has:
+  it opens a line, and stays open once there is something in it. The
+  note is saved after the score, because `setGoalValue` clears the
+  date's note when a point is cleared and would otherwise race it.
+- **On a goal already scored today**, and **on any cell of the grid** —
+  a note about last Tuesday belongs on last Tuesday, not on the day it
+  was remembered. In the grid an empty 📝 only appears under the
+  pointer, because one in every cell of a full grid is noise.
+- **`NoteBadge` is still the one marker for every note in the app.**
+  Give it `onSave` and its popup becomes editable; without it, it reads.
+  There is no second note component to drift.
+
+Two decisions worth keeping:
+
+- **A note does not need a score.** "Refused, nothing to record" is
+  worth keeping, and dropping it for want of a number beside it would
+  be the opposite of the point. `setGoalNote` is therefore independent
+  of `setGoalValue`.
+- **The teacher's note is not mirrored to the paras.** `mirrorEntry`
+  exists to tell para screens a goal is already scored today; it sends
+  the number and not the words. A para's note travels to the teacher
+  because it was written for them. The reverse was never asked for, and
+  it is the same instinct as the "why" on a missed service, which stays
+  on its own screen.
+
 ## The parent report shows the picture, not the paperwork
 
 It is a page that goes home, so it says what a parent came to find out

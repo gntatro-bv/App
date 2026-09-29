@@ -108,11 +108,27 @@ await page.waitForTimeout(500);
 const gone = Object.values(await notes()).flatMap((d) => Object.values(d));
 ok(!gone.includes("Reworded after the fact."), "which removes it");
 
+console.log("— An empty 📝 cannot steal a click meant for the score box —");
+{
+  // The bug this guards: at opacity-0 the badge was still a button, and
+  // it sat on the top-left corner of the cell's number input.
+  const blocked = await page.locator("table td.group").nth(3).evaluate((td) => {
+    const b = td.querySelector("[data-note-badge]");
+    return getComputedStyle(b).pointerEvents;
+  });
+  ok(blocked === "none", "it takes no clicks while it is invisible");
+}
+
 console.log("— Any day in the grid can take one, not just today —");
 // The grid's cells carry their own date; find one for an older day.
 const cellBadges = await page.locator("table [data-note-badge]").count();
 ok(cellBadges > 2, `every cell of the grid can hold a note (${cellBadges})`);
 const target = page.locator("table [data-note-badge]").nth(3);
+// An empty 📝 is pointer-events-none until its cell is hovered, so it
+// cannot swallow a click meant for the score box. Hover, then click.
+const cell = page.locator("table td.group").nth(3);
+await cell.hover();
+await page.waitForTimeout(200);
 await target.click();
 await page.waitForTimeout(400);
 const heading = await page.locator(".fixed .text-xs").first().innerText();

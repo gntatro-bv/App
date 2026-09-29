@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
+import { syncFromStorage } from "./crossTab";
 import {
   MIRROR_NAME,
   fetchEntriesSince,
@@ -56,6 +57,11 @@ export function useAutoSync() {
     let cancelled = false;
 
     const pull = async () => {
+      // Before anything that writes: this tab may be the stale one. The
+      // tick below stamps setLastAutoSyncAt whatever happens, and that
+      // persists the whole store — so a background tab that skipped
+      // this would quietly revert another tab's afternoon.
+      await syncFromStorage();
       const s = usePlanStore.getState();
       if (!s.syncConfig) return;
       try {

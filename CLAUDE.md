@@ -276,6 +276,24 @@ for each category.
   interrupting someone halfway costs nothing, and they can send part of
   a rubric and finish later.
 
+## The parent report shows the picture, not the paperwork
+
+It is a page that goes home, so it says what a parent came to find out
+and nothing that starts a different conversation.
+
+- **No counts.** Not how many trials were tallied, not how many times a
+  goal was practised. A number of sessions invites "why only four?" and
+  answers nothing about the child; the raw tallies are still kept and
+  still on the Data Tracker, where they belong.
+- **Graph first, then one number.** The chart is the argument and the
+  line under it is the caption, not the other way round.
+- **The number is the mean of the last five scores** — recent enough to
+  mean something today, wide enough to ride out one bad morning. With
+  five or fewer it says "average so far" rather than claiming a window
+  it does not have, and it never names a count above five.
+- **No invented titles.** The teacher's name prints exactly as the staff
+  list has it. The report used to put "Ms." in front of it.
+
 ## Verify by driving the app
 
 Changes get checked with Playwright against `npm run preview`, not by

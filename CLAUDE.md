@@ -342,10 +342,20 @@ reverting an afternoon.
 **Scores survive this anyway, and that is the thing to remember when it
 happens again.** The `entries` table is append-only and insert-only —
 no code path deletes a row — so every score anyone logged is still
-there. "⟲ Put a day's scores back" in the Para sync panel reads one
-whole date and merges all of it, including the teacher's own mirrored
-scores, which the ordinary pull skips on purpose. It only adds; it
-never clears.
+there. "⟲ A day's scores, from the cloud" in the Para sync panel reads
+one date and merges all of it, including the teacher's own mirrored
+scores, which the ordinary pull skips on purpose.
+
+**It shows before it changes.** The first version was one button called
+"Put a day's scores back", behind a confirm — and it went unused on the
+day it was written for, because that reads like a rollback and nobody
+presses a rollback on a day they cannot see. The teacher retyped a
+morning from memory instead while the real thing sat in the table. So
+the default press only LOOKS: child, goal, what the cloud has, what
+this device has, who logged it, and any note, with differences in red.
+Merging is a second press. The panel says in bold that it reads one
+date only, cannot change another day, and never removes anything —
+because that was the fear, and the fear was the bug.
 
 ## Notes are written on both sides now
 

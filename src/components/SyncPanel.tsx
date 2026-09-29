@@ -10,6 +10,7 @@ import {
   encodeParaLink,
   fetchEntriesForDate,
   fetchEntriesSince,
+  type ParaEntry,
   fetchTeacherBackup,
   deleteRoom,
   newRoomId,
@@ -48,6 +49,10 @@ export function SyncPanel() {
   const [pin, setPin] = useState(syncConfig?.pin ?? "");
   const [status, setStatus] = useState("");
   const [recoverDate, setRecoverDate] = useState(() => todayISO());
+  const [preview, setPreview] = useState<{
+    date: string;
+    rows: ParaEntry[];
+  } | null>(null);
   const { buildRoomState, pushPhotos, dropPhotos, blocked } = usePushRoom();
 
 
@@ -126,41 +131,53 @@ export function SyncPanel() {
    *
    * It only ever writes what the cloud holds; it clears nothing.
    */
-  const recoverDay = async (date: string) => {
+  /**
+   * Look before merging.
+   *
+   * The first version of this only had the merge, behind a confirm, and
+   * it went unused: a button called "put a day back" reads like a
+   * rollback, and nobody presses a rollback on a day they cannot see.
+   * So the default action shows what is actually up there — child, goal,
+   * value, who logged it, when — beside what this device currently has,
+   * and merging is a second, deliberate press.
+   */
+  const lookAtDay = async (date: string) => {
     if (!syncConfig) return;
     setStatus(`Looking for everything logged on ${date}…`);
+    setPreview(null);
     try {
       const rows = await fetchEntriesForDate(syncConfig, date);
       if (rows.length === 0) {
         setStatus(
-          `Nothing in the cloud for ${date}. If scores were entered on a device that was offline, they never reached it.`,
+          `Nothing in the cloud for ${date}. If scores were entered on a device that never got online, they never reached it.`,
         );
         return;
       }
+      setPreview({ date, rows });
       const mine = rows.filter((e) => e.para_name === MIRROR_NAME).length;
-      const theirs = rows.length - mine;
-      if (
-        !confirm(
-          `Found ${rows.length} score${rows.length === 1 ? "" : "s"} for ${date} — ${mine} of mine, ${theirs} from paras.\n\nPut them back?\n\nThis only adds what the cloud has. Anything deliberately cleared on that date will come back too.`,
-        )
-      )
-        return setStatus("Recovery cancelled.");
-      // The mirror name is plumbing, not a person: blanking it leaves
-      // the score attributed to nobody, which is what a teacher-entered
-      // score looks like everywhere else.
-      applyParaEntries(
-        rows.map((e) =>
-          e.para_name === MIRROR_NAME ? { ...e, para_name: "" } : e,
-        ),
-      );
       setStatus(
-        `Put back ${rows.length} score${rows.length === 1 ? "" : "s"} for ${date} (${mine} mine, ${theirs} from paras). ✓`,
+        `${rows.length} score${rows.length === 1 ? "" : "s"} logged on ${date} — ${mine} of mine, ${rows.length - mine} from paras.`,
       );
     } catch (err) {
-      setStatus(
-        `Recovery failed: ${err instanceof Error ? err.message : "error"}`,
-      );
+      setStatus(`Could not look: ${err instanceof Error ? err.message : "error"}`);
     }
+  };
+
+  /** Merge what the preview is showing. Only that date; only additions. */
+  const mergeDay = () => {
+    if (!preview) return;
+    // The mirror name is plumbing, not a person: blanking it leaves the
+    // score attributed to nobody, which is what a teacher-entered score
+    // looks like everywhere else.
+    applyParaEntries(
+      preview.rows.map((e) =>
+        e.para_name === MIRROR_NAME ? { ...e, para_name: "" } : e,
+      ),
+    );
+    setStatus(
+      `Put back ${preview.rows.length} score${preview.rows.length === 1 ? "" : "s"} for ${preview.date}. Nothing on any other date was touched. ✓`,
+    );
+    setPreview(null);
   };
 
   const push = async () => {
@@ -439,31 +456,103 @@ export function SyncPanel() {
               >
                 📺 Copy schedule board link
               </button>
-              <div className="flex w-full flex-wrap items-center gap-2 rounded border border-amber-200 bg-amber-50/70 px-2 py-1.5">
-                <span className="text-sm font-medium text-amber-900">
-                  ⟲ Put a day's scores back
-                </span>
-                <input
-                  type="date"
-                  data-recover-date
-                  value={recoverDate}
-                  onChange={(e) => setRecoverDate(e.target.value)}
-                  className="rounded border border-amber-300 px-2 py-1 text-sm"
-                />
-                <button
-                  data-recover-go
-                  onClick={() => recoverDay(recoverDate)}
-                  className="rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700"
-                >
-                  Recover
-                </button>
-                <span className="w-full text-xs text-amber-800">
-                  Reads every score logged on that date — yours and the
-                  paras' — straight out of the cloud and merges them back.
-                  Nothing can delete those rows, so a day that vanished from
-                  this device is still up there. It only adds; it never
-                  clears.
-                </span>
+              <div className="w-full rounded border border-amber-200 bg-amber-50/70 px-2 py-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-amber-900">
+                    ⟲ A day's scores, from the cloud
+                  </span>
+                  <input
+                    type="date"
+                    data-recover-date
+                    value={recoverDate}
+                    onChange={(e) => {
+                      setRecoverDate(e.target.value);
+                      setPreview(null);
+                    }}
+                    className="rounded border border-amber-300 px-2 py-1 text-sm"
+                  />
+                  <button
+                    data-recover-look
+                    onClick={() => lookAtDay(recoverDate)}
+                    className="rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700"
+                  >
+                    Show me what's up there
+                  </button>
+                </div>
+                <div className="mt-1 text-xs text-amber-800">
+                  Nothing can delete a logged score, so a day that vanished
+                  from this device is still in the cloud.{" "}
+                  <b>
+                    This reads one date only. It cannot change any other day,
+                    and it never removes anything.
+                  </b>
+                </div>
+                {preview && (
+                  <div className="mt-2 rounded border border-amber-200 bg-white p-2">
+                    <table className="w-full border-collapse text-xs">
+                      <thead>
+                        <tr className="text-left text-slate-500">
+                          <th className="py-1 pr-2">Child</th>
+                          <th className="py-1 pr-2">Goal</th>
+                          <th className="py-1 pr-2 text-right">In the cloud</th>
+                          <th className="py-1 pr-2 text-right">Here now</th>
+                          <th className="py-1 pr-2">Logged by</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {preview.rows.map((e, i) => {
+                          const st = students.find((x) => x.id === e.student_id);
+                          const goal = st?.goals.find((g) => g.id === e.goal_id);
+                          const here = st?.data?.[e.goal_id]?.[preview.date];
+                          const same = here === e.value;
+                          return (
+                            <tr key={i} data-preview-row className="border-t border-slate-100">
+                              <td className="py-1 pr-2">{st?.name ?? e.student_id}</td>
+                              <td className="py-1 pr-2">{goal?.label ?? e.goal_id}</td>
+                              <td className="py-1 pr-2 text-right font-semibold tabular-nums">
+                                {e.value}
+                                {e.correct != null && e.attempts != null
+                                  ? ` (${e.correct}/${e.attempts})`
+                                  : ""}
+                              </td>
+                              <td
+                                className={`py-1 pr-2 text-right tabular-nums ${
+                                  same ? "text-slate-400" : "font-semibold text-rose-700"
+                                }`}
+                              >
+                                {here === undefined ? "—" : here}
+                              </td>
+                              <td className="py-1 pr-2 text-slate-500">
+                                {e.para_name === MIRROR_NAME ? "me" : e.para_name}
+                                {e.note ? ` · 📝 ${e.note}` : ""}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button
+                        data-recover-merge
+                        onClick={mergeDay}
+                        className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+                      >
+                        Put these back
+                      </button>
+                      <button
+                        onClick={() => setPreview(null)}
+                        className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+                      >
+                        Leave it
+                      </button>
+                      <span className="text-xs text-slate-500">
+                        Anything in red differs from what this device has —
+                        putting them back replaces those with what was
+                        actually logged at the time.
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
               <span className="flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">
                 ⟳ Auto-syncs every 2 min

@@ -1,0 +1,166 @@
+import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+const BASE = "http://localhost:4403/App/";
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ FAIL: " + m); } };
+
+/**
+ * The schedule board has to put the whole class on the wall.
+ *
+ * It used to be capped at max-w-6xl and centred, so a SMART board
+ * showed a 1152px strip with a third of the screen empty beside it —
+ * and, because the table sized itself to its content, the last children
+ * were off the right-hand edge behind a scrollbar nobody standing at a
+ * wall is going to drag.
+ */
+const NAMES = ["Arlo","Bree","Cass","Dev","Esme","Finn","Gus","Hana","Iris","Jude","Kai","Lena","Moss"];
+// The longest labels from a real week: these are what pushed the old
+// board off the side of the screen.
+const LONG = [
+  "Recess - Kristen Brings Back at 10:05",
+  "Take Casey to Lunch and Then 3rd Specials",
+  "Specials/Pick Up Casey from Lunch",
+  "Backpack to Class/Morn. Meet.",
+  "Put in Activity Chair",
+  "Gait Trainer/Floor",
+];
+const bigRoom = {
+  pin: "1234",
+  paras: ["Dana"],
+  pushedAt: new Date().toISOString(),
+  students: NAMES.map((n, i) => ({
+    id: `s${i}`, name: n, teacher: ["Ms. Bell — B2", "Mr. Ortiz", "Ms. Hargrove"][i % 3], goals: [],
+  })),
+  schedule: {
+    date: new Date().toISOString().slice(0, 10),
+    blocks: NAMES.flatMap((n, i) => [
+      { time: "9:00–9:30", student: n, activity: LONG[i % LONG.length], staff: "Dana", service: "INT-R" },
+      { time: "9:30–10:00", student: n, activity: LONG[(i + 2) % LONG.length], staff: "Marco", service: "Gen Ed" },
+    ]),
+    staffColors: { Dana: "#bfdbfe", Marco: "#e9d5ff" },
+  },
+};
+
+const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+
+/** Open the board, optionally replacing the demo room first. */
+async function openBoard(width, height, room) {
+  const ctx = await browser.newContext({ viewport: { width, height } });
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
+  await p.addInitScript(() => sessionStorage.setItem("teacher-lock-skipped", "1"));
+  await p.goto(`${BASE}?demo=1#/board`);
+  await p.waitForTimeout(1500);
+  if (room) {
+    // ?demo=1 wipes the demo room on load, so a fixture has to go in
+    // after that; the board's own focus refetch picks it up.
+    await p.evaluate((r) => {
+      localStorage.setItem("demo-room", JSON.stringify(r));
+      window.dispatchEvent(new Event("focus"));
+    }, room);
+    await p.waitForTimeout(1200);
+  }
+  return { p, ctx };
+}
+
+const measure = (p) =>
+  p.evaluate(() => {
+    const t = document.querySelector("table");
+    const wrap = t.parentElement;
+    const ths = [...t.querySelectorAll("thead th")];
+    const cells = [...t.querySelectorAll("tbody td")];
+    const kidW = ths.slice(1, -1).map((x) => Math.round(x.getBoundingClientRect().width));
+    return {
+      view: document.documentElement.clientWidth,
+      wrap: wrap.clientWidth,
+      sideways: wrap.scrollWidth - wrap.clientWidth,
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      kids: kidW.length,
+      kidW,
+      font: parseFloat(getComputedStyle(t).fontSize),
+      spill: cells.filter((c) => c.scrollWidth > c.clientWidth + 1).length,
+      names: ths.slice(1, -1).map((x) => x.textContent.trim()),
+    };
+  });
+
+console.log("— The board uses the whole wall —");
+{
+  const { p, ctx } = await openBoard(1920, 1080);
+  const m = await measure(p);
+  ok(m.wrap > m.view * 0.95, `the grid spans the screen (${m.wrap} of ${m.view})`);
+  ok(m.sideways === 0, "with nothing hidden off the side");
+  ok(m.page === 0, "and no sideways scroll on the page either");
+  await ctx.close();
+}
+
+console.log("— A full class fits, long labels and all —");
+{
+  const { p, ctx } = await openBoard(1920, 1080, bigRoom);
+  const m = await measure(p);
+  ok(m.kids === NAMES.length, `all ${NAMES.length} children have a column (${m.kids})`);
+  ok(m.sideways === 0 && m.page === 0, "and every one of them is on the screen");
+  ok(m.spill === 0, "no cell's text spills out of it");
+  ok(new Set(m.kidW).size === 1, `the children share the width equally (${m.kidW[0]}px each)`);
+  // The header cell carries the gen-ed teacher under the name, so this
+  // matches on the start of it rather than the whole thing.
+  ok(NAMES.every((n) => m.names.some((h) => h.startsWith(n))),
+     `every name is drawn, the last one included (${m.names[m.names.length - 1].split("\n")[0]})`);
+  await ctx.close();
+}
+
+console.log("— The type is sized to the screen, not to the class list —");
+let wallFont = 0, laptopFont = 0;
+{
+  const { p, ctx } = await openBoard(1920, 1080, bigRoom);
+  wallFont = (await measure(p)).font;
+  await ctx.close();
+}
+{
+  const { p, ctx } = await openBoard(1366, 768, bigRoom);
+  const m = await measure(p);
+  laptopFont = m.font;
+  ok(m.sideways === 0 && m.page === 0, "a laptop fits the same class without scrolling");
+  ok(m.spill === 0, "and still without spilling");
+  await ctx.close();
+}
+ok(wallFont > laptopFont,
+   `the wall gets bigger type than the laptop (${wallFont}px vs ${laptopFont}px)`);
+ok(laptopFont >= 9, `and the small end stays legible (${laptopFont}px)`);
+
+console.log("— A smaller class gets more room, not more empty space —");
+{
+  const { p, ctx } = await openBoard(1920, 1080);
+  const few = await measure(p);
+  const { p: p2, ctx: ctx2 } = await openBoard(1920, 1080, bigRoom);
+  const many = await measure(p2);
+  ok(few.kidW[0] > many.kidW[0],
+     `nine children get wider columns than thirteen (${few.kidW[0]} vs ${many.kidW[0]})`);
+  ok(few.font >= many.font, `and at least as large type (${few.font} vs ${many.font})`);
+  await ctx.close();
+  await ctx2.close();
+}
+
+console.log("— On a phone it gives up and scrolls, which is the honest answer —");
+{
+  // The board link gets opened on phones too — the office checking
+  // where a child is. Thirteen equal columns on a handset would be
+  // thirteen unreadable slivers, so under the legibility floor the
+  // grid goes back to natural widths.
+  const { p, ctx } = await openBoard(390, 780, bigRoom);
+  const m = await p.evaluate(() => {
+    const t = document.querySelector("table");
+    const wrap = t.parentElement;
+    return {
+      fixed: getComputedStyle(t).tableLayout,
+      sideways: wrap.scrollWidth - wrap.clientWidth,
+      font: parseFloat(getComputedStyle(t).fontSize),
+    };
+  });
+  ok(m.fixed !== "fixed", "it stops forcing the columns to fit");
+  ok(m.sideways > 0, "and scrolls sideways instead of shrinking to nothing");
+  ok(m.font >= 12, `with type still worth reading (${m.font}px)`);
+  await ctx.close();
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+await browser.close();
+process.exit(fail ? 1 : 0);

@@ -1,6 +1,32 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ABSENT_COLOR, textOn } from "../lib/colors";
 import { fmtTime, layoutBoard } from "../lib/board";
+
+/**
+ * How big the type can be when every child has to fit across the width.
+ *
+ * Picked from the width one column actually gets, not from how many
+ * children there are: the same class on a laptop and on a SMART board
+ * should look like the same board, just larger, and a rule counting
+ * heads would give the wall the laptop's tiny type.
+ */
+function fontFor(perCol: number): { base: number; sub: number } {
+  const base =
+    perCol >= 170 ? 15 : perCol >= 140 ? 14 : perCol >= 115 ? 13 : perCol >= 95 ? 12 : perCol >= 80 ? 11 : perCol >= 66 ? 10 : 9;
+  return { base, sub: Math.max(8, base - 2) };
+}
+
+/** The two time columns' width, which is not shared out. */
+const TIME_W = 66;
+
+/**
+ * Below this, a column is too narrow to read and fitting stops being a
+ * kindness. The board link opens on phones too — someone in the office
+ * checking where a child is — and thirteen equal columns on a handset
+ * is thirteen slivers. Under the floor it goes back to natural widths
+ * and scrolls, which is the honest answer on a screen that small.
+ */
+const MIN_COL = 64;
 
 /** The shape the grid needs from a pushed schedule block. */
 export interface GridBlock {
@@ -23,6 +49,13 @@ export interface GridBlock {
  * `dense` is the only real difference: the board hangs on a wall and the
  * para page lives on a phone, so the phone gets tighter type and padding
  * while the structure stays identical.
+ *
+ * `fit` is the other. On a wall the whole class must be on the screen at
+ * once — a board you have to scroll sideways to find a child on is not
+ * doing its job — so every column shares the width equally and the type
+ * shrinks to whatever makes that true. A phone cannot honour that: nine
+ * equal columns on a handset is nine unreadable slivers, so it keeps the
+ * natural widths and scrolls.
  */
 export function ScheduleGrid({
   blocks,
@@ -30,6 +63,7 @@ export function ScheduleGrid({
   colors,
   absentNames,
   dense = false,
+  fit = false,
 }: {
   blocks: GridBlock[];
   /** Column order — the roster, so a child with nothing today still gets
@@ -39,6 +73,8 @@ export function ScheduleGrid({
   colors: Record<string, string>;
   absentNames: Set<string>;
   dense?: boolean;
+  /** Share the width out so everyone fits, instead of scrolling. */
+  fit?: boolean;
 }) {
   // Ticks so the "now" band follows the day. Half-hourly is what the band
   // marks, but a 30s tick keeps it honest near the boundary.
@@ -48,7 +84,31 @@ export function ScheduleGrid({
     return () => clearInterval(t);
   }, []);
 
+  // What the board is actually given to draw in. Measured rather than
+  // assumed, so the wall and the laptop each get type sized to their
+  // own width instead of one of them inheriting the other's.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!fit) return;
+    const el = wrapRef.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit]);
+
   const cols = students.map((s) => s.name);
+  const perCol = cols.length
+    ? Math.max(1, (width - TIME_W * 2) / cols.length)
+    : 0;
+  // Fitting is what the caller asked for, `fitting` is whether it can
+  // actually be done here. Before the first measurement it is assumed
+  // to be on — a board that flashes scrollable and then snaps to fit
+  // reads as broken.
+  const fitting = fit && (width === 0 || perCol >= MIN_COL);
+  const font = fitting && width > 0 ? fontFor(perCol) : { base: 13, sub: 11 };
   const teacherOf: Record<string, string | undefined> = Object.fromEntries(
     students.map((s) => [s.name, s.teacher]),
   );
@@ -60,13 +120,37 @@ export function ScheduleGrid({
     row.from < halfStart + 30 && row.to > halfStart;
 
   const pad = dense ? "p-1" : "p-1.5";
-  const timeCell = `whitespace-nowrap border border-slate-200 ${pad} text-center tabular-nums`;
+  // With a fixed width the time column can wrap onto two lines rather
+  // than force the table wider than the screen.
+  const timeCell = `border border-slate-200 ${pad} text-center tabular-nums ${
+    fitting ? "" : "whitespace-nowrap"
+  }`;
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-300 bg-white">
+    <div
+      ref={wrapRef}
+      className={`rounded-lg border border-slate-300 bg-white ${
+        fitting ? "overflow-x-hidden" : "overflow-x-auto"
+      }`}
+    >
       <table
-        className={`w-full border-collapse ${dense ? "text-[10px]" : "text-xs"}`}
+        className={`w-full border-collapse ${
+          fitting ? "table-fixed" : dense ? "text-[10px]" : "text-xs"
+        }`}
+        style={fitting ? { fontSize: font.base } : undefined}
       >
+        {/* Fixed layout plus widths only on the time columns: the rest
+            of the table divides what is left equally between the
+            children, which is what puts the whole class on the wall. */}
+        {fitting && (
+          <colgroup>
+            <col style={{ width: TIME_W }} />
+            {cols.map((c) => (
+              <col key={c} />
+            ))}
+            <col style={{ width: TIME_W }} />
+          </colgroup>
+        )}
         <thead>
           <tr className="bg-slate-800 text-white">
             <th className={`sticky left-0 z-10 border border-slate-700 bg-slate-800 ${pad}`}>
@@ -76,16 +160,21 @@ export function ScheduleGrid({
               <th
                 key={c}
                 className={`border border-slate-700 ${pad} ${
-                  absentNames.has(c) ? "text-slate-400 line-through" : ""
-                }`}
+                  fitting ? "break-words" : ""
+                } ${absentNames.has(c) ? "text-slate-400 line-through" : ""}`}
               >
                 {c}
                 {absentNames.has(c) ? " · abs" : ""}
                 {teacherOf[c] && (
                   <div
-                    className={`font-normal text-slate-300 ${
-                      dense ? "text-[9px]" : "text-[10px]"
-                    }`}
+                    className={
+                      fitting
+                        ? "font-normal text-slate-300"
+                        : `font-normal text-slate-300 ${
+                            dense ? "text-[9px]" : "text-[10px]"
+                          }`
+                    }
+                    style={fitting ? { fontSize: font.sub } : undefined}
                   >
                     {teacherOf[c]}
                   </div>
@@ -134,7 +223,11 @@ export function ScheduleGrid({
                       // gives the cell its real height, and the block then
                       // stretches to fill it rather than floating as a
                       // chip with dead space around it.
-                      className={`h-px border border-slate-200 ${dense ? "p-0.5" : "p-1"} text-center align-middle leading-tight`}
+                      className={`h-px border border-slate-200 ${
+                        dense ? "p-0.5" : "p-1"
+                      } text-center align-middle leading-tight ${
+                        fitting ? "overflow-hidden" : ""
+                      }`}
                     >
                       <div className="flex h-full flex-col gap-1">
                         {cell.blocks.map((b, i) => {
@@ -158,12 +251,23 @@ export function ScheduleGrid({
                                   : undefined
                               }
                             >
-                              <div className="font-semibold">{b.activity}</div>
+                              <div
+                                className={`font-semibold ${
+                                  fitting ? "break-words hyphens-auto" : ""
+                                }`}
+                              >
+                                {b.activity}
+                              </div>
                               {(b.staff || b.service) && !out && (
                                 <div
-                                  className={`opacity-80 ${
-                                    dense ? "text-[9px]" : "text-[10px]"
-                                  }`}
+                                  className={
+                                    fitting
+                                      ? "break-words opacity-80"
+                                      : `opacity-80 ${
+                                          dense ? "text-[9px]" : "text-[10px]"
+                                        }`
+                                  }
+                                  style={fitting ? { fontSize: font.sub } : undefined}
                                 >
                                   {b.service ? `${b.service} · ` : ""}
                                   {b.staff}

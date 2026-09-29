@@ -92,7 +92,10 @@ export function ScheduleBoard() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl p-3">
+    // No max width: this is a wall, and a board centred inside 1152px
+    // left a third of a SMART board empty while the class scrolled off
+    // the side of it.
+    <div className="w-full px-2 py-2">
       <header className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-xl font-bold">
           🗓 Today's Schedule{" "}
@@ -126,6 +129,7 @@ export function ScheduleBoard() {
           students={room.students}
           colors={colors}
           absentNames={absentNames}
+          fit
         />
       )}
     </div>

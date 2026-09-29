@@ -85,9 +85,34 @@ unmounts on close and a para opens the same one all day.
 
 `ScheduleGrid` draws today's schedule as students × time, and both the
 view-only board and the para page's "Everyone" tab render it — same
-columns, staff colours, absent blackout and current-half-hour band, with
-`dense` the only difference (a phone, not a wall). A change to how the
-day is displayed belongs in that component, not in either screen.
+columns, staff colours, absent blackout and current-half-hour band. A
+change to how the day is displayed belongs in that component, not in
+either screen.
+
+Two props separate the wall from the phone:
+
+- `dense` is type and padding — a phone, not a wall.
+- **`fit` is "the whole class must be on the screen at once".** The
+  board passes it. A wall board you have to drag sideways to find a
+  child on is not doing its job, so the table goes `table-fixed` with
+  widths only on the two time columns, and the children divide what is
+  left equally. `ScheduleBoard` has **no max width** for the same
+  reason: capped at `max-w-6xl` it drew a 1152px strip with a third of
+  a SMART board empty beside it while the last children sat off the
+  right-hand edge.
+- **The type is sized from the measured column width, not the head
+  count** (`fontFor`, via a `ResizeObserver`). The same class on a
+  laptop and on a SMART board should be the same board, larger — a rule
+  counting children would hand the wall the laptop's tiny type. Before
+  the first measurement it assumes fitting works: a board that flashes
+  scrollable and then snaps reads as broken.
+- **Under `MIN_COL` it gives up and scrolls.** The board link gets
+  opened on phones too, and thirteen equal columns on a handset is
+  thirteen slivers. `fit` is what the caller asked for; `fitting` is
+  whether it can honestly be done at this width.
+- With fixed widths nothing may push a column wider than its share, so
+  the cells wrap (`break-words`) and the time columns stop being
+  `whitespace-nowrap`.
 
 ## Test schedules park the real week
 

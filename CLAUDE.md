@@ -301,6 +301,52 @@ for each category.
   interrupting someone halfway costs nothing, and they can send part of
   a rubric and finish later.
 
+## Two tabs used to eat each other's work
+
+This destroyed a day of real scores, so it is worth the space.
+
+Every tab holds the whole store in memory and `persist` writes ALL of
+it to local storage on any change. A second tab — the parent report,
+the rubrics page, the board, anything opened in a new tab and left
+there — is a snapshot of the moment it opened. The instant anything
+makes it write, that snapshot lands on top of everything the working
+tab has done since.
+
+**Nothing has to be clicked.** `useAutoSync` pulls every two minutes
+and on focus, then stamps `setLastAutoSyncAt`, which is a store change
+like any other. A background tab is a timer counting down to
+overwriting the day.
+
+The symptom is precise and worth recognising: **one day disappears and
+no other, from every source at once.** Anything entered before the
+second tab opened is in both copies and survives; everything entered
+after it exists only in the working tab and does not. It looks like
+deletion and it is not — nothing deleted anything.
+
+`crossTab.ts` fixes it by reading storage back before writing:
+
+- `watchOtherTabs()` runs in `main.tsx` before React and rehydrates on
+  the `storage` event (which fires in every tab except the one that
+  wrote — exactly the tabs now out of date), on focus, and on becoming
+  visible.
+- **`useAutoSync`'s pull awaits `syncFromStorage()` first**, because
+  the two-minute tick writes from a background tab that no focus event
+  ever reaches.
+- `lastSeen` stops two tabs bouncing the same bytes back and forth
+  forever.
+
+It is still last-writer-wins between two tabs typed into in the same
+second, which nobody does. What it ends is an idle tab silently
+reverting an afternoon.
+
+**Scores survive this anyway, and that is the thing to remember when it
+happens again.** The `entries` table is append-only and insert-only —
+no code path deletes a row — so every score anyone logged is still
+there. "⟲ Put a day's scores back" in the Para sync panel reads one
+whole date and merges all of it, including the teacher's own mirrored
+scores, which the ordinary pull skips on purpose. It only adds; it
+never clears.
+
 ## Notes are written on both sides now
 
 A para has always been able to put a line beside a score — "refused

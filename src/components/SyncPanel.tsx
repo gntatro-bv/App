@@ -8,6 +8,7 @@ import {
   UPGRADE_SQL,
   encodeBoardLink,
   encodeParaLink,
+  fetchEntriesForDate,
   fetchEntriesSince,
   fetchTeacherBackup,
   deleteRoom,
@@ -15,7 +16,7 @@ import {
   pushRoomState,
   pushTeacherBackup,
 } from "../lib/sync";
-import { fmtWhen } from "../lib/days";
+import { fmtWhen, todayISO } from "../lib/days";
 import type { PersistedState } from "../state/usePlanStore";
 import { usePushRoom } from "../state/usePushRoom";
 
@@ -46,6 +47,7 @@ export function SyncPanel() {
   const [anonKey, setAnonKey] = useState(syncConfig?.anonKey ?? "");
   const [pin, setPin] = useState(syncConfig?.pin ?? "");
   const [status, setStatus] = useState("");
+  const [recoverDate, setRecoverDate] = useState(() => todayISO());
   const { buildRoomState, pushPhotos, dropPhotos, blocked } = usePushRoom();
 
 
@@ -107,6 +109,57 @@ export function SyncPanel() {
       setStatus(`Restored from the ${fmtWhen(backup.savedAt)} backup. ✓`);
     } catch (err) {
       setStatus(`Restore failed: ${err instanceof Error ? err.message : "error"}`);
+    }
+  };
+
+  /**
+   * Put a day's scores back from the cloud.
+   *
+   * The entries table is append-only and insert-only — nothing in the
+   * app can delete a row from it — so every score anyone entered on a
+   * given day is still up there even if this device's copy of it is
+   * not. The ordinary pull cannot bring them back: it asks only for
+   * rows newer than the last one merged, and it deliberately skips the
+   * teacher's own mirrored scores so they do not double up. This asks
+   * for one whole date and merges all of it, the teacher's own
+   * included.
+   *
+   * It only ever writes what the cloud holds; it clears nothing.
+   */
+  const recoverDay = async (date: string) => {
+    if (!syncConfig) return;
+    setStatus(`Looking for everything logged on ${date}…`);
+    try {
+      const rows = await fetchEntriesForDate(syncConfig, date);
+      if (rows.length === 0) {
+        setStatus(
+          `Nothing in the cloud for ${date}. If scores were entered on a device that was offline, they never reached it.`,
+        );
+        return;
+      }
+      const mine = rows.filter((e) => e.para_name === MIRROR_NAME).length;
+      const theirs = rows.length - mine;
+      if (
+        !confirm(
+          `Found ${rows.length} score${rows.length === 1 ? "" : "s"} for ${date} — ${mine} of mine, ${theirs} from paras.\n\nPut them back?\n\nThis only adds what the cloud has. Anything deliberately cleared on that date will come back too.`,
+        )
+      )
+        return setStatus("Recovery cancelled.");
+      // The mirror name is plumbing, not a person: blanking it leaves
+      // the score attributed to nobody, which is what a teacher-entered
+      // score looks like everywhere else.
+      applyParaEntries(
+        rows.map((e) =>
+          e.para_name === MIRROR_NAME ? { ...e, para_name: "" } : e,
+        ),
+      );
+      setStatus(
+        `Put back ${rows.length} score${rows.length === 1 ? "" : "s"} for ${date} (${mine} mine, ${theirs} from paras). ✓`,
+      );
+    } catch (err) {
+      setStatus(
+        `Recovery failed: ${err instanceof Error ? err.message : "error"}`,
+      );
     }
   };
 
@@ -386,6 +439,32 @@ export function SyncPanel() {
               >
                 📺 Copy schedule board link
               </button>
+              <div className="flex w-full flex-wrap items-center gap-2 rounded border border-amber-200 bg-amber-50/70 px-2 py-1.5">
+                <span className="text-sm font-medium text-amber-900">
+                  ⟲ Put a day's scores back
+                </span>
+                <input
+                  type="date"
+                  data-recover-date
+                  value={recoverDate}
+                  onChange={(e) => setRecoverDate(e.target.value)}
+                  className="rounded border border-amber-300 px-2 py-1 text-sm"
+                />
+                <button
+                  data-recover-go
+                  onClick={() => recoverDay(recoverDate)}
+                  className="rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700"
+                >
+                  Recover
+                </button>
+                <span className="w-full text-xs text-amber-800">
+                  Reads every score logged on that date — yours and the
+                  paras' — straight out of the cloud and merges them back.
+                  Nothing can delete those rows, so a day that vanished from
+                  this device is still up there. It only adds; it never
+                  clears.
+                </span>
+              </div>
               <span className="flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">
                 ⟳ Auto-syncs every 2 min
                 {lastAutoSyncAt ? ` · last ${lastAutoSyncAt}` : ""}

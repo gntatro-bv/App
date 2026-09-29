@@ -1346,8 +1346,14 @@ function ValueCell({
         note={note ?? ""}
         context={`${goal.label} · ${dateLabel}${by ? ` — ${by}` : ""}`}
         onSave={onNote}
+        // An invisible button is still a button: at opacity-0 this sat
+        // on the top-left corner of the cell's number box and swallowed
+        // clicks meant for it. It stays out of the way until the cell
+        // is actually hovered.
         className={`absolute left-0.5 top-0.5 text-[11px] leading-none ${
-          note ? "" : "opacity-0 focus:opacity-100 group-hover:opacity-40"
+          note
+            ? ""
+            : "pointer-events-none opacity-0 focus:pointer-events-auto focus:opacity-100 group-hover:pointer-events-auto group-hover:opacity-40"
         }`}
       />
       {trials && (

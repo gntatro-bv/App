@@ -54,6 +54,16 @@ export interface GoalDef {
   max: number;
   /** Timed-count goals: the window length in minutes (default 10). */
   windowMin?: number;
+  /**
+   * The IEP criterion — what "met" actually is, in the goal's own units.
+   *
+   * Separate from `max`, which is only how tall the graph is. Without
+   * it a parent reads "73%" with nothing to measure it against, and
+   * nobody can say whether that is most of the way there or already
+   * past. On a timed-count goal, where fewer is better, it is a
+   * ceiling: at most this many prompts.
+   */
+  target?: number;
   /** When true, this goal is hidden from the para page — only the teacher
    * enters scores for it (e.g. executive functioning). */
   teacherOnly?: boolean;

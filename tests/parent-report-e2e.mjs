@@ -69,6 +69,114 @@ console.log("— The teacher's own title is not invented —");
 ok(!/Ms\. Mr\./.test(body), "no 'Ms. Mr. Rivera'");
 ok(/Mr\. Rivera's class/.test(body), "the name is printed as it is stored in the staff list");
 
+console.log("— A score now has something to be measured against —");
+ok(await page.locator("[data-target-line]").count() > 0, "the goal line is drawn");
+ok(/goal:/.test(summary), "and named in the summary line");
+const targetGeom = await page.locator("[data-goal-section]").first().evaluate((el) => {
+  const line = el.querySelector("[data-target-line] line");
+  const dots = [...el.querySelectorAll("[data-goal-chart] circle")];
+  const label = el.querySelector("[data-target-line] text").textContent;
+  return { y: +line.getAttribute("y1"), ys: dots.map((d) => +d.getAttribute("cy")), label };
+});
+ok(/goal 80%/.test(targetGeom.label), `the line is labelled (${targetGeom.label})`);
+// Geometry, not luck: the demo's scores may all sit under the goal,
+// which is a fact about the child, not a bug. What must be true is
+// that the line is drawn at the target's own height on the scale.
+// PAD.t 8, inner height 92, target 80 of 100 → 8 + 92 - 73.6.
+ok(Math.abs(targetGeom.y - 26.4) < 0.5,
+   `it is drawn at the target's height on the scale (y=${targetGeom.y})`);
+ok(targetGeom.ys.some((y) => y > targetGeom.y),
+   "with the scores it is there to be compared against below it");
+
+console.log("— The dots are placed by date, not by turn —");
+const spacing = await page.locator("[data-goal-section]").first().evaluate((el) => {
+  const dots = [...el.querySelectorAll("[data-goal-chart] circle")];
+  const xs = dots.map((d) => +d.getAttribute("cx"));
+  const gaps = xs.slice(1).map((x, i) => Math.round((x - xs[i]) * 100) / 100);
+  const dates = dots.map((d) => d.querySelector("title").textContent.split(":")[0]);
+  return { gaps, xs, dates, n: dots.length };
+});
+ok(new Set(spacing.gaps).size > 1,
+   `the gaps between dots differ (${new Set(spacing.gaps).size} distinct widths across ${spacing.n} dots)`);
+ok(spacing.xs.every((x, i) => i === 0 || x >= spacing.xs[i - 1]),
+   "and they still run left to right in date order");
+const axis = await page.locator("[data-goal-chart]").first().evaluate((el) => {
+  const t = [...el.querySelectorAll("text")].map((x) => x.textContent);
+  return t.slice(-2);
+});
+ok(axis.length === 2 && axis[0] !== axis[1],
+   `the axis is labelled with the period's own dates (${axis.join(" – ")})`);
+
+console.log("— Page two carries the child's name —");
+const runner = await page.locator("[data-running-name]").first().innerText();
+ok(/Ava|[A-Z][a-z]+/.test(runner) && /·/.test(runner),
+   `a running header names the child and the period (${runner})`);
+ok(/Prepared/.test(await page.locator("thead").first().innerText()),
+   "and says when it was prepared");
+const onScreen = await page.locator("[data-report] > thead").first().evaluate(
+  (el) => getComputedStyle(el).display,
+);
+ok(onScreen === "none", "it is hidden on screen (it exists for the printer)");
+// The bug this guards: the base rule was written after the media
+// query, so the header was hidden on paper too. Every DOM assertion
+// still passed; only a printed page showed it. Emulating print media
+// is the cheap way to check what the printer will actually see.
+await page.emulateMedia({ media: "print" });
+const onPaper = await page.locator("[data-report] > thead").first().evaluate(
+  (el) => getComputedStyle(el).display,
+);
+ok(onPaper === "table-header-group",
+   `on paper it is a repeating table header, which is what puts the name on page two (${onPaper})`);
+await page.emulateMedia({ media: "screen" });
+
+console.log("— Everyone's reports in one run —");
+await page.goto(`${BASE}?demo=1#/data`);
+await page.waitForTimeout(1500);
+ok(await page.locator("[data-nav-all-reports]").count() === 1, "there is a link to it");
+await page.locator("[data-nav-all-reports]").click();
+await page.waitForTimeout(1600);
+const sheets = await page.locator("[data-report]").count();
+ok(sheets > 1, `every child gets a sheet (${sheets})`);
+const names = await page.locator("[data-running-name]").allInnerTexts();
+ok(new Set(names.map((n) => n.split(" ·")[0])).size === sheets,
+   "each with their own name in its running header");
+ok(/Print \d+/.test(await page.locator("[data-all-print]").innerText()),
+   "the print button says how many are going");
+
+console.log("— And who is in the run is a choice —");
+const firstName = names[0].split(" ·")[0];
+await page.locator(`[data-all-pick="${firstName}"]`).uncheck();
+await page.waitForTimeout(500);
+ok(await page.locator("[data-report]").count() === sheets - 1, "unticking a child drops their sheet");
+ok(await page.locator("[data-all-pick-all]").evaluate((el) => el.indeterminate),
+   "and All shows as partly selected");
+// It is indeterminate at this point, so a click means "all" first.
+await page.locator("[data-all-pick-all]").click();
+await page.waitForTimeout(400);
+ok(await page.locator("[data-report]").count() === sheets,
+   "clicking a partly-ticked All takes everyone back in");
+await page.locator("[data-all-pick-all]").click();
+await page.waitForTimeout(400);
+ok(await page.locator("[data-report]").count() === 0, "clicking it again empties the run");
+ok(await page.locator("[data-all-print]").isDisabled(), "and there is nothing to print");
+await page.locator("[data-all-pick-all]").check();
+await page.waitForTimeout(500);
+ok(await page.locator("[data-report]").count() === sheets, "and ticking it brings them all");
+
+console.log("— Each child starts on a fresh page —");
+await page.emulateMedia({ media: "print" });
+const breaks = await page.locator(".sheet").evaluateAll((els) =>
+  els.slice(1).map((e) => getComputedStyle(e).breakBefore),
+);
+ok(breaks.length === sheets - 1 && breaks.every((b) => b === "page"),
+   `every sheet after the first breaks to a new page (${[...new Set(breaks)].join()})`);
+const headsOnPaper = await page.locator("[data-report] > thead").evaluateAll((els) =>
+  els.map((e) => getComputedStyle(e).display),
+);
+ok(headsOnPaper.every((d) => d === "table-header-group"),
+   "and each child's own header repeats on their own pages");
+await page.emulateMedia({ media: "screen" });
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();
 process.exit(fail ? 1 : 0);

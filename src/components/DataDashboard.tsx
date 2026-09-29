@@ -55,6 +55,13 @@ export function DataDashboard() {
             </a>
           )}
           <a
+            href="#/reports"
+            data-nav-all-reports
+            className="rounded bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800"
+          >
+            👪 All parent reports
+          </a>
+          <a
             href="#/rubrics"
             data-nav-rubrics
             className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"

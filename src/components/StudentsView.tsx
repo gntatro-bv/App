@@ -403,6 +403,33 @@ function StudentCard({ student }: { student: Student }) {
                 }
                 className="w-16 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
               />
+              {/* The criterion, not the graph's ceiling. It is what the
+                  parent report measures a score against — without it a
+                  number on that page has no yardstick at all. */}
+              <label
+                className="flex shrink-0 items-center gap-1 whitespace-nowrap text-slate-500"
+                title={
+                  g.type === "count"
+                    ? "Target — the most prompts that still counts as met. Drawn as the goal line on the parent report; blank for no line."
+                    : "Target — the score that counts as met (the IEP criterion). Drawn as the goal line on the parent report; blank for no line."
+                }
+              >
+                🎯
+                <input
+                  type="number"
+                  data-goal-target={g.id}
+                  min={0}
+                  placeholder="—"
+                  value={g.target ?? ""}
+                  onChange={(e) => {
+                    const v = e.target.value.trim();
+                    setGoal(g.id, {
+                      target: v === "" ? undefined : Math.max(0, Number(v) || 0),
+                    });
+                  }}
+                  className="w-14 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
+                />
+              </label>
               <label
                 className="flex shrink-0 items-center gap-1 whitespace-nowrap text-slate-500"
                 title="Only I can enter scores — hides this goal from the para page (e.g. executive functioning)"

@@ -148,13 +148,23 @@ function demoStudents(): Student[] {
         : {
             ...seeded,
             goals: [
-              { id: `${seeded.id}-d1`, label: "Follows 2-step directions", type: "percent", max: 100 },
-              { id: `${seeded.id}-d2`, label: "Independent work minutes", type: "numeric", max: 20 },
+              { id: `${seeded.id}-d1`, label: "Follows 2-step directions", type: "percent", max: 100, target: 80 },
+              { id: `${seeded.id}-d2`, label: "Independent work minutes", type: "numeric", max: 20, target: 15 },
             ],
           };
     const name = NAMES[st.id] ?? st.name;
     const out: Student = {
       ...st,
+      // Every demo goal gets a criterion, or the parent report's goal
+      // line would only ever show on the two invented ones.
+      goals: st.goals.map((g) => ({
+        ...g,
+        target:
+          g.target ??
+          (g.type === "count"
+            ? Math.max(1, Math.round(g.max * 0.25))
+            : Math.round(g.max * 0.8)),
+      })),
       name,
       fullName: name,
       teacher: GEN_ED[st.id],

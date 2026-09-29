@@ -28,7 +28,7 @@ import { ParaEntry } from "./components/ParaEntry";
 import { ScheduleBoard } from "./components/ScheduleBoard";
 import { TeacherGate } from "./components/TeacherLock";
 import { BreakLog } from "./components/BreakLog";
-import { ParentReport } from "./components/ParentReport";
+import { AllReports, ParentReport } from "./components/ParentReport";
 import { DistrictReport } from "./components/DistrictReport";
 import { SchedulePrint } from "./components/SchedulePrint";
 import { DayPrint } from "./components/DayPrint";
@@ -165,6 +165,7 @@ export default function App() {
     return <SharedClassroom viewOnly />;
   if (route.startsWith("/room")) return <SharedClassroom />;
   if (route === "/breaks") return <BreakLog />;
+  if (route === "/reports") return <AllReports />;
   const reportMatch = route.match(/^\/report\/([^/]+)$/);
   if (reportMatch) return <ParentReport studentId={reportMatch[1]} />;
   const schedPrintMatch = route.match(/^\/schedule\/print(?:\/(\d{4}-\d{2}-\d{2}))?$/);

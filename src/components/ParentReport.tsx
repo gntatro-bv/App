@@ -121,7 +121,10 @@ export function ParentReport({ studentId }: { studentId: string }) {
         <p className="mb-5 text-sm text-slate-600">
           {quarter.label} · {formatDate(quarter.start)} –{" "}
           {formatDate(quarter.end)}
-          {teacherName && <> · Ms. {teacherName}'s class</>}
+          {/* The title belongs to whatever is typed in the staff list —
+              the report used to print "Ms." in front of every teacher's
+              name, which is wrong for most of them. */}
+          {teacherName && <> · {teacherName}'s class</>}
         </p>
 
         {student.goals.length === 0 && (
@@ -134,9 +137,7 @@ export function ParentReport({ studentId }: { studentId: string }) {
               key={g.id}
               goal={g}
               data={student.data?.[g.id] ?? {}}
-              trials={student.dataTrials?.[g.id] ?? {}}
               quarter={quarter}
-              studentName={student.name}
             />
           ))}
         </div>
@@ -144,7 +145,7 @@ export function ParentReport({ studentId }: { studentId: string }) {
         <p className="mt-6 border-t border-slate-200 pt-3 text-xs text-slate-500">
           Each dot is one practice session. Scores can bounce around day to
           day — the overall direction matters most. Questions? Reach out
-          anytime{teacherName ? ` — Ms. ${teacherName}` : ""}.
+          anytime{teacherName ? ` — ${teacherName}` : ""}.
         </p>
       </div>
     </div>
@@ -154,34 +155,28 @@ export function ParentReport({ studentId }: { studentId: string }) {
 function GoalReport({
   goal,
   data,
-  trials,
   quarter,
-  studentName,
 }: {
   goal: GoalDef;
   data: Record<string, number>;
-  trials: Record<string, { c: number; a: number }>;
   quarter: Quarter;
-  studentName: string;
 }) {
   const points = Object.entries(data)
     .filter(([d]) => d >= quarter.start && d <= quarter.end)
     .sort(([a], [b]) => (a < b ? -1 : 1));
-  // Sum the raw tallies behind the period's scores: "correct on 23 of 31
-  // trials" is stronger evidence than percentages alone.
-  const trialTotals = Object.entries(trials)
-    .filter(([d]) => d >= quarter.start && d <= quarter.end)
-    .reduce(
-      (acc, [, t]) => ({ c: acc.c + t.c, a: acc.a + t.a }),
-      { c: 0, a: 0 },
-    );
   const values = points.map(([, v]) => v);
   const isCount = goal.type === "count";
   const unit = goal.type === "percent" ? "%" : isCount ? " prompts" : "";
   const latest = values.length ? values[values.length - 1] : null;
   const first = values.length ? values[0] : null;
-  const avg = values.length
-    ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10
+  // How many times a goal was practised is not what a parent came to
+  // read, and a count invites the wrong conversation — the picture is
+  // the direction of travel and where the child is now. So: the graph,
+  // then the last five scores averaged, which is recent enough to mean
+  // something today and wide enough to ride out one bad morning.
+  const last5 = values.slice(-5);
+  const avg5 = last5.length
+    ? Math.round((last5.reduce((a, b) => a + b, 0) / last5.length) * 10) / 10
     : null;
   // For timed prompt counts, DOWN is progress — flip the trend language.
   const trend =
@@ -200,43 +195,34 @@ function GoalReport({
       : null;
 
   return (
-    <section style={{ breakInside: "avoid" }}>
-      <h2 className="text-base font-bold">{goal.label}</h2>
-      <p className="mb-2 text-sm text-slate-600">
-        {values.length === 0 ? (
-          <>No practice data collected in this period yet.</>
-        ) : (
-          <>
-            {isCount ? (
-              <>
-                Timed {values.length} time{values.length === 1 ? "" : "s"} (
-                {goal.windowMin ?? 10}-minute window). Latest:{" "}
-              </>
-            ) : (
-              <>
-                {studentName} practiced this {values.length} time
-                {values.length === 1 ? "" : "s"}. Latest score:{" "}
-              </>
-            )}
+    <section data-goal-section={goal.id} style={{ breakInside: "avoid" }}>
+      <h2 className="mb-2 text-base font-bold">{goal.label}</h2>
+      {values.length === 0 ? (
+        <p className="text-sm text-slate-600">
+          No practice data collected in this period yet.
+        </p>
+      ) : (
+        <>
+          <GoalChart points={points} max={goal.max} unit={unit} />
+          <p data-goal-summary className="mt-2 text-sm text-slate-600">
+            {isCount && <>{goal.windowMin ?? 10}-minute window · </>}
+            Latest:{" "}
             <b>
               {latest}
               {unit}
             </b>{" "}
-            · average {avg}
-            {unit}
-            {trialTotals.a > 0 && (
-              <>
-                {" "}
-                · correct on <b>{trialTotals.c}</b> of{" "}
-                <b>{trialTotals.a}</b> counted trials
-              </>
-            )}
+            ·{" "}
+            {last5.length === values.length
+              ? "average so far"
+              : `average of the last ${last5.length}`}
+            :{" "}
+            <b data-goal-avg>
+              {avg5}
+              {unit}
+            </b>
             {trend && <> · {trend}</>}
-          </>
-        )}
-      </p>
-      {values.length > 0 && (
-        <GoalChart points={points} max={goal.max} unit={unit} />
+          </p>
+        </>
       )}
     </section>
   );
@@ -265,6 +251,7 @@ function GoalChart({
 
   return (
     <svg
+      data-goal-chart
       viewBox={`0 0 ${W} ${H}`}
       className="w-full max-w-xl"
       role="img"

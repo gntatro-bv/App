@@ -293,6 +293,37 @@ and nothing that starts a different conversation.
   it does not have, and it never names a count above five.
 - **No invented titles.** The teacher's name prints exactly as the staff
   list has it. The report used to put "Ms." in front of it.
+- **A score needs something to be measured against.** `GoalDef.target`
+  is the IEP criterion — separate from `max`, which is only how tall
+  the graph is — set on the goal row in Students (🎯) and drawn as a
+  dashed green goal line, under the data so it never hides a dot. On a
+  timed-count goal it is a ceiling: "no more than 3 prompts". Blank
+  means no line, so nothing is invented for a goal that has no
+  criterion written yet.
+- **The x axis is time, not the order the scores arrived.** Evenly
+  spaced dots made three quiet weeks look like three consecutive days
+  and gave the line a slope that was really a fact about when somebody
+  had a clipboard. Each dot now sits on its own date across the whole
+  period, and the axis is labelled with the period's own start and end
+  — with dots placed by date, a label anywhere else sits under empty
+  space.
+- **Every printed page carries the child's name**, via a `<thead>` that
+  the printer repeats, which is why each report is wrapped in a
+  one-cell table. A `position: fixed` banner would sit on top of page
+  two's content in Chrome. A loose second sheet of somebody's scores
+  with no name on it is a filing problem before it is anything else.
+- **`#/reports` prints the whole class**, one child per sheet, each
+  starting on a fresh page, with a tick list for who is included. It
+  deliberately offers no "Since IEP" period: that means a different
+  span for every child, and one printout cannot honestly claim nine
+  different date ranges under one heading.
+
+**Check the print with a PDF, not the DOM.** `.running-head` was hidden
+on paper for a while because its base rule was written AFTER the media
+query and won at equal specificity. Every DOM assertion passed. Reading
+a `page.pdf()` back showed it instantly. The suite now asserts computed
+styles under `emulateMedia({ media: "print" })`, which is the cheap
+version of the same check.
 
 ## Verify by driving the app
 

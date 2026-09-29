@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import type { GoalDef } from "../types";
+import type { GoalDef, Student } from "../types";
 import { todayISO } from "../lib/days";
 import { formatDate, parseISO } from "../lib/scheduling";
 
@@ -35,9 +35,57 @@ export function quartersOf(
   return out;
 }
 
+/** The periods a report can be scoped to, newest machinery first. */
+function periodsFor(
+  calendar: { termStart: string; termEnd: string; quarterEnds: string[]; esyStart?: string; esyEnd?: string },
+  iepDate: string | undefined,
+  today: string,
+): Quarter[] {
+  return [
+    ...quartersOf(calendar.termStart, calendar.termEnd, calendar.quarterEnds),
+    // ESY shows up as its own period once its dates are set in Date Input.
+    ...(calendar.esyStart && calendar.esyEnd
+      ? [{ label: "ESY", start: calendar.esyStart, end: calendar.esyEnd }]
+      : []),
+    // Annual-review scope: everything from the student's IEP date to today.
+    ...(iepDate
+      ? [
+          {
+            label: `Since IEP (${formatDate(iepDate)})`,
+            start: iepDate,
+            end: today,
+          },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * Print rules shared by the single report and the whole-class run.
+ *
+ * The running header is a real `<thead>` rather than a fixed-position
+ * banner, because a fixed banner sits on top of page two's content in
+ * Chrome while a table header is repeated by the printer itself. That
+ * is the whole reason each report is wrapped in a one-cell table: a
+ * loose second sheet of somebody's scores with no name on it is a
+ * filing problem before it is anything else.
+ */
+// The base rule goes FIRST: an unconditional rule written after a
+// media query beats it at equal specificity, which is how the running
+// header ended up hidden on paper as well as on screen — invisible in
+// the DOM test and obvious the moment a PDF was read back.
+const PRINT_CSS = `
+.running-head { display: none; }
+@media print {
+  @page { size: letter portrait; margin: 0.6in; }
+  .running-head { display: table-header-group; }
+  .sheet + .sheet { break-before: page; }
+}
+`;
+
 /**
  * A parent-friendly progress printout for one student: plain language,
- * one chart per goal, scoped to a chosen quarter. Print → Save as PDF.
+ * one chart per goal, scoped to a chosen period. Print → Save as PDF.
  */
 export function ParentReport({ studentId }: { studentId: string }) {
   const student = usePlanStore((s) =>
@@ -46,23 +94,7 @@ export function ParentReport({ studentId }: { studentId: string }) {
   const calendar = usePlanStore((s) => s.calendar);
   const staff = usePlanStore((s) => s.staff);
   const today = todayISO();
-  const quarters = [
-    ...quartersOf(calendar.termStart, calendar.termEnd, calendar.quarterEnds),
-    // ESY shows up as its own period once its dates are set in Date Input.
-    ...(calendar.esyStart && calendar.esyEnd
-      ? [{ label: "ESY", start: calendar.esyStart, end: calendar.esyEnd }]
-      : []),
-    // Annual-review scope: everything from the student's IEP date to today.
-    ...(student?.iepDate
-      ? [
-          {
-            label: `Since IEP (${formatDate(student.iepDate)})`,
-            start: student.iepDate,
-            end: today,
-          },
-        ]
-      : []),
-  ];
+  const quarters = periodsFor(calendar, student?.iepDate, today);
   const [qi, setQi] = useState(() => {
     const i = quarters.findIndex((q) => today >= q.start && today <= q.end);
     return i >= 0 ? i : 0;
@@ -83,8 +115,7 @@ export function ParentReport({ studentId }: { studentId: string }) {
 
   return (
     <div className="mx-auto max-w-2xl p-4 print:max-w-none print:p-0">
-      {/* Reports read better upright. */}
-      <style>{`@media print { @page { size: letter portrait; margin: 0.6in; } }`}</style>
+      <style>{PRINT_CSS}</style>
 
       <header className="mb-4 flex flex-wrap items-center justify-between gap-2 no-print">
         <a
@@ -105,6 +136,13 @@ export function ParentReport({ studentId }: { studentId: string }) {
               </option>
             ))}
           </select>
+          <a
+            href="#/reports"
+            data-nav-all-reports
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+          >
+            👪 Everyone's
+          </a>
           <button
             onClick={() => window.print()}
             className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
@@ -115,40 +153,214 @@ export function ParentReport({ studentId }: { studentId: string }) {
       </header>
 
       <div className="rounded-lg border border-slate-200 bg-white p-6 print:border-0 print:p-0">
-        <h1 className="text-2xl font-bold">
-          {student.name}'s Progress Update
-        </h1>
-        <p className="mb-5 text-sm text-slate-600">
-          {quarter.label} · {formatDate(quarter.start)} –{" "}
-          {formatDate(quarter.end)}
-          {/* The title belongs to whatever is typed in the staff list —
-              the report used to print "Ms." in front of every teacher's
-              name, which is wrong for most of them. */}
-          {teacherName && <> · {teacherName}'s class</>}
-        </p>
-
-        {student.goals.length === 0 && (
-          <p className="text-slate-500">No goals set up yet.</p>
-        )}
-
-        <div className="flex flex-col gap-6">
-          {student.goals.map((g) => (
-            <GoalReport
-              key={g.id}
-              goal={g}
-              data={student.data?.[g.id] ?? {}}
-              quarter={quarter}
-            />
-          ))}
-        </div>
-
-        <p className="mt-6 border-t border-slate-200 pt-3 text-xs text-slate-500">
-          Each dot is one practice session. Scores can bounce around day to
-          day — the overall direction matters most. Questions? Reach out
-          anytime{teacherName ? ` — ${teacherName}` : ""}.
-        </p>
+        <ReportSheet student={student} quarter={quarter} teacherName={teacherName} />
       </div>
     </div>
+  );
+}
+
+/**
+ * Every child's report in one run, so report season is one trip to the
+ * printer instead of nine.
+ *
+ * Each child is its own sheet and its own running header, and each
+ * starts on a fresh page — two children on one page is not a report you
+ * can hand to either family.
+ */
+export function AllReports() {
+  const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
+  const calendar = usePlanStore((s) => s.calendar);
+  const staff = usePlanStore((s) => s.staff);
+  const today = todayISO();
+  const teacherName = staff.find((s) => s.isTeacher)?.name ?? "";
+  // One period for the whole run, and it cannot be per-child: "Since
+  // IEP" means a different span for every child, so it is left out here
+  // rather than quietly meaning nine different things on one printout.
+  const quarters = periodsFor(calendar, undefined, today);
+  const [qi, setQi] = useState(() => {
+    const i = quarters.findIndex((q) => today >= q.start && today <= q.end);
+    return i >= 0 ? i : 0;
+  });
+  const quarter = quarters[Math.min(qi, quarters.length - 1)];
+  const [picked, setPicked] = useState<string[]>(() => students.map((s) => s.id));
+  const chosen = students.filter((s) => picked.includes(s.id));
+
+  return (
+    <div className="mx-auto max-w-2xl p-4 print:max-w-none print:p-0">
+      <style>{PRINT_CSS}</style>
+
+      <div className="no-print">
+        <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-bold">Progress updates</h1>
+            <p className="text-xs text-slate-500">
+              Every child, one after another, each starting on its own page.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <a
+              href="#/data"
+              className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+            >
+              ← Data Tracker
+            </a>
+            <select
+              data-all-period
+              value={qi}
+              onChange={(e) => setQi(Number(e.target.value))}
+              className="rounded border border-slate-300 px-2 py-1.5 text-sm"
+            >
+              {quarters.map((q, i) => (
+                <option key={i} value={i}>
+                  {q.label}
+                </option>
+              ))}
+            </select>
+            <button
+              data-all-print
+              disabled={chosen.length === 0}
+              onClick={() => window.print()}
+              className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:bg-slate-300"
+            >
+              🖨 Print {chosen.length}
+            </button>
+          </div>
+        </header>
+
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm">
+          <label className="flex items-center gap-1 font-medium">
+            <input
+              type="checkbox"
+              data-all-pick-all
+              checked={picked.length === students.length}
+              ref={(el) => {
+                if (el)
+                  el.indeterminate =
+                    picked.length > 0 && picked.length < students.length;
+              }}
+              onChange={(e) =>
+                setPicked(e.target.checked ? students.map((s) => s.id) : [])
+              }
+              className="h-4 w-4 accent-indigo-600"
+            />
+            All
+          </label>
+          {students.map((st) => (
+            <label key={st.id} className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                data-all-pick={st.name}
+                checked={picked.includes(st.id)}
+                onChange={(e) =>
+                  setPicked(
+                    e.target.checked
+                      ? [...picked, st.id]
+                      : picked.filter((x) => x !== st.id),
+                  )
+                }
+                className="h-4 w-4 accent-indigo-600"
+              />
+              {st.name}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {chosen.length === 0 && (
+        <p className="text-sm text-slate-500 no-print">
+          Tick a child to include them.
+        </p>
+      )}
+
+      <div className="flex flex-col gap-6">
+        {chosen.map((student) => (
+          <div
+            key={student.id}
+            className="sheet rounded-lg border border-slate-200 bg-white p-6 print:border-0 print:p-0"
+          >
+            <ReportSheet
+              student={student}
+              quarter={quarter}
+              teacherName={teacherName}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One child's report.
+ *
+ * The one-cell table is not decoration: its `<thead>` is what the
+ * printer repeats at the top of every page the report runs onto, which
+ * is how page two ends up carrying the child's name.
+ */
+function ReportSheet({
+  student,
+  quarter,
+  teacherName,
+}: {
+  student: Student;
+  quarter: Quarter;
+  teacherName: string;
+}) {
+  const today = todayISO();
+  return (
+    <table data-report={student.id} className="w-full border-collapse">
+      <thead className="running-head">
+        <tr>
+          <th className="pb-2 text-left text-[9pt] font-normal text-slate-500">
+            <span className="flex justify-between border-b border-slate-200 pb-1">
+              <span data-running-name>
+                {student.name} · {quarter.label}
+              </span>
+              <span>Prepared {formatDate(today)}</span>
+            </span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td className="align-top">
+            <h1 className="text-2xl font-bold">
+              {student.name}'s Progress Update
+            </h1>
+            <p className="mb-5 text-sm text-slate-600">
+              {quarter.label} · {formatDate(quarter.start)} –{" "}
+              {formatDate(quarter.end)}
+              {/* The title belongs to whatever is typed in the staff
+                  list — the report used to print "Ms." in front of
+                  every teacher's name, which is wrong for most. */}
+              {teacherName && <> · {teacherName}'s class</>}
+            </p>
+
+            {student.goals.length === 0 && (
+              <p className="text-slate-500">No goals set up yet.</p>
+            )}
+
+            <div className="flex flex-col gap-6">
+              {student.goals.map((g) => (
+                <GoalReport
+                  key={g.id}
+                  goal={g}
+                  data={student.data?.[g.id] ?? {}}
+                  quarter={quarter}
+                />
+              ))}
+            </div>
+
+            <p className="mt-6 border-t border-slate-200 pt-3 text-xs text-slate-500">
+              Each dot is one practice session, placed on the day it
+              happened. Scores can bounce around day to day — the overall
+              direction matters most. Questions? Reach out anytime
+              {teacherName ? ` — ${teacherName}` : ""}.
+            </p>
+          </td>
+        </tr>
+      </tbody>
+    </table>
   );
 }
 
@@ -203,7 +415,13 @@ function GoalReport({
         </p>
       ) : (
         <>
-          <GoalChart points={points} max={goal.max} unit={unit} />
+          <GoalChart
+            points={points}
+            max={goal.max}
+            unit={unit}
+            quarter={quarter}
+            target={goal.target}
+          />
           <p data-goal-summary className="mt-2 text-sm text-slate-600">
             {isCount && <>{goal.windowMin ?? 10}-minute window · </>}
             Latest:{" "}
@@ -220,6 +438,17 @@ function GoalReport({
               {avg5}
               {unit}
             </b>
+            {goal.target != null && (
+              <span data-goal-target-note>
+                {" "}
+                · goal:{" "}
+                <b>
+                  {isCount ? "no more than " : ""}
+                  {goal.target}
+                  {unit}
+                </b>
+              </span>
+            )}
             {trend && <> · {trend}</>}
           </p>
         </>
@@ -228,26 +457,47 @@ function GoalReport({
   );
 }
 
-/** One goal's quarter, full-width: 2px line, faint grid, endpoint dot. */
+/**
+ * One goal over the reporting period: 2px line, faint grid, endpoint
+ * dot, and the goal line if the goal has one.
+ *
+ * **The x axis is time, not the order the scores came in.** Spacing the
+ * dots evenly made three quiet weeks look exactly like three
+ * consecutive days, which flattered a sparse goal and gave the line a
+ * slope that was really a fact about when somebody happened to have a
+ * clipboard. Now each dot sits on its own date across the whole period,
+ * so a gap looks like a gap and a burst looks like a burst.
+ */
 function GoalChart({
   points,
   max,
   unit,
+  quarter,
+  target,
 }: {
   points: [string, number][];
   max: number;
   unit: string;
+  quarter: Quarter;
+  target?: number;
 }) {
   const W = 560;
   const H = 120;
   const PAD = { l: 34, r: 12, t: 8, b: 20 };
   const iw = W - PAD.l - PAD.r;
   const ih = H - PAD.t - PAD.b;
-  const x = (i: number) =>
-    points.length === 1 ? PAD.l + iw / 2 : PAD.l + (i * iw) / (points.length - 1);
+  const at = (d: string) => parseISO(d).getTime();
+  // The axis is the period the report claims to describe, not the span
+  // of the data — so scores that all landed in September do not stretch
+  // out to fill a whole quarter.
+  const from = at(quarter.start);
+  const span = Math.max(at(quarter.end) - from, 1);
+  const x = (d: string) =>
+    PAD.l + Math.min(1, Math.max(0, (at(d) - from) / span)) * iw;
   const y = (v: number) => PAD.t + ih - (Math.min(v, max) / max) * ih;
-  const path = points.map(([, v], i) => `${x(i)},${y(v)}`).join(" ");
+  const path = points.map(([d, v]) => `${x(d)},${y(v)}`).join(" ");
   const last = points.length - 1;
+  const targetY = target != null && target <= max ? y(target) : null;
 
   return (
     <svg
@@ -279,6 +529,33 @@ function GoalChart({
           </text>
         </g>
       ))}
+      {/* The goal line, drawn under the data so it never hides a dot.
+          Dashed and labelled, because a second solid line reads as a
+          second set of scores. */}
+      {targetY !== null && (
+        <g data-target-line>
+          <line
+            x1={PAD.l}
+            y1={targetY}
+            x2={W - PAD.r}
+            y2={targetY}
+            stroke="#16a34a"
+            strokeWidth="1.5"
+            strokeDasharray="5 3"
+          />
+          <text
+            x={W - PAD.r}
+            y={targetY - 3}
+            textAnchor="end"
+            fontSize="9"
+            fontWeight="600"
+            fill="#16a34a"
+          >
+            goal {target}
+            {unit}
+          </text>
+        </g>
+      )}
       {points.length > 1 && (
         <polyline
           points={path}
@@ -292,7 +569,7 @@ function GoalChart({
       {points.map(([d, v], i) => (
         <circle
           key={d}
-          cx={x(i)}
+          cx={x(d)}
           cy={y(v)}
           r={i === last ? 4 : 2.5}
           fill={i === last ? LINE : "#ffffff"}
@@ -302,15 +579,15 @@ function GoalChart({
           <title>{`${formatDate(d)}: ${v}${unit}`}</title>
         </circle>
       ))}
-      {/* first/last date labels */}
-      <text x={x(0)} y={H - 6} textAnchor="start" fontSize="9" fill="#64748b">
-        {formatDate(points[0][0])}
+      {/* The axis ends are the period's own dates now, not the first
+          and last score — with the dots placed by date, labelling them
+          anywhere but the ends would put a date under empty space. */}
+      <text x={PAD.l} y={H - 6} textAnchor="start" fontSize="9" fill="#64748b">
+        {formatDate(quarter.start)}
       </text>
-      {points.length > 1 && (
-        <text x={x(last)} y={H - 6} textAnchor="end" fontSize="9" fill="#64748b">
-          {formatDate(points[last][0])}
-        </text>
-      )}
+      <text x={W - PAD.r} y={H - 6} textAnchor="end" fontSize="9" fill="#64748b">
+        {formatDate(quarter.end)}
+      </text>
     </svg>
   );
 }

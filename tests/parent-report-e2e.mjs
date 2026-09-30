@@ -65,6 +65,23 @@ ok(labels.every((t) => /average so far|average of the last \d/.test(t)),
 ok(!labels.some((t) => /average of the last [67890]/.test(t)),
    "and never claims more than five");
 
+console.log("— The verdict is one of two things, and nothing softer —");
+{
+  const lines = await page.locator("[data-goal-summary]").allInnerTexts();
+  const joined = lines.join(" ");
+  ok(!/needs more practice/i.test(joined), "it no longer tells a parent to practise more");
+  ok(!/holding steady/i.test(joined), "and it no longer says nothing at all");
+  ok(!/moving up|needing more support|needing fewer/i.test(joined),
+     "the old vocabulary is gone entirely");
+  const verdicts = lines.filter((l) => /making progress/i.test(l));
+  ok(verdicts.length > 0, `a verdict is given (${verdicts.length} of ${lines.length} goals)`);
+  ok(
+    verdicts.every((l) => /(^|·\s)Making progress|Not making progress/.test(l)),
+    "and it is either 'Making progress' or 'Not making progress'",
+  );
+  ok(!/📈/.test(joined), "no emoji on a page that goes home");
+}
+
 console.log("— The teacher's own title is not invented —");
 ok(!/Ms\. Mr\./.test(body), "no 'Ms. Mr. Rivera'");
 ok(/Mr\. Rivera's class/.test(body), "the name is printed as it is stored in the staff list");
@@ -176,6 +193,61 @@ const headsOnPaper = await page.locator("[data-report] > thead").evaluateAll((el
 ok(headsOnPaper.every((d) => d === "table-header-group"),
    "and each child's own header repeats on their own pages");
 await page.emulateMedia({ media: "screen" });
+
+console.log("— Which way is progress depends on the goal —");
+{
+  // A timed prompt count improves by going DOWN — fewer prompts is the
+  // goal — so the comparison flips while the words stay the same. The
+  // demo has no count goal, and getting this backwards would tell a
+  // parent the opposite of the truth, so it is seeded explicitly.
+  const T = { sped: 0, genEd: 0, genEdNS: 0, speech: 0, ot: 0, pt: 0, extra: 0 };
+  const seeded = {
+    students: [{
+      id: "kid", name: "Robin", fullName: "Robin Example", targets: { ...T },
+      goals: [
+        { id: "down", label: "Prompts to start work", type: "count", max: 10, windowMin: 10 },
+        { id: "up", label: "Prompts, getting worse", type: "count", max: 10, windowMin: 10 },
+      ],
+      // Falling prompts = progress. Rising prompts = not.
+      data: {
+        down: { "2026-09-02": 9, "2026-09-09": 6, "2026-09-16": 2 },
+        up: { "2026-09-02": 2, "2026-09-09": 6, "2026-09-16": 9 },
+      },
+      dataBy: {}, dataTrials: {}, dataNotes: {},
+    }],
+    masterSchedule: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} },
+    scheduleOverrides: {},
+    staff: [{ id: "t", name: "Mr. Tatro", color: "#faca9c", isTeacher: true, active: true }],
+    staffTime: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} },
+    plans: [], buses: [],
+  };
+  const ctx2 = await browser.newContext({ viewport: { width: 1100, height: 950 } });
+  const p2 = await ctx2.newPage();
+  p2.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
+  await p2.addInitScript((st) => {
+    sessionStorage.setItem("teacher-lock-skipped", "1");
+    localStorage.setItem("lesson-plan-app", JSON.stringify({ version: 17, state: st }));
+  }, seeded);
+  await p2.goto(`${BASE}#/report/kid`);
+  await p2.waitForTimeout(1600);
+  const secs = await p2.locator("[data-goal-section]").count();
+  ok(secs === 2, `both goals are on the report (${secs})`);
+  const byGoal = await p2.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll("[data-goal-section]")].map((el) => [
+        el.querySelector("h2").textContent.trim(),
+        el.querySelector("[data-goal-summary]")?.textContent ?? "",
+      ]),
+    ),
+  );
+  const falling = byGoal["Prompts to start work"] ?? "";
+  const rising = byGoal["Prompts, getting worse"] ?? "";
+  ok(/Making progress/.test(falling) && !/Not making progress/.test(falling),
+     `fewer prompts over time reads as progress (${falling.replace(/\s+/g, " ").slice(0, 80)})`);
+  ok(/Not making progress/.test(rising),
+     `more prompts over time does not (${rising.replace(/\s+/g, " ").slice(0, 80)})`);
+  await ctx2.close();
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();

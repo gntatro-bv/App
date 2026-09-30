@@ -390,20 +390,18 @@ function GoalReport({
   const avg5 = last5.length
     ? Math.round((last5.reduce((a, b) => a + b, 0) / last5.length) * 10) / 10
     : null;
-  // For timed prompt counts, DOWN is progress — flip the trend language.
+  // Two verdicts and no others. "Needs more practice" told a parent
+  // what to do about it, which is not this page's job and reads as a
+  // reproach at the kitchen table; the softer "holding steady" said
+  // nothing at all. Progress is being made or it is not.
+  //
+  // For timed prompt counts, DOWN is progress — fewer prompts is the
+  // whole point of the goal — so the comparison flips, not the words.
   const trend =
     latest !== null && first !== null && values.length >= 3
-      ? isCount
-        ? latest < first
-          ? "needing fewer prompts — improving 📈"
-          : latest > first
-            ? "needing more support right now"
-            : "holding steady"
-        : latest > first
-          ? "moving up 📈"
-          : latest < first
-            ? "needs more practice"
-            : "holding steady"
+      ? (isCount ? latest < first : latest > first)
+        ? "Making progress"
+        : "Not making progress"
       : null;
 
   return (

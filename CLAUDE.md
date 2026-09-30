@@ -439,6 +439,17 @@ and nothing that starts a different conversation.
   it does not have, and it never names a count above five.
 - **No invented titles.** The teacher's name prints exactly as the staff
   list has it. The report used to put "Ms." in front of it.
+- **Two verdicts, and no others: "Making progress" or "Not making
+  progress".** The old wording had five. "Needs more practice" told a
+  parent what to do about it, which is not this page's job and reads as
+  a reproach at the kitchen table; "holding steady" said nothing at
+  all, and a goal that has not moved in a quarter is not steady, it is
+  stuck. There is no emoji on a page that goes home.
+- **Which way is progress depends on the goal.** A timed prompt count
+  improves by going DOWN, so the comparison flips while the words stay
+  the same. Getting that backwards tells a parent the opposite of the
+  truth, and the demo has no count goal to catch it — the suite seeds
+  one deliberately, rising and falling.
 - **A score needs something to be measured against.** `GoalDef.target`
   is the IEP criterion — separate from `max`, which is only how tall
   the graph is — set on the goal row in Students (🎯) and drawn as a

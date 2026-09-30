@@ -249,6 +249,106 @@ console.log("— Which way is progress depends on the goal —");
   await ctx2.close();
 }
 
+console.log("— A goal at its criterion says so, ahead of the direction —");
+{
+  // The case that prompted this: a child sitting at the target all
+  // quarter was being told "Not making progress" because the line was
+  // flat. Arriving is the best news on the page, not the worst.
+  const T = { sped: 0, genEd: 0, genEdNS: 0, speech: 0, ot: 0, pt: 0, extra: 0 };
+  const seeded = {
+    students: [{
+      id: "kid", name: "Robin", fullName: "Robin Example", targets: { ...T },
+      goals: [
+        // Flat at 95 with a target of 80: met, though it is not rising.
+        { id: "held", label: "Held at criterion", type: "percent", max: 100, target: 80 },
+        // Rising hard but still short of 80: progress, not met.
+        { id: "climbing", label: "Climbing, not there", type: "percent", max: 100, target: 80 },
+        // No target at all: the direction is all there is to say.
+        { id: "untargeted", label: "No criterion set", type: "percent", max: 100 },
+        // A prompt count: the target is a ceiling, so met is BELOW it.
+        { id: "prompts", label: "Prompts to start", type: "count", max: 10, windowMin: 10, target: 3 },
+      ],
+      data: {
+        held: { "2026-09-02": 95, "2026-09-09": 95, "2026-09-16": 95 },
+        climbing: { "2026-09-02": 20, "2026-09-09": 45, "2026-09-16": 70 },
+        untargeted: { "2026-09-02": 20, "2026-09-09": 45, "2026-09-16": 70 },
+        prompts: { "2026-09-02": 3, "2026-09-09": 2, "2026-09-16": 2 },
+      },
+      dataBy: {}, dataTrials: {}, dataNotes: {},
+    }],
+    masterSchedule: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} },
+    scheduleOverrides: {},
+    staff: [{ id: "t", name: "Mr. Tatro", color: "#faca9c", isTeacher: true, active: true }],
+    staffTime: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} },
+    plans: [], buses: [],
+  };
+  const ctx3 = await browser.newContext({ viewport: { width: 1100, height: 1100 } });
+  const p3 = await ctx3.newPage();
+  p3.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
+  await p3.addInitScript((st) => {
+    sessionStorage.setItem("teacher-lock-skipped", "1");
+    localStorage.setItem("lesson-plan-app", JSON.stringify({ version: 17, state: st }));
+  }, seeded);
+  await p3.goto(`${BASE}#/report/kid`);
+  await p3.waitForTimeout(1600);
+  const said = await p3.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll("[data-goal-section]")].map((el) => [
+        el.querySelector("h2").textContent.trim(),
+        el.querySelector("[data-goal-verdict]")?.textContent?.trim() ?? "(none)",
+      ]),
+    ),
+  );
+  ok(said["Held at criterion"] === "Goal met",
+     `flat at 95 against a target of 80 reads as met (${said["Held at criterion"]})`);
+  ok(said["Climbing, not there"] === "Making progress",
+     `rising but short of the target is progress, not met (${said["Climbing, not there"]})`);
+  ok(said["No criterion set"] === "Making progress",
+     `a goal with no target still gets a direction (${said["No criterion set"]})`);
+  ok(said["Prompts to start"] === "Goal met",
+     `on a prompt count, met means at or BELOW the ceiling (${said["Prompts to start"]})`);
+  const green = await p3.evaluate(() => {
+    const el = [...document.querySelectorAll("[data-goal-section]")]
+      .find((x) => x.querySelector("h2").textContent.includes("Held at"))
+      .querySelector("[data-goal-verdict]");
+    return getComputedStyle(el).color;
+  });
+  ok(/rgb\(4, 120, 87\)|rgb\(5, 150, 105\)/.test(green),
+     `and it is the one line on the page in green (${green})`);
+  await ctx3.close();
+}
+
+console.log("— One good morning is not a met goal —");
+{
+  const T = { sped: 0, genEd: 0, genEdNS: 0, speech: 0, ot: 0, pt: 0, extra: 0 };
+  const thin = {
+    students: [{
+      id: "kid", name: "Robin", fullName: "Robin Example", targets: { ...T },
+      goals: [{ id: "lucky", label: "Two good days", type: "percent", max: 100, target: 80 }],
+      data: { lucky: { "2026-09-09": 90, "2026-09-16": 95 } },
+      dataBy: {}, dataTrials: {}, dataNotes: {},
+    }],
+    masterSchedule: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} },
+    scheduleOverrides: {},
+    staff: [{ id: "t", name: "Mr. Tatro", color: "#faca9c", isTeacher: true, active: true }],
+    staffTime: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} },
+    plans: [], buses: [],
+  };
+  const ctx4 = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+  const p4 = await ctx4.newPage();
+  await p4.addInitScript((st) => {
+    sessionStorage.setItem("teacher-lock-skipped", "1");
+    localStorage.setItem("lesson-plan-app", JSON.stringify({ version: 17, state: st }));
+  }, thin);
+  await p4.goto(`${BASE}#/report/kid`);
+  await p4.waitForTimeout(1500);
+  ok(await p4.locator("[data-goal-verdict]").count() === 0,
+     "two scores above the target claim nothing — it needs the same three the direction does");
+  ok(/average so far/.test(await p4.locator("[data-goal-summary]").innerText()),
+     "the numbers are still shown, just without a verdict");
+  await ctx4.close();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();
 process.exit(fail ? 1 : 0);

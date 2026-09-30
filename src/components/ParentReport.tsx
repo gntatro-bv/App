@@ -403,6 +403,22 @@ function GoalReport({
         ? "Making progress"
         : "Not making progress"
       : null;
+  // A child sitting at the criterion all quarter is not "not making
+  // progress" — they have arrived, and a flat line at 95% is the best
+  // news on the page. So the target, when the goal has one, is read
+  // first and outranks the direction of travel.
+  //
+  // It takes the same three scores the trend does: "goal met" off one
+  // good morning is a claim that will be quoted back at an IEP
+  // meeting. And on a timed count the target is a ceiling, so met
+  // means at or BELOW it.
+  const met =
+    goal.target != null && avg5 !== null && values.length >= 3
+      ? isCount
+        ? avg5 <= goal.target
+        : avg5 >= goal.target
+      : false;
+  const verdict = met ? "Goal met" : trend;
 
   return (
     <section data-goal-section={goal.id} style={{ breakInside: "avoid" }}>
@@ -447,7 +463,19 @@ function GoalReport({
                 </b>
               </span>
             )}
-            {trend && <> · {trend}</>}
+            {verdict && (
+              <>
+                {" · "}
+                <span
+                  data-goal-verdict
+                  className={
+                    met ? "font-bold text-emerald-700" : "font-medium"
+                  }
+                >
+                  {verdict}
+                </span>
+              </>
+            )}
           </p>
         </>
       )}

@@ -439,8 +439,18 @@ and nothing that starts a different conversation.
   it does not have, and it never names a count above five.
 - **No invented titles.** The teacher's name prints exactly as the staff
   list has it. The report used to put "Ms." in front of it.
-- **Two verdicts, and no others: "Making progress" or "Not making
-  progress".** The old wording had five. "Needs more practice" told a
+- **"Goal met" outranks both.** A child sitting at the criterion all
+  quarter is not "not making progress" — they have arrived, and a flat
+  line at 95% against a target of 80 is the best news on the page. So
+  `goal.target`, when set, is read before the direction of travel, and
+  it is the one line on a report printed in green. On a timed count
+  the target is a CEILING, so met is at or below it.
+- **It takes the same three scores the direction does.** "Goal met"
+  off one good morning is a claim that gets quoted back at an IEP
+  meeting. Two scores above the target say nothing; the numbers still
+  print, the verdict does not.
+- **Two verdicts otherwise, and no others: "Making progress" or "Not
+  making progress".** The old wording had five. "Needs more practice" told a
   parent what to do about it, which is not this page's job and reads as
   a reproach at the kitchen table; "holding steady" said nothing at
   all, and a goal that has not moved in a quarter is not steady, it is

@@ -4,6 +4,7 @@ import { todayISO } from "../lib/days";
 import { formatDate } from "../lib/scheduling";
 import { coverageFor, coverageSummary } from "../lib/assessmentCoverage";
 import type { GoalCoverage } from "../lib/assessmentCoverage";
+import { defaultPeriod, reportPeriods } from "../lib/reportPeriods";
 
 /**
  * How often each goal has actually been assessed.
@@ -20,9 +21,18 @@ export function AssessmentReport() {
   const [picked, setPicked] = useState<string[]>(() => students.map((s) => s.id));
   const [byStudent, setByStudent] = useState(true);
 
+  const calendar = usePlanStore((s) => s.calendar);
+  const periods = useMemo(
+    () => reportPeriods(calendar, today),
+    [calendar, today],
+  );
+  const [periodId, setPeriodId] = useState(() => defaultPeriod(periods, today));
+  const period =
+    periods.find((p) => p.id === periodId) ?? periods[periods.length - 1];
+
   const rows = useMemo(
-    () => coverageFor(students, picked, today),
-    [students, picked, today],
+    () => coverageFor(students, picked, today, period),
+    [students, picked, today, period],
   );
   const summary = coverageSummary(rows);
   const all = picked.length === students.length;
@@ -46,8 +56,29 @@ export function AssessmentReport() {
           >
             ← Data Tracker
           </a>
-          <h1 className="text-xl font-bold">How often goals are assessed</h1>
+          <div>
+            <h1 className="text-xl font-bold">How often goals are assessed</h1>
+            <p data-period-range className="text-xs text-slate-500">
+              {period
+                ? `${period.label} · ${formatDate(period.start)} – ${formatDate(period.end)}${
+                    period.end > today ? " (measured to today)" : ""
+                  }`
+                : ""}
+            </p>
+          </div>
         </div>
+        <select
+          data-period
+          value={periodId}
+          onChange={(e) => setPeriodId(e.target.value)}
+          className="rounded border border-slate-300 px-2 py-1.5 text-sm"
+        >
+          {periods.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
         <button
           onClick={() => window.print()}
           className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
@@ -117,9 +148,15 @@ export function AssessmentReport() {
         <Chip label={`${summary.goals} goals`} />
         <Chip label={`${summary.scores} scores`} />
         <Chip
-          label={`${summary.never} never assessed`}
+          label={`${summary.never} not assessed`}
           tone={summary.never ? "rose" : "slate"}
         />
+        {summary.neverHere > 0 && (
+          <Chip
+            label={`${summary.neverHere} of those were assessed outside this period`}
+            tone="amber"
+          />
+        )}
         <Chip
           label={`${summary.stale} untouched 2+ weeks`}
           tone={summary.stale ? "amber" : "slate"}
@@ -128,6 +165,14 @@ export function AssessmentReport() {
           <Chip label={`${summary.perWeek.toFixed(1)} a week on average`} />
         )}
       </section>
+
+      <p className="mb-3 text-xs text-slate-500 no-print">
+        "A week" is scores divided by the weeks of this period that have
+        actually happened — a period still running is measured to today, not
+        to its end date. "Longest gap" counts from the last score before the
+        period started, so a stretch that straddles the break is not cut in
+        half by the calendar.
+      </p>
 
       {rows.length === 0 ? (
         <p className="rounded-lg border border-slate-200 bg-white p-8 text-center text-slate-600">
@@ -212,20 +257,16 @@ function Table({ rows, showWho }: { rows: GoalCoverage[]; showWho: boolean }) {
               >
                 {r.times}
               </td>
-              <td className="border border-slate-300 p-1.5 text-right tabular-nums">
-                {r.perWeek === null ? (
-                  <span
-                    className="text-slate-400"
-                    title={
-                      r.times === 1
-                        ? "One score cannot say how often"
-                        : "Never assessed"
-                    }
-                  >
-                    —
-                  </span>
+              <td
+                data-per-week
+                className="border border-slate-300 p-1.5 text-right tabular-nums"
+              >
+                {/* Zero is a real answer inside a window: the
+                    denominator is the period, not the data. */}
+                {r.times === 0 ? (
+                  <span className="font-medium text-rose-700">0</span>
                 ) : (
-                  r.perWeek.toFixed(1)
+                  r.perWeek?.toFixed(1)
                 )}
               </td>
               <td className="border border-slate-300 p-1.5">
@@ -236,6 +277,16 @@ function Table({ rows, showWho }: { rows: GoalCoverage[]; showWho: boolean }) {
                       {r.daysSince === 0 ? "today" : `${r.daysSince}d ago`}
                     </span>
                   </>
+                ) : r.onlyOutside ? (
+                  // Assessed, just not in this window. Calling that
+                  // "never" would be a lie the report tells about its
+                  // own date range.
+                  <span
+                    className="font-medium text-amber-700"
+                    title="This goal has scores, but none inside the period you are looking at"
+                  >
+                    not this period
+                  </span>
                 ) : (
                   <span className="font-medium text-rose-700">never</span>
                 )}

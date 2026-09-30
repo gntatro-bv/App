@@ -388,6 +388,40 @@ Two decisions worth keeping:
   it is the same instinct as the "why" on a missed service, which stays
   on its own screen.
 
+## The assessment report is scoped to a window
+
+"How often" is meaningless without a span of time, so the report is
+always looking at one, chosen from `reportPeriods`: each quarter, the
+two semesters, the school year, ESY, and a rolling 30 or 60 days. It
+opens on the period containing today.
+
+- **Semesters are derived, not stored.** The calendar knows terms,
+  quarters and ESY; a semester is the quarter list split down the
+  middle (an odd count puts the extra quarter in the first half). No
+  quarter ends set means no semesters offered rather than a guess.
+- **The rolling windows earn their place.** A quarter-scoped report is
+  least useful on the first morning of a quarter, when every number is
+  zero through no fault of anybody's. "Last 30 days" never resets.
+- **The rate divides by the window, not by the data.** A period still
+  running is measured to TODAY, not to its own end — dividing this
+  quarter's scores by the whole quarter reports a rate diluted by weeks
+  that have not happened, and it would climb on its own as the term
+  went on. A finished period divides by all of itself.
+- **Zero is a real rate now.** Outside a window a single score cannot
+  say how often, which is why the old report showed a dash; with a
+  fixed denominator, one score in six weeks is 0.2 a week and none is
+  0. That is the number the report exists to show, so it is printed
+  rather than dashed.
+- **"Never" and "not this period" are different, and both are said.**
+  `onlyOutside` marks a goal that has scores, none of them here. A goal
+  worked on all last quarter is not a goal nobody has ever touched, and
+  calling it "never" would be the report lying about its own date
+  range.
+- **The longest gap counts across the edge.** It starts from the last
+  score BEFORE the window, so a goal untouched from three days before
+  the quarter until a fortnight into it reads as seventeen days. The
+  calendar boundary did not make that gap shorter.
+
 ## The parent report shows the picture, not the paperwork
 
 It is a page that goes home, so it says what a parent came to find out

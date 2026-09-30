@@ -18,6 +18,63 @@ await page.waitForTimeout(900);
 ok(/How often goals are assessed/.test(await page.locator("h1").innerText()),
    "and it opens the report");
 
+console.log("— It is scoped to a period —");
+ok(await page.locator("[data-period]").count() === 1, "there is a period picker");
+const opts = await page.locator("[data-period] option").allInnerTexts();
+ok(opts.some((o) => /^Quarter/.test(o)), `quarters are offered (${opts.length} periods)`);
+ok(opts.includes("This school year"), "so is the whole year");
+ok(opts.some((o) => /Last 30 days/.test(o)), "and a rolling window");
+const opened = await page.locator("[data-period]").inputValue();
+const openedLabel = await page.locator(`[data-period] option[value="${opened}"]`).innerText();
+ok(/Quarter|school year/.test(openedLabel), `it opens on the current period (${openedLabel})`);
+ok(/\w+, \w+ \d+/.test(await page.locator("[data-period-range]").innerText()),
+   `naming the dates it covers (${await page.locator("[data-period-range]").innerText()})`);
+
+console.log("— Changing the period changes the numbers —");
+const scoresOf = async () =>
+  Number((await page.locator("[data-summary]").innerText()).match(/(\d+) scores/)[1]);
+const yearId = await page.locator('[data-period] option').evaluateAll((os) =>
+  os.find((o) => o.textContent.trim() === "This school year")?.value,
+);
+const wide = await (async () => {
+  await page.locator("[data-period]").selectOption(yearId);
+  await page.waitForTimeout(600);
+  return scoresOf();
+})();
+const d30 = await page.locator('[data-period] option').evaluateAll((os) =>
+  os.find((o) => o.textContent.trim() === "Last 30 days")?.value,
+);
+await page.locator("[data-period]").selectOption(d30);
+await page.waitForTimeout(600);
+const narrow = await scoresOf();
+ok(narrow < wide, `a 30-day window counts fewer scores than the year (${narrow} vs ${wide})`);
+ok(narrow > 0, "but not none");
+const rate30 = await page.locator("[data-per-week]").first().innerText();
+await page.locator("[data-period]").selectOption(yearId);
+await page.waitForTimeout(600);
+const rateYear = await page.locator("[data-per-week]").first().innerText();
+ok(rate30 !== rateYear,
+   `and the rate is against the window, not the data (${rate30}/wk vs ${rateYear}/wk)`);
+
+console.log("— A goal worked on earlier is not called 'never' —");
+{
+  // A window before the demo data starts: everything has scores, none
+  // of them here.
+  const q = await page.locator('[data-period] option').evaluateAll((os) =>
+    os.map((o) => ({ v: o.value, t: o.textContent.trim() })),
+  );
+  const last = q[q.findIndex((x) => x.t === "This school year") - 1];
+  if (last) {
+    await page.locator("[data-period]").selectOption(last.v);
+    await page.waitForTimeout(700);
+    const body = await page.locator("body").innerText();
+    ok(!/never assessed/.test(body), "the summary no longer says 'never assessed'");
+    ok(/not assessed/.test(body), "it says 'not assessed' — of this period");
+  } else ok(false, "expected a period before the school year");
+}
+await page.locator("[data-period]").selectOption(yearId);
+await page.waitForTimeout(600);
+
 console.log("— It starts on the whole group —");
 const allBox = page.locator("[data-pick-all]");
 ok(await allBox.isChecked(), "the All box is ticked");
@@ -29,7 +86,7 @@ ok(rowsAll > 0, `and every goal listed (${rowsAll})`);
 console.log("— The summary counts what matters —");
 const sum = await page.locator("[data-summary]").innerText();
 ok(/\d+ goals/.test(sum) && /\d+ scores/.test(sum), `goals and scores (${sum.replace(/\n/g, " · ")})`);
-ok(/never assessed/.test(sum), "goals nobody has touched are called out");
+ok(/not assessed/.test(sum), "goals nobody has touched in the period are called out");
 ok(/untouched 2\+ weeks/.test(sum), "and ones that stalled");
 
 console.log("— Ticking children narrows it —");
@@ -61,12 +118,25 @@ const nums = times.map(Number);
 ok(nums.every((n, i) => i === 0 || nums[i - 1] <= n),
    "with the least-assessed first, which is what the report is for");
 
-console.log("— A goal never assessed reads as never —");
+console.log("— A goal with nothing in the window reads as zero, not as a dash —");
 await page.locator('[data-report-mode="student"]').click();
 await page.waitForTimeout(500);
-const body = await page.locator("body").innerText();
-ok(/never/.test(body) || /0\b/.test(body), "zero is shown, not hidden");
-ok(/—/.test(body), "and a rate that cannot be computed is a dash, not a made-up number");
+// The last quarter of the demo's year is still ahead, so nothing can
+// have been scored in it — the cleanest "empty window" there is.
+const early = await page.locator('[data-period] option').evaluateAll((os) => {
+  const qs = os
+    .map((o) => ({ v: o.value, t: o.textContent.trim() }))
+    .filter((x) => /^Quarter/.test(x.t));
+  return qs[qs.length - 1];
+});
+await page.locator("[data-period]").selectOption(early.v);
+await page.waitForTimeout(700);
+const rates = await page.locator("[data-per-week]").allInnerTexts();
+ok(rates.length > 0, `there are still rows (${rates.length}) — empty goals are shown, not hidden`);
+ok(rates.every((r) => r.trim() === "0"),
+   "and every rate is a plain 0, because the window supplies the denominator");
+ok(!/never assessed/.test(await page.locator("body").innerText()),
+   "nothing claims the goal was never assessed when it simply was not assessed then");
 
 await browser.close();
 console.log(`\n${pass} passed, ${fail} failed`);

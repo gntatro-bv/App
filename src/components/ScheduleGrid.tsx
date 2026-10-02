@@ -16,6 +16,24 @@ function fontFor(perCol: number): { base: number; sub: number } {
   return { base, sub: Math.max(8, base - 2) };
 }
 
+/**
+ * The children's names are read from across the room; the cells are
+ * read by someone standing at the board. So the heading gets its own,
+ * much larger size rather than inheriting the body's.
+ *
+ * It is capped by the LONGEST name on the roster against the width a
+ * column actually gets, because a size that fits "Ava" and not
+ * "Priyanka" would wrap one heading to three lines and leave the row
+ * taller than the schedule under it. Never smaller than the body text,
+ * whatever the arithmetic says.
+ */
+function nameSizeFor(perCol: number, cols: string[], base: number): number {
+  const longest = cols.reduce((n, c) => Math.max(n, c.length), 1);
+  // ~0.58em per character in this face, plus the cell's own padding.
+  const fits = (perCol - 10) / (longest * 0.58);
+  return Math.max(base, Math.min(34, Math.round(Math.min(base * 1.9, fits))));
+}
+
 /** The two time columns' width, which is not shared out. */
 const TIME_W = 66;
 
@@ -109,6 +127,8 @@ export function ScheduleGrid({
   // reads as broken.
   const fitting = fit && (width === 0 || perCol >= MIN_COL);
   const font = fitting && width > 0 ? fontFor(perCol) : { base: 13, sub: 11 };
+  const nameSize =
+    fitting && width > 0 ? nameSizeFor(perCol, cols, font.base) : font.base;
   const teacherOf: Record<string, string | undefined> = Object.fromEntries(
     students.map((s) => [s.name, s.teacher]),
   );
@@ -159,9 +179,13 @@ export function ScheduleGrid({
             {cols.map((c) => (
               <th
                 key={c}
+                data-col-name={c}
                 className={`border border-slate-700 ${pad} ${
-                  fitting ? "break-words" : ""
+                  fitting ? "break-words leading-tight" : ""
                 } ${absentNames.has(c) ? "text-slate-400 line-through" : ""}`}
+                // The name is read from across the room, so it is sized
+                // for that rather than inheriting the cells' size.
+                style={fitting ? { fontSize: nameSize } : undefined}
               >
                 {c}
                 {absentNames.has(c) ? " · abs" : ""}

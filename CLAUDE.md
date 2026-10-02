@@ -113,6 +113,14 @@ Two props separate the wall from the phone:
 - With fixed widths nothing may push a column wider than its share, so
   the cells wrap (`break-words`) and the time columns stop being
   `whitespace-nowrap`.
+- **The children's names get their own size, roughly twice the cells'
+  (`nameSizeFor`).** They are what you read from across the room; the
+  cells are read by someone standing at the board, and one size cannot
+  serve both. The cap comes from the LONGEST name on the roster against
+  the width a column actually gets — a size that fits "Ava" but not
+  "Bartholomew" would wrap one heading onto three lines and leave the
+  header taller than the schedule beneath it. It never goes below the
+  body text, whatever the arithmetic says.
 
 ## Test schedules park the real week
 

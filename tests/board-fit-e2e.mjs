@@ -107,6 +107,58 @@ console.log("— A full class fits, long labels and all —");
   await ctx.close();
 }
 
+console.log("— The names are sized to be read from across the room —");
+{
+  const { p, ctx } = await openBoard(1920, 1080);
+  const m = await p.evaluate(() => {
+    const t = document.querySelector("table");
+    const head = t.querySelector("[data-col-name]");
+    const cell = t.querySelector("tbody td");
+    return {
+      name: parseFloat(getComputedStyle(head).fontSize),
+      body: parseFloat(getComputedStyle(t).fontSize),
+      // Does the heading fit on one line, or has it wrapped?
+      lines: Math.round(head.getBoundingClientRect().height / parseFloat(getComputedStyle(head).fontSize)),
+      cellFont: parseFloat(getComputedStyle(cell).fontSize),
+    };
+  });
+  ok(m.name > m.body * 1.5,
+     `a child's name is far larger than the schedule text (${m.name}px vs ${m.body}px)`);
+  ok(m.cellFont <= m.body + 0.5, "while the cells themselves are unchanged");
+  await ctx.close();
+}
+
+console.log("— A long name is capped rather than allowed to break the row —");
+{
+  // One very long name against the narrowest sensible column. The size
+  // has to come down, but never below the body text.
+  const longRoom = JSON.parse(JSON.stringify(bigRoom));
+  longRoom.students[0].name = "Bartholomew";
+  longRoom.schedule.blocks = longRoom.schedule.blocks.map((b) =>
+    b.student === "Arlo" ? { ...b, student: "Bartholomew" } : b,
+  );
+  const { p, ctx } = await openBoard(1366, 768, longRoom);
+  const m = await p.evaluate(() => {
+    const t = document.querySelector("table");
+    const wrap = t.parentElement;
+    const heads = [...t.querySelectorAll("[data-col-name]")];
+    return {
+      sideways: wrap.scrollWidth - wrap.clientWidth,
+      body: parseFloat(getComputedStyle(t).fontSize),
+      sizes: [...new Set(heads.map((h) => parseFloat(getComputedStyle(h).fontSize)))],
+      spill: heads.filter((h) => h.scrollWidth > h.clientWidth + 1).length,
+      longest: heads.find((h) => h.textContent.includes("Bartholomew")) ? true : false,
+    };
+  });
+  ok(m.longest, "the long name is drawn");
+  ok(m.sideways === 0, "and the board still fits without scrolling");
+  ok(m.spill === 0, "with no heading spilling out of its column");
+  ok(m.sizes.length === 1, `every name is the same size (${m.sizes.join()})`);
+  ok(m.sizes[0] >= m.body,
+     `shrunk to fit the longest, but never below the schedule text (${m.sizes[0]}px vs ${m.body}px)`);
+  await ctx.close();
+}
+
 console.log("— The type is sized to the screen, not to the class list —");
 let wallFont = 0, laptopFont = 0;
 {

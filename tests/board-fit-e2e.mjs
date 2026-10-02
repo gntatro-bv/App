@@ -122,9 +122,11 @@ console.log("— The names are sized to be read from across the room —");
       cellFont: parseFloat(getComputedStyle(cell).fontSize),
     };
   });
-  ok(m.name > m.body * 1.5,
-     `a child's name is far larger than the schedule text (${m.name}px vs ${m.body}px)`);
-  ok(m.cellFont <= m.body + 0.5, "while the cells themselves are unchanged");
+  ok(m.name > m.body * 1.25,
+     `a child's name is larger than the schedule text (${m.name}px vs ${m.body}px)`);
+  ok(m.body >= 20,
+     `and the schedule text itself is sized for the room, not for a laptop (${m.body}px)`);
+  ok(m.name >= 28, `with the names bigger again (${m.name}px)`);
   await ctx.close();
 }
 
@@ -189,6 +191,69 @@ console.log("— A smaller class gets more room, not more empty space —");
   ok(few.font >= many.font, `and at least as large type (${few.font} vs ${many.font})`);
   await ctx.close();
   await ctx2.close();
+}
+
+console.log("— The day is sized to the height as well as the width —");
+{
+  // A real day is 28 rows. Two lines of text in each would be 9px type
+  // on a 1080 wall: it fits, and it cannot be read, which is the exact
+  // opposite of the point. The service-and-adult line goes instead of
+  // the size, since the colour already says who.
+  const SLOTS = 28;
+  const long = {
+    ...bigRoom,
+    schedule: {
+      ...bigRoom.schedule,
+      blocks: NAMES.flatMap((n, ni) =>
+        Array.from({ length: SLOTS }, (_, i) => ({
+          time: `${8 + Math.floor(i / 4)}:${String((i % 4) * 15).padStart(2, "0")}–${8 + Math.floor((i + 1) / 4)}:${String(((i + 1) % 4) * 15).padStart(2, "0")}`,
+          student: n,
+          activity: LONG[(ni + i) % LONG.length],
+          staff: "Dana",
+          service: "INT-R",
+        })),
+      ),
+    },
+  };
+  // A long day against a short screen, so the two-line budget cannot
+  // be met and the rule is actually exercised. On a taller wall the
+  // same day keeps its detail, which the next block checks.
+  const { p, ctx } = await openBoard(1920, 620, long);
+  const m = await p.evaluate(() => {
+    const t = document.querySelector("table");
+    const wrap = t.parentElement;
+    const body = t.querySelector("tbody td div div");
+    return {
+      rows: t.querySelectorAll("tbody tr").length,
+      font: parseFloat(getComputedStyle(t).fontSize),
+      sideways: wrap.scrollWidth - wrap.clientWidth,
+      // The faint second line under each activity.
+      subs: t.querySelectorAll("tbody .opacity-80").length,
+      hasBody: !!body,
+    };
+  });
+  ok(m.rows > 15, `a full day is a lot of rows (${m.rows})`);
+  ok(m.sideways === 0, "and it still fits across");
+  ok(m.font >= 15,
+     `the type never drops below what the board showed before any fitting existed (${m.font}px)`);
+  ok(m.subs === 0,
+     "the service-and-adult line is dropped rather than the size — the colour already says who");
+  await ctx.close();
+}
+
+console.log("— Given the room, it keeps the detail and goes large —");
+{
+  const { p, ctx } = await openBoard(1920, 1080);
+  const m = await p.evaluate(() => {
+    const t = document.querySelector("table");
+    return {
+      font: parseFloat(getComputedStyle(t).fontSize),
+      subs: t.querySelectorAll("tbody .opacity-80").length,
+    };
+  });
+  ok(m.subs > 0, `with room to spare the detail stays (${m.subs} lines)`);
+  ok(m.font >= 20, `and the type is large with it (${m.font}px)`);
+  await ctx.close();
 }
 
 console.log("— On a phone it gives up and scrolls, which is the honest answer —");

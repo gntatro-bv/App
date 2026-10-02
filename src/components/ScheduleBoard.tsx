@@ -95,11 +95,14 @@ export function ScheduleBoard() {
     // No max width: this is a wall, and a board centred inside 1152px
     // left a third of a SMART board empty while the class scrolled off
     // the side of it.
-    <div className="w-full px-2 py-2">
-      <header className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-bold">
+    // The chrome above the grid is kept deliberately small: every pixel
+    // it takes is a pixel of height the schedule cannot use, and the
+    // schedule is the thing being read from the back of the room.
+    <div className="w-full px-2 py-1.5">
+      <header className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="text-base font-bold">
           🗓 Today's Schedule{" "}
-          <span className="text-base font-normal text-slate-500">
+          <span className="text-sm font-normal text-slate-500">
             · {formatDate(today)}
           </span>
         </h1>
@@ -110,7 +113,7 @@ export function ScheduleBoard() {
       </header>
 
       {absentNames.size > 0 && (
-        <p className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-800">
+        <p className="mb-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-sm font-medium text-amber-800">
           🚌 Absent today: {[...absentNames].join(", ")}
         </p>
       )}

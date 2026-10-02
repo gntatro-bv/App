@@ -106,6 +106,36 @@ Two props separate the wall from the phone:
   counting children would hand the wall the laptop's tiny type. Before
   the first measurement it assumes fitting works: a board that flashes
   scrollable and then snaps reads as broken.
+- **Width is only half of it; the HEIGHT is sized too.** A full day is
+  28 rows, and on a 1080 wall that is 34px a row — two lines of text in
+  34px is 9px type, which fits and cannot be read, the exact opposite
+  of the point. So `fontForHeight` divides the remaining height out
+  too and the smaller of the two answers wins. The budget is measured
+  from the container's own top, never from its contents, or growing
+  the type would change the budget that sized it.
+- **When a long day cannot afford two lines, the SECOND LINE goes, not
+  the size.** The service and the adult are already carried by the
+  cell's colour; the activity is what is read from the back of the
+  room. `showSub` decides it.
+- **There is a floor, and below it the board scrolls and says so.**
+  Never smaller than 15px — what this board showed before any fitting
+  existed — unless the columns are too narrow to carry 15px anyway, in
+  which case width is the real limit. A board nobody can read from
+  their seat has failed at the only job it has, so illegible-but-fitting
+  is not an outcome worth having.
+- **An estimate then a measured correction.** The height sum assumes
+  tidy lines; real activity names wrap. After layout, if the day still
+  overflows, the size steps down (6% a pass, bounded, shrink-only, and
+  reset whenever the inputs change — a loop that could grow again would
+  oscillate between two sizes forever).
+- **The time columns' width follows the type** (`timeWidthFor`), in a
+  second pass, because "10:00" is five unbreakable digits: at 23px it
+  no longer fits 66px and the cell pushes the whole table off the
+  screen. The two ends of the range are stacked rather than joined by a
+  dash, so the column only has to be as wide as one clock reading.
+- `breakable()` offers a line break after each slash and dash, because
+  "Pack Backpack/Closure" is one token to the browser and a narrow
+  column split it as "Backpack/Clos ure".
 - **Under `MIN_COL` it gives up and scrolls.** The board link gets
   opened on phones too, and thirteen equal columns on a handset is
   thirteen slivers. `fit` is what the caller asked for; `fitting` is

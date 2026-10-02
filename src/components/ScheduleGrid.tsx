@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ABSENT_COLOR, textOn } from "../lib/colors";
 import { fmtTime, layoutBoard } from "../lib/board";
 
@@ -11,9 +11,44 @@ import { fmtTime, layoutBoard } from "../lib/board";
  * heads would give the wall the laptop's tiny type.
  */
 function fontFor(perCol: number): { base: number; sub: number } {
-  const base =
-    perCol >= 170 ? 15 : perCol >= 140 ? 14 : perCol >= 115 ? 13 : perCol >= 95 ? 12 : perCol >= 80 ? 11 : perCol >= 66 ? 10 : 9;
-  return { base, sub: Math.max(8, base - 2) };
+  // Continuous rather than stepped, and with a much higher ceiling: the
+  // board is read from across the room, so the type takes all the width
+  // a column can spare instead of stopping at a laptop's idea of small
+  // print. The divisor is deliberately generous — wider type wraps onto
+  // more lines, and the height fitter below is what decides whether the
+  // day can afford that.
+  // Two curves: a generous one that governs narrow columns (and never
+  // falls below what this board showed before the ceiling was raised),
+  // and a wider-reaching one that lets a roomy column go much larger.
+  const base = Math.max(
+    9,
+    Math.min(
+      28,
+      Math.max(Math.round(perCol / 8.5), Math.min(15, Math.round(perCol / 6.6))),
+    ),
+  );
+  return { base, sub: Math.max(8, Math.round(base * 0.78)) };
+}
+
+/**
+ * The tallest type that still gets the whole day onto the screen.
+ *
+ * Width is only half the problem. Type sized to the columns alone
+ * pushes a full day off the bottom, and a wall cannot be scrolled — a
+ * board you have to walk over and swipe has stopped being a board. So
+ * the height each row can have is divided out too, and the smaller of
+ * the two answers wins.
+ *
+ * A row is two lines (the activity, then the service and adult) plus
+ * its padding, which is what the 2.6 is.
+ */
+function fontForHeight(
+  availHeight: number,
+  rowCount: number,
+  lines: number,
+): number {
+  if (!availHeight || !rowCount) return 99;
+  return Math.floor((availHeight / rowCount - 8) / (lines === 2 ? 2.6 : 1.35));
 }
 
 /**
@@ -34,8 +69,21 @@ function nameSizeFor(perCol: number, cols: string[], base: number): number {
   return Math.max(base, Math.min(34, Math.round(Math.min(base * 1.9, fits))));
 }
 
-/** The two time columns' width, which is not shared out. */
-const TIME_W = 66;
+/**
+ * The two time columns' width, which is not shared out.
+ *
+ * It has to follow the type: "10:00" is five characters that cannot be
+ * broken, and at 23px that no longer fits in 66px — the cell pushes the
+ * whole table wider than the screen and the fit is lost. Roughly three
+ * ems plus the padding.
+ */
+const TIME_W_MIN = 66;
+/** "10:00" is five tabular digits plus a colon — about three ems — and
+ *  the cell's own padding on both sides. The two ends of the range are
+ *  stacked rather than run together, so the dash never has to fit on
+ *  the same line. */
+const timeWidthFor = (base: number) =>
+  Math.max(TIME_W_MIN, Math.round(base * 3.1 + base * 0.22 * 2 + 4));
 
 /**
  * Below this, a column is too narrow to read and fitting stops being a
@@ -45,6 +93,18 @@ const TIME_W = 66;
  * and scrolls, which is the honest answer on a screen that small.
  */
 const MIN_COL = 64;
+
+/**
+ * Let a long label break where a reader would break it.
+ *
+ * "Pack Backpack/Closure" is one unbroken token to the browser, so a
+ * narrow column splits it as "Backpack/Clos ure". A zero-width space
+ * after each slash and dash offers the line-breaker somewhere sensible
+ * to stop without putting a visible character in the text.
+ */
+function breakable(text: string): string {
+  return text.replace(/([/\-])/g, "$1\u200B");
+}
 
 /** The shape the grid needs from a pushed schedule block. */
 export interface GridBlock {
@@ -107,32 +167,107 @@ export function ScheduleGrid({
   // own width instead of one of them inheriting the other's.
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [availHeight, setAvailHeight] = useState(0);
   useEffect(() => {
     if (!fit) return;
     const el = wrapRef.current;
     if (!el) return;
-    setWidth(el.clientWidth);
-    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    // The height left between the top of the grid and the bottom of the
+    // window. Measured from the container's own position, never from
+    // its contents, or growing the type would change the budget that
+    // sized it and the two would chase each other.
+    const measure = () => {
+      setWidth(el.clientWidth);
+      setAvailHeight(
+        Math.max(120, window.innerHeight - el.getBoundingClientRect().top - 10),
+      );
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, [fit]);
 
   const cols = students.map((s) => s.name);
-  const perCol = cols.length
-    ? Math.max(1, (width - TIME_W * 2) / cols.length)
-    : 0;
+  // Two passes, because the type's size and the time column's width
+  // each depend on the other: size against a minimum column, then give
+  // the clock the room that size needs and size again against what is
+  // left. One extra pass settles it; it cannot oscillate.
+  const colWidth = (tw: number) =>
+    cols.length ? Math.max(1, (width - tw * 2) / cols.length) : 0;
+  const timeW = timeWidthFor(fontFor(colWidth(TIME_W_MIN)).base);
+  const perCol = colWidth(timeW);
   // Fitting is what the caller asked for, `fitting` is whether it can
   // actually be done here. Before the first measurement it is assumed
   // to be on — a board that flashes scrollable and then snaps to fit
   // reads as broken.
   const fitting = fit && (width === 0 || perCol >= MIN_COL);
-  const font = fitting && width > 0 ? fontFor(perCol) : { base: 13, sub: 11 };
-  const nameSize =
-    fitting && width > 0 ? nameSizeFor(perCol, cols, font.base) : font.base;
   const teacherOf: Record<string, string | undefined> = Object.fromEntries(
     students.map((s) => [s.name, s.teacher]),
   );
   const { rows, cells } = layoutBoard(blocks, cols, (b) => b.student);
+
+  // The estimate above assumes two tidy lines per row. Real activity
+  // names wrap, so after laying out we look at whether the day
+  // actually fits and step down if it does not. Shrink only, bounded,
+  // and reset whenever the inputs change — a loop that could grow
+  // again would oscillate forever between two sizes.
+  const [shrink, setShrink] = useState(0);
+  const shape = `${width}|${availHeight}|${rows.length}|${cols.length}`;
+  const lastShape = useRef(shape);
+  if (lastShape.current !== shape) {
+    lastShape.current = shape;
+    if (shrink !== 0) setShrink(0);
+  }
+
+  // A full day is 28 rows. On a 1080 wall that is 34px a row, and two
+  // lines of text in 34px is 9px type — which fits and cannot be read,
+  // the exact opposite of the point. So when the day is long the
+  // second line goes instead of the size: the service and the adult
+  // are already carried by the cell's COLOUR, and the activity is what
+  // you read from the back of the room.
+  //
+  // Below `floor` nothing is worth shrinking to; past that the board
+  // scrolls and says so, rather than pretending illegible type is a
+  // board.
+  const widthBase = fitting && width > 0 ? fontFor(perCol).base : 13;
+  // Never shrink below 15px — the size this board used before any of
+  // this fitting existed — unless the columns are too narrow to carry
+  // 15px anyway, in which case the width is the real limit and there
+  // is nothing to be gained by pretending otherwise. A long day then
+  // scrolls, which is the honest failure: a board nobody can read from
+  // their seat has failed at the only job it has.
+  const floor = Math.min(widthBase, Math.max(15, Math.round(widthBase * 0.6)));
+  const twoLineFont = fontForHeight(availHeight, rows.length, 2);
+  const showSub = !fitting || width === 0 || twoLineFont >= floor;
+  const heightFont = showSub
+    ? twoLineFont
+    : fontForHeight(availHeight, rows.length, 1);
+  const wanted =
+    fitting && width > 0
+      ? Math.min(widthBase, Math.max(floor, heightFont))
+      : 13;
+  const baseSize = Math.max(
+    fitting && width > 0 ? floor : 9,
+    Math.round(wanted * 0.94 ** shrink),
+  );
+  const font = fitting
+    ? { base: baseSize, sub: Math.max(8, Math.round(baseSize * 0.78)) }
+    : { base: 13, sub: 11 };
+  const nameSize =
+    fitting && width > 0 ? nameSizeFor(perCol, cols, font.base) : font.base;
+
+  useLayoutEffect(() => {
+    if (!fitting || !availHeight) return;
+    const el = wrapRef.current;
+    if (!el) return;
+    // 4px of slack: a sub-pixel row is not worth another pass.
+    if (el.scrollHeight > availHeight + 4 && shrink < 8) setShrink(shrink + 1);
+  }, [fitting, availHeight, shrink, shape]);
 
   const halfStart =
     Math.floor((now.getHours() * 60 + now.getMinutes()) / 30) * 30;
@@ -140,11 +275,15 @@ export function ScheduleGrid({
     row.from < halfStart + 30 && row.to > halfStart;
 
   const pad = dense ? "p-1" : "p-1.5";
+  // Padding grows with the type: 20px text in a 6px box reads as
+  // cramped from the back of the room even when it fits.
+  const cellPad = fitting ? Math.max(2, Math.round(font.base * 0.22)) : undefined;
   // With a fixed width the time column can wrap onto two lines rather
   // than force the table wider than the screen.
-  const timeCell = `border border-slate-200 ${pad} text-center tabular-nums ${
-    fitting ? "" : "whitespace-nowrap"
+  const timeCell = `border border-slate-200 ${fitting ? "" : pad} text-center tabular-nums ${
+    fitting ? "leading-tight" : "whitespace-nowrap"
   }`;
+  const padStyle = cellPad === undefined ? undefined : { padding: cellPad };
 
   return (
     <div
@@ -164,28 +303,35 @@ export function ScheduleGrid({
             children, which is what puts the whole class on the wall. */}
         {fitting && (
           <colgroup>
-            <col style={{ width: TIME_W }} />
+            <col style={{ width: timeW }} />
             {cols.map((c) => (
               <col key={c} />
             ))}
-            <col style={{ width: TIME_W }} />
+            <col style={{ width: timeW }} />
           </colgroup>
         )}
         <thead>
           <tr className="bg-slate-800 text-white">
-            <th className={`sticky left-0 z-10 border border-slate-700 bg-slate-800 ${pad}`}>
+            <th
+              className={`sticky left-0 z-10 border border-slate-700 bg-slate-800 ${
+                fitting ? "" : pad
+              }`}
+              style={padStyle}
+            >
               Time
             </th>
             {cols.map((c) => (
               <th
                 key={c}
                 data-col-name={c}
-                className={`border border-slate-700 ${pad} ${
+                className={`border border-slate-700 ${fitting ? "" : pad} ${
                   fitting ? "break-words leading-tight" : ""
                 } ${absentNames.has(c) ? "text-slate-400 line-through" : ""}`}
                 // The name is read from across the room, so it is sized
                 // for that rather than inheriting the cells' size.
-                style={fitting ? { fontSize: nameSize } : undefined}
+                style={
+                  fitting ? { ...padStyle, fontSize: nameSize } : undefined
+                }
               >
                 {c}
                 {absentNames.has(c) ? " · abs" : ""}
@@ -208,7 +354,12 @@ export function ScheduleGrid({
             {/* Times again on the right: on a wide board the left column
                 is a long way from the last student, and on a phone it has
                 scrolled off the screen entirely. */}
-            <th className={`border border-slate-700 ${pad}`}>Time</th>
+            <th
+              className={`border border-slate-700 ${fitting ? "" : pad}`}
+              style={padStyle}
+            >
+              Time
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -221,8 +372,8 @@ export function ScheduleGrid({
             }`;
             return (
               <tr key={row.from} className={lit ? "bg-slate-300" : ""}>
-                <td className={`sticky left-0 z-10 ${timeClass}`}>
-                  {fmtTime(row.from)}–{fmtTime(row.to)}
+                <td className={`sticky left-0 z-10 ${timeClass}`} style={padStyle}>
+                  <TimeLabel from={row.from} to={row.to} stacked={fitting} />
                 </td>
                 {cols.map((c) => {
                   const cell = cells.get(c)?.get(ri);
@@ -234,21 +385,29 @@ export function ScheduleGrid({
                     return (
                       <td
                         key={c}
-                        style={out ? { background: ABSENT_COLOR } : undefined}
-                        className={`border border-slate-200 ${pad} text-center align-middle leading-tight`}
+                        style={{
+                          ...padStyle,
+                          ...(out ? { background: ABSENT_COLOR } : {}),
+                        }}
+                        className={`border border-slate-200 ${
+                          fitting ? "" : pad
+                        } text-center align-middle leading-tight`}
                       />
                     );
                   return (
                     <td
                       key={c}
                       rowSpan={cell.span}
-                      style={out ? { background: ABSENT_COLOR } : undefined}
+                      style={{
+                        ...padStyle,
+                        ...(out ? { background: ABSENT_COLOR } : {}),
+                      }}
                       // h-px lets the inner h-full resolve: the row layout
                       // gives the cell its real height, and the block then
                       // stretches to fill it rather than floating as a
                       // chip with dead space around it.
                       className={`h-px border border-slate-200 ${
-                        dense ? "p-0.5" : "p-1"
+                        fitting ? "" : dense ? "p-0.5" : "p-1"
                       } text-center align-middle leading-tight ${
                         fitting ? "overflow-hidden" : ""
                       }`}
@@ -280,9 +439,9 @@ export function ScheduleGrid({
                                   fitting ? "break-words hyphens-auto" : ""
                                 }`}
                               >
-                                {b.activity}
+                                {fitting ? breakable(b.activity) : b.activity}
                               </div>
-                              {(b.staff || b.service) && !out && (
+                              {(b.staff || b.service) && !out && showSub && (
                                 <div
                                   className={
                                     fitting
@@ -304,8 +463,8 @@ export function ScheduleGrid({
                     </td>
                   );
                 })}
-                <td className={timeClass}>
-                  {fmtTime(row.from)}–{fmtTime(row.to)}
+                <td className={timeClass} style={padStyle}>
+                  <TimeLabel from={row.from} to={row.to} stacked={fitting} />
                 </td>
               </tr>
             );
@@ -313,5 +472,34 @@ export function ScheduleGrid({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/**
+ * The time a row covers. On a fitted board the two ends stack, so the
+ * column only has to be as wide as one clock reading — joined by a
+ * dash it needs half as much again, and that width comes straight out
+ * of the children's columns.
+ */
+function TimeLabel({
+  from,
+  to,
+  stacked,
+}: {
+  from: number;
+  to: number;
+  stacked: boolean;
+}) {
+  if (!stacked)
+    return (
+      <>
+        {fmtTime(from)}–{fmtTime(to)}
+      </>
+    );
+  return (
+    <>
+      <span className="block">{fmtTime(from)}</span>
+      <span className="block opacity-70">{fmtTime(to)}</span>
+    </>
   );
 }

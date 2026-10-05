@@ -144,6 +144,27 @@ export interface BoardLayout<B> {
 }
 
 /**
+ * The rungs of a fixed time ladder, from a list of slot labels like
+ * "8:40-9:00".
+ *
+ * Boundary-derived rows make the height of a row mean nothing: a stretch
+ * where nobody changes is one row whatever its length, so half an hour
+ * of everyone doing the same thing takes the same space as a quarter of
+ * an hour where one child moved. On a wall that reads as a long block
+ * being SHORT. A ladder fixes the rungs to the clock instead, and a
+ * block simply spans the rungs it covers.
+ *
+ * Built from the app's real slots rather than generated at a fixed
+ * step, because the first slot of the day is 20 minutes (8:40–9:00) and
+ * a pure 15-minute ladder would cut it in half.
+ */
+export function slotLadder(slotTimes: string[]): [number, number][] {
+  return slotTimes
+    .map((t) => parseRange(t))
+    .filter((r): r is [number, number] => r !== null);
+}
+
+/**
  * Every block start and end becomes a boundary; rows are the gaps between
  * consecutive boundaries; a block spans the rows it covers. Rows that no
  * block touches never appear, so the axis stays as coarse as the data.
@@ -154,11 +175,30 @@ export function layoutBoard<B extends { time: string }>(
   /** Which column a block belongs in — students on the board, staff on
    *  the para page's "Everyone" table. */
   colOf: (b: B) => string,
+  /**
+   * A fixed ladder of rungs to lay the day on. Given, the rows are the
+   * rungs that today's blocks actually reach, so a row's height can be
+   * made to mean a length of time. Omitted, rows come from the blocks'
+   * own boundaries as before — which is what the para page still wants.
+   */
+  ladder?: [number, number][],
 ): BoardLayout<B> {
   const parsed = blocks
     .map((b) => ({ b, r: parseRange(b.time) }))
     .filter((x): x is { b: B; r: [number, number] } => x.r !== null);
-  const bounds = [...new Set(parsed.flatMap((x) => x.r))].sort((a, b) => a - b);
+  let bounds: number[];
+  if (ladder && ladder.length && parsed.length) {
+    // Only the part of the ladder the day actually occupies: an empty
+    // hour at either end is wasted height on a wall.
+    const first = Math.min(...parsed.map((x) => x.r[0]));
+    const last = Math.max(...parsed.map((x) => x.r[1]));
+    const used = ladder.filter((r) => r[1] > first && r[0] < last);
+    bounds = used.length
+      ? [...used.map((r) => r[0]), used[used.length - 1][1]]
+      : [];
+  } else {
+    bounds = [...new Set(parsed.flatMap((x) => x.r))].sort((a, b) => a - b);
+  }
   const rows = bounds
     .slice(0, -1)
     .map((from, i) => ({ from, to: bounds[i + 1] }));
@@ -170,8 +210,12 @@ export function layoutBoard<B extends { time: string }>(
     // stack in the cell already there instead of colliding with it.
     const owner = new Map<number, number>();
     for (const { b, r } of parsed.filter((x) => colOf(x.b) === col)) {
-      const start = bounds.indexOf(r[0]);
-      const end = bounds.indexOf(r[1]);
+      // On a ladder a block's edges land on rungs, but a pushed block
+      // need not be exactly aligned — so it takes every rung it
+      // overlaps rather than being dropped for being a minute out.
+      const start = rows.findIndex((row) => row.to > r[0]);
+      let end = rows.findIndex((row) => row.from >= r[1]);
+      if (end < 0) end = rows.length;
       if (start < 0 || end <= start) continue;
       const held = owner.get(start);
       if (held !== undefined) {

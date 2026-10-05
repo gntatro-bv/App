@@ -447,6 +447,21 @@ function demoSchedule(): MasterSchedule {
       });
     }
   }
+
+  // A couple of settled blocks, locked. The lock is an authoring aid —
+  // nothing downstream reads it — but a demo with none in it shows an
+  // empty feature, so the whole class's Monday morning meeting and
+  // Finley's speech pull-out carry one, which is what a teacher locks
+  // first: the parts of the week that are not up for discussion.
+  for (const id of Object.keys(grid.mon ?? {})) {
+    const cell = grid.mon?.[id]?.[0];
+    if (cell) cell.locked = true;
+  }
+  for (let i = 3; i <= 4; i++) {
+    const cell = grid.mon?.["finley"]?.[i];
+    if (cell) cell.locked = true;
+  }
+
   return grid;
 }
 

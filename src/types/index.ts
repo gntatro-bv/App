@@ -403,6 +403,23 @@ export interface ScheduleCell {
   /** Teacher flagged this block as needing a lesson plan — it seeds a row
    * on the Weekly Lesson Plan. */
   needsPlan?: boolean;
+  /**
+   * Settled, and not to be touched while the rest of the week is being
+   * built. Nothing may overwrite a locked cell — not a paint stroke,
+   * not an erase, not a five-day stamp, not a whole-day copy. The only
+   * way through it is to unlock it.
+   *
+   * It is an authoring aid on the teacher's own grid: it never travels
+   * to a para phone or the board, which have no use for it.
+   */
+  locked?: boolean;
+}
+
+/** A cell a bulk operation refused to touch, because it was locked. */
+export interface LockSkip {
+  day: DayKey;
+  studentId: string;
+  slot: number;
 }
 
 /** studentId → 30 slots (8:30–4:00) for one day. */

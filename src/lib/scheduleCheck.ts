@@ -11,6 +11,7 @@ import { DAYS, SERVICES, slotMinutes, SLOT_COUNT } from "../types";
 import { serviceLabel } from "./colors";
 import { minutesDashboard } from "./minutes";
 import { MORSE_SEED } from "./morseSeed";
+import { isLockOnly } from "./scheduling";
 
 /**
  * Everything that can be checked about a week by arithmetic alone.
@@ -341,6 +342,8 @@ export function runChecks(input: CheckInput): Finding[] {
     for (const d of DAYS)
       cellsOf(schedule, d.key, st.id).forEach((cell, slot) => {
         if (!cell || cell.absent || cell.service) return;
+        // A lock on an empty slot is not painted time.
+        if (isLockOnly(cell)) return;
         untagged += slotMinutes(slot);
         acts.set(
           cell.activity || "(blank)",

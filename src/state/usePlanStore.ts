@@ -29,7 +29,9 @@ import type {
   GoalDef,
   CourseItem,
   DayCell,
+  DaySchedule,
   DayKey,
+  LockSkip,
   DefaultWeek,
   Lesson,
   LessonTemplate,
@@ -370,7 +372,7 @@ interface PlanStore extends PersistedState {
    * week (every student, every block). Overwrites the target days. */
   /** Copy a whole weekday onto others — the student blocks AND that
    * day's staff lunch/plan strip, since they're one day's plan. */
-  copyScheduleDay: (fromDay: DayKey, toDays: DayKey[]) => void;
+  copyScheduleDay: (fromDay: DayKey, toDays: DayKey[]) => LockSkip[];
   /** Stamp one student's single block onto the same time on other
    * weekdays, leaving the rest of those days alone. */
   copyScheduleSlot: (
@@ -378,6 +380,18 @@ interface PlanStore extends PersistedState {
     studentId: string,
     slot: number,
     toDays: DayKey[],
+  ) => LockSkip[];
+  /**
+   * Lock or unlock the run of slots around one cell — the block as the
+   * teacher thinks of it, not the quarter hour they happened to click.
+   * An empty cell locks on its own, because protecting a gap from
+   * being filled is a thing worth doing too.
+   */
+  toggleScheduleLock: (
+    day: DayKey,
+    studentId: string,
+    slot: number,
+    date?: string,
   ) => void;
   /** Copy one student's painted blocks onto other students — the whole
    * week, or a single weekday. Overwrites the targets. */
@@ -385,7 +399,7 @@ interface PlanStore extends PersistedState {
     fromId: string,
     toIds: string[],
     day?: DayKey,
-  ) => void;
+  ) => LockSkip[];
   /** Copy one day's plan text/style + steps to other days of the week. */
   copyDayContent: (
     planId: string,
@@ -603,6 +617,16 @@ function mapCourse(
   mutate: (c: Course) => Course,
 ): Course[] {
   return courses.map((c) => (c.id === courseId ? mutate(c) : c));
+}
+
+/**
+ * A copy of a student's slots with the locks taken off. A lock says
+ * "this cell is settled"; it is placed deliberately on a cell, so it
+ * does not ride along to four other days on a copy and leave the
+ * teacher unlocking blocks they never locked.
+ */
+function unlocked(slots: (ScheduleCell | null)[]): (ScheduleCell | null)[] {
+  return slots.map((c) => (c ? { ...c, locked: undefined } : null));
 }
 
 function mapPlan(
@@ -952,6 +976,11 @@ export const usePlanStore = create<PlanStore>()(
         set((state) => {
           const daySched = { ...state.masterSchedule[day] };
           const slots = [...(daySched[studentId] ?? Array(SLOT_COUNT).fill(null))];
+          // A locked cell is refused here rather than at each caller,
+          // so the paint tools, the erase, the editor and every bulk
+          // apply are all covered by the one rule. Unlocking is the
+          // only way through, and that has its own action.
+          if (slots[slot]?.locked) return state;
           slots[slot] = cell;
           daySched[studentId] = slots;
           return {
@@ -1216,6 +1245,7 @@ export const usePlanStore = create<PlanStore>()(
             ? { ...existing }
             : JSON.parse(JSON.stringify(state.masterSchedule[weekday] ?? {}));
           const slots = [...(base[studentId] ?? Array(SLOT_COUNT).fill(null))];
+          if (slots[slot]?.locked) return state;
           slots[slot] = cell;
           base[studentId] = slots;
           return {
@@ -1229,7 +1259,8 @@ export const usePlanStore = create<PlanStore>()(
           return { scheduleOverrides: rest };
         }),
 
-      copyStudentSchedule: (fromId, toIds, day) =>
+      copyStudentSchedule: (fromId, toIds, day) => {
+        const skipped: LockSkip[] = [];
         set((state) => {
           const days = day ? [day] : DAYS.map((d) => d.key);
           const masterSchedule = { ...state.masterSchedule };
@@ -1238,14 +1269,25 @@ export const usePlanStore = create<PlanStore>()(
             const source = daySched[fromId] ?? Array(SLOT_COUNT).fill(null);
             for (const to of toIds) {
               if (to === fromId) continue;
-              daySched[to] = JSON.parse(JSON.stringify(source));
+              const old = daySched[to] ?? [];
+              daySched[to] = unlocked(source).map((cell, i) => {
+                if (!old[i]?.locked) return cell;
+                skipped.push({ day: d, studentId: to, slot: i });
+                return { ...old[i]! };
+              });
             }
             masterSchedule[d] = daySched;
           }
           return { masterSchedule };
-        }),
+        });
+        return skipped;
+      },
 
-      copyScheduleDay: (fromDay, toDays) =>
+      // Both copies report what they refused to touch. A stamp that
+      // quietly did less than it was asked to is how a schedule ends up
+      // not matching what the teacher believes it says.
+      copyScheduleDay: (fromDay, toDays) => {
+        const skipped: LockSkip[] = [];
         set((state) => {
           const source = state.masterSchedule[fromDay] ?? {};
           const lunches = state.staffTime[fromDay] ?? {};
@@ -1253,13 +1295,36 @@ export const usePlanStore = create<PlanStore>()(
           const staffTime = { ...state.staffTime };
           for (const d of toDays) {
             if (d === fromDay) continue;
-            masterSchedule[d] = JSON.parse(JSON.stringify(source));
+            const old = masterSchedule[d] ?? {};
+            const next: DaySchedule = Object.fromEntries(
+              Object.entries(source).map(([sid, slots]) => [
+                sid,
+                unlocked(slots),
+              ]),
+            );
+            // A whole-day copy replaces the day — except where the
+            // teacher said otherwise. The lock is the point.
+            for (const [sid, slots] of Object.entries(old)) {
+              slots.forEach((cell, i) => {
+                if (!cell?.locked) return;
+                const row = [
+                  ...(next[sid] ?? Array(SLOT_COUNT).fill(null)),
+                ];
+                row[i] = { ...cell };
+                next[sid] = row;
+                skipped.push({ day: d, studentId: sid, slot: i });
+              });
+            }
+            masterSchedule[d] = next;
             staffTime[d] = JSON.parse(JSON.stringify(lunches));
           }
           return { masterSchedule, staffTime };
-        }),
+        });
+        return skipped;
+      },
 
-      copyScheduleSlot: (fromDay, studentId, slot, toDays) =>
+      copyScheduleSlot: (fromDay, studentId, slot, toDays) => {
+        const skipped: LockSkip[] = [];
         set((state) => {
           const cell = state.masterSchedule[fromDay]?.[studentId]?.[slot] ?? null;
           const masterSchedule = { ...state.masterSchedule };
@@ -1269,11 +1334,67 @@ export const usePlanStore = create<PlanStore>()(
             const slots = [
               ...(daySched[studentId] ?? Array(SLOT_COUNT).fill(null)),
             ];
-            slots[slot] = cell ? { ...cell } : null;
+            if (slots[slot]?.locked) {
+              skipped.push({ day: d, studentId, slot });
+              continue;
+            }
+            slots[slot] = cell ? { ...cell, locked: undefined } : null;
             daySched[studentId] = slots;
             masterSchedule[d] = daySched;
           }
           return { masterSchedule };
+        });
+        return skipped;
+      },
+
+      toggleScheduleLock: (day, studentId, slot, date) =>
+        set((state) => {
+          const onDate = !!date;
+          const book = onDate
+            ? { ...state.scheduleOverrides }
+            : { ...state.masterSchedule };
+          const key = onDate ? date! : day;
+          const daySched = { ...((book as Record<string, DaySchedule>)[key] ?? {}) };
+          const slots = [
+            ...(daySched[studentId] ?? Array(SLOT_COUNT).fill(null)),
+          ];
+          const here = slots[slot];
+          const on = !here?.locked;
+          // The run the teacher means: everything either side that is
+          // the same block. An empty cell is a run of one.
+          const same = (c: ScheduleCell | null) =>
+            !!c &&
+            !!here &&
+            c.activity === here.activity &&
+            (c.staffId ?? "") === (here.staffId ?? "") &&
+            c.service === here.service &&
+            !!c.absent === !!here.absent;
+          let from = slot;
+          let to = slot;
+          if (here) {
+            while (from > 0 && same(slots[from - 1])) from--;
+            while (to < slots.length - 1 && same(slots[to + 1])) to++;
+          }
+          for (let i = from; i <= to; i++) {
+            const c = slots[i];
+            if (c) {
+              const next = { ...c, locked: on || undefined };
+              // Unlocking the placeholder a lock on an empty slot left
+              // behind puts the slot back to empty, rather than leaving
+              // a blank cell object for every other reader to skip.
+              slots[i] =
+                !on && !next.activity && !next.staffId && !next.service
+                  ? null
+                  : next;
+            } else if (on) {
+              slots[i] = { activity: "", service: "", locked: true };
+            }
+          }
+          daySched[studentId] = slots;
+          (book as Record<string, DaySchedule>)[key] = daySched;
+          return onDate
+            ? { scheduleOverrides: book as ScheduleOverrides }
+            : { masterSchedule: book as MasterSchedule };
         }),
 
       copyDayContent: (planId, blockId, rowId, fromDay, toDays) =>

@@ -193,6 +193,66 @@ console.log("— A smaller class gets more room, not more empty space —");
   await ctx2.close();
 }
 
+console.log("— A row's height is a length of time, not a change of activity —");
+{
+  // The complaint, reproduced: 1:00–1:30 is two 15-minute blocks for
+  // everyone, 2:30–3:00 is one 30-minute block everyone shares. Laid
+  // out from the blocks' own boundaries that is two rows against one,
+  // so the same half hour takes two different amounts of space.
+  const even = {
+    ...bigRoom,
+    schedule: {
+      ...bigRoom.schedule,
+      blocks: NAMES.flatMap((n) => [
+        { time: "1:00–1:15", student: n, activity: "Math", staff: "Dana", service: "INT-R" },
+        { time: "1:15–1:30", student: n, activity: "Reading", staff: "Dana", service: "INT-R" },
+        { time: "2:30–3:00", student: n, activity: "Assembly", staff: "Marco", service: "Gen Ed" },
+      ]),
+    },
+  };
+  const { p, ctx } = await openBoard(1920, 1080, even);
+  const m = await p.evaluate(() => {
+    const rows = [...document.querySelectorAll("tbody tr")];
+    const byMins = rows.map((r) => ({
+      mins: Number(r.getAttribute("data-row-mins")),
+      h: Math.round(r.getBoundingClientRect().height),
+      time: (r.querySelector("td")?.textContent || "").replace(/\s+/g, ""),
+    }));
+    const span = [...document.querySelectorAll("tbody td[rowspan]")].map((td) =>
+      Number(td.getAttribute("rowspan")),
+    );
+    return { byMins, maxSpan: Math.max(0, ...span) };
+  });
+  const fifteens = m.byMins.filter((r) => r.mins === 15).map((r) => r.h);
+  ok(fifteens.length > 4, `the day is laid on a ladder of equal rungs (${fifteens.length} of them)`);
+  ok(Math.max(...fifteens) - Math.min(...fifteens) <= 1,
+     `every quarter-hour is the same thickness (${Math.min(...fifteens)}–${Math.max(...fifteens)}px)`);
+
+  const h = (t) => m.byMins.find((r) => r.time.startsWith(t))?.h ?? 0;
+  const oneToHalf = h("1:00") + h("1:15");
+  const twoThirtyToThree = h("2:30") + h("2:45");
+  ok(oneToHalf > 0 && twoThirtyToThree > 0, "both half hours are on the board");
+  ok(Math.abs(oneToHalf - twoThirtyToThree) <= 2,
+     `and they take the same space, however many activities are in them (${oneToHalf}px vs ${twoThirtyToThree}px)`);
+  ok(m.maxSpan >= 2,
+     `a block that lasts longer is still ONE merged cell spanning its rungs (span ${m.maxSpan})`);
+  await ctx.close();
+}
+
+console.log("— The phone keeps the old rows —");
+{
+  // A ladder is a lot of scrolling on a handset, so only the wall gets
+  // it; the para page still packs rows to the blocks' boundaries.
+  const { p, ctx } = await openBoard(390, 780, bigRoom);
+  const laddered = await p.evaluate(() =>
+    [...document.querySelectorAll("tbody tr")].some((r) =>
+      r.hasAttribute("data-row-mins") && r.style.height,
+    ),
+  );
+  ok(!laddered, "no fixed rung heights on a screen that was never going to fit anyway");
+  await ctx.close();
+}
+
 console.log("— The day is sized to the height as well as the width —");
 {
   // A real day is 28 rows. Two lines of text in each would be 9px type

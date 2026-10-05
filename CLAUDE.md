@@ -106,6 +106,22 @@ Two props separate the wall from the phone:
   counting children would hand the wall the laptop's tiny type. Before
   the first measurement it assumes fitting works: a board that flashes
   scrollable and then snaps reads as broken.
+- **The wall lays the day on a fixed LADDER of the real slots**
+  (`slotLadder`, passed into `layoutBoard`); the phone keeps the old
+  boundary rows. Rows derived from block boundaries make a row's
+  height mean nothing: a stretch where nobody changes is one row
+  whatever its length, so half an hour of the whole class doing one
+  thing took the same space as a quarter hour in which one child
+  moved — a long block reading as SHORT. On the ladder a row IS a
+  length of time, and a block spans the rungs it covers as one merged
+  cell.
+- The ladder comes from the app's real slots rather than a generated
+  15-minute step, because the first slot of the day is 20 minutes
+  (8:40–9:00) and a pure step would cut it in half. It is clipped to
+  the part of the day the blocks actually reach — an empty hour at
+  either end is wasted height on a wall — and a block that is not
+  exactly aligned takes every rung it overlaps rather than being
+  dropped for being a minute out.
 - **Width is only half of it; the HEIGHT is sized too.** A full day is
   28 rows, and on a 1080 wall that is 34px a row — two lines of text in
   34px is 9px type, which fits and cannot be read, the exact opposite

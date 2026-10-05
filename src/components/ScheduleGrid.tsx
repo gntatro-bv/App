@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ABSENT_COLOR, textOn } from "../lib/colors";
-import { fmtTime, layoutBoard } from "../lib/board";
+import { fmtTime, layoutBoard, slotLadder } from "../lib/board";
+import { MORSE_SEED } from "../lib/morseSeed";
 
 /**
  * How big the type can be when every child has to fit across the width.
@@ -209,7 +210,17 @@ export function ScheduleGrid({
   const teacherOf: Record<string, string | undefined> = Object.fromEntries(
     students.map((s) => [s.name, s.teacher]),
   );
-  const { rows, cells } = layoutBoard(blocks, cols, (b) => b.student);
+  // On the wall the day sits on a fixed ladder of the real slots, so a
+  // row's height can stand for a length of time. The phone keeps the
+  // old boundary rows: a ladder is a lot of scrolling on a handset.
+  const ladder = fit ? slotLadder(MORSE_SEED.slotTimes) : undefined;
+  const { rows, cells } = layoutBoard(
+    blocks,
+    cols,
+    (b) => b.student,
+    ladder,
+  );
+  const dayMinutes = rows.reduce((n, r) => n + (r.to - r.from), 0) || 1;
 
   // The estimate above assumes two tidy lines per row. Real activity
   // names wrap, so after laying out we look at whether the day
@@ -260,6 +271,15 @@ export function ScheduleGrid({
     : { base: 13, sub: 11 };
   const nameSize =
     fitting && width > 0 ? nameSizeFor(perCol, cols, font.base) : font.base;
+
+  // Pixels per minute: the day's whole height shared out by the clock.
+  // Only once there is a height to share — before the first
+  // measurement the rows size themselves, as they always did.
+  const headRoom = Math.round(nameSize * 2.4);
+  const rowPx =
+    fitting && availHeight > 0
+      ? Math.max(0.35, (availHeight - headRoom) / dayMinutes)
+      : null;
 
   useLayoutEffect(() => {
     if (!fitting || !availHeight) return;
@@ -371,7 +391,21 @@ export function ScheduleGrid({
                 : "bg-slate-50 font-medium"
             }`;
             return (
-              <tr key={row.from} className={lit ? "bg-slate-300" : ""}>
+              <tr
+                key={row.from}
+                data-row-mins={row.to - row.from}
+                className={lit ? "bg-slate-300" : ""}
+                // A row's height IS its length of time. Half an hour is
+                // twice a quarter of an hour, everywhere on the board —
+                // which is the whole point of putting the day on a
+                // ladder. The first slot of the day is 20 minutes and
+                // is duly a little taller.
+                style={
+                  rowPx === null
+                    ? undefined
+                    : { height: Math.round(rowPx * (row.to - row.from)) }
+                }
+              >
                 <td className={`sticky left-0 z-10 ${timeClass}`} style={padStyle}>
                   <TimeLabel from={row.from} to={row.to} stacked={fitting} />
                 </td>

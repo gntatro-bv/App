@@ -168,6 +168,46 @@ Two props separate the wall from the phone:
   header taller than the schedule beneath it. It never goes below the
   body text, whatever the arithmetic says.
 
+## A locked cell is settled, and nothing argues with it
+
+Building a week is weeks of work, and the parts that are finished keep
+getting flattened by the stamps used to build the rest. Right-click a
+cell on the Program Schedule and lock it; `ScheduleCell.locked` is the
+whole of the feature's data.
+
+- **The lock is refused in the STORE, not at each caller.**
+  `updateScheduleCell` and `updateScheduleCellForDate` both return the
+  state unchanged on a locked cell, so paint, erase, the cell editor and
+  the bulk bar are all covered by one guard and a new write path is safe
+  by default. The copies (`copyScheduleSlot`, `copyScheduleDay`,
+  `copyStudentSchedule`) write whole rows and so carry their own check.
+- **Right-click locks the BLOCK, not the slot.** A teacher thinks in
+  "Math, 9:30 to 10:00", not in 15-minute rungs, so
+  `toggleScheduleLock` walks out from the clicked cell while the
+  activity, adult, service and absent flag all match.
+- **A right-click is only a right-click.** `onCellDown` ignores any
+  button but the left one. It used to start a selection too, which
+  opened the sticky cell editor on release — and that pushed the grid
+  DOWN before `contextmenu` fired, so the menu asked about whichever
+  cell had slid under the cursor. The e2e pins this.
+- **Every bulk operation that declines says so**, in an amber line
+  naming the day, the time and the child (`reportSkips`). A stamp that
+  quietly did less than it was asked to is how a schedule ends up not
+  matching what the teacher believes it says — and the whole point of a
+  lock is that the teacher stops checking. A paint stroke reports once,
+  on release, because a drag crosses one locked block several times.
+- **A lock is placed, never inherited.** Copies strip it (`unlocked`)
+  while preserving it on the TARGET. Locking Monday and copying Monday
+  across would otherwise hand back four more days to unlock.
+- **Locking an empty slot leaves a placeholder**, because the slot is
+  the only honest place to record it — and unlocking puts the slot back
+  to `null` rather than leaving a blank block behind. `isLockOnly` is
+  how readers that count painted time look past one; `runChecks` uses
+  it, and `mergeStudentDay` already skipped empty activities.
+- **It never leaves the laptop.** Pushed blocks are built field by
+  field, so no para phone or board sees a lock; there is nothing on
+  either screen it could mean.
+
 ## Test schedules park the real week
 
 A test schedule is a named copy of the whole week (`Scenario`: master

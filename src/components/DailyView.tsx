@@ -106,6 +106,7 @@ export function DayTabs({
       {DAYS.map((d) => (
         <button
           key={d.key}
+          data-day-tab={d.key}
           onClick={() => onSelect(d.key)}
           className={`flex-1 rounded-t px-2 py-2 text-sm font-medium ${
             d.key === day

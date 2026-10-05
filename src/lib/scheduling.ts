@@ -24,6 +24,23 @@ export interface ScheduleBlock {
   needsPlan?: boolean;
 }
 
+/**
+ * A cell that holds nothing but a lock. Locking a deliberately-empty
+ * slot has to be recorded somewhere, and the slot itself is the only
+ * honest place — but it is not painted time, so every reader that
+ * counts or draws the day has to look past it.
+ */
+export function isLockOnly(cell: ScheduleCell | null | undefined): boolean {
+  return (
+    !!cell &&
+    !!cell.locked &&
+    !cell.activity.trim() &&
+    !cell.service &&
+    !cell.staffId &&
+    !cell.absent
+  );
+}
+
 /** Merge a student's day of 15-min slots into contiguous blocks, joined
  * when the activity + staff + service (+ plan flag) match end to end. */
 export function mergeStudentDay(

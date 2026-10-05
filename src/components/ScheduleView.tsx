@@ -5,7 +5,7 @@ import { downscaleToDataUrl } from "../lib/images";
 import { Face, PhotoContext } from "./Face";
 import { ScheduleTestBar } from "./ScheduleTestBar";
 import { runChecks } from "../lib/scheduleCheck";
-import type { DayKey, Service, StaffMember } from "../types";
+import type { DayKey, LockSkip, Service, StaffMember } from "../types";
 import { DAYS, MAX_PARAS, SERVICES } from "../types";
 import {
   ABSENT_COLOR,
@@ -67,6 +67,7 @@ export function ScheduleView() {
   const updateScheduleCellForDate = usePlanStore((s) => s.updateScheduleCellForDate);
   const clearScheduleOverride = usePlanStore((s) => s.clearScheduleOverride);
   const copyScheduleDay = usePlanStore((s) => s.copyScheduleDay);
+  const toggleScheduleLock = usePlanStore((s) => s.toggleScheduleLock);
   const copyScheduleSlot = usePlanStore((s) => s.copyScheduleSlot);
   const moveStudent = usePlanStore((s) => s.moveStudent);
   const copyStudentSchedule = usePlanStore((s) => s.copyStudentSchedule);
@@ -97,6 +98,16 @@ export function ScheduleView() {
   const [selDragging, setSelDragging] = useState(false);
   /** Was the bulk bar open when the current press started? */
   const [barHeld, setBarHeld] = useState(false);
+  /** The right-click menu: which cell it is about and where to draw it. */
+  const [lockMenu, setLockMenu] = useState<{
+    sid: string;
+    slot: number;
+    locked: boolean;
+    x: number;
+    y: number;
+  } | null>(null);
+  /** What the last bulk apply refused to touch, in words. */
+  const [skipNote, setSkipNote] = useState("");
   const [rangeActivity, setRangeActivity] = useState("");
   const [rangeService, setRangeService] = useState<Service | "">("");
   const [rangeStaffId, setRangeStaffId] = useState("");
@@ -120,6 +131,8 @@ export function ScheduleView() {
    * Cells sliding under a still cursor (the bar opening/closing changes
    * the layout) also fire mouseenter — those must not extend a drag. */
   const pointerRef = useRef({ x: 0, y: 0 });
+  /** Locked cells the current paint stroke declined to write. */
+  const strokeSkips = useRef<LockSkip[]>([]);
   /** How far down the student-name row must sit so the sticky editor bar
    * never covers it. */
   const [barH, setBarH] = useState(0);
@@ -263,6 +276,34 @@ export function ScheduleView() {
     }
   };
 
+  /** Name a skipped cell the way the teacher would say it. */
+  const skipLabel = (k: { day: DayKey; studentId: string; slot: number }) => {
+    const who = students.find((st) => st.id === k.studentId)?.name ?? "";
+    const when = (MORSE_SEED.slotTimes[k.slot] ?? "").split("-")[0];
+    return `${dayLabel(k.day)} ${when}${who ? ` (${who})` : ""}`;
+  };
+
+  /** Say what a stamp refused to do, rather than quietly doing less. */
+  const reportSkips = (skipped: LockSkip[], didWhat: string) => {
+    // A drag can cross the same cell twice; the count has to be of
+    // cells, not of refusals, or the sentence overstates itself.
+    const seen = new Set<string>();
+    const cells = skipped.filter((k) => {
+      const key = `${k.day}:${k.studentId}:${k.slot}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (!cells.length) return setSkipNote("");
+    const names = cells.slice(0, 3).map(skipLabel).join(", ");
+    const more = cells.length > 3 ? ` and ${cells.length - 3} more` : "";
+    setSkipNote(
+      `${didWhat} — ${cells.length} locked ${
+        cells.length === 1 ? "cell was" : "cells were"
+      } left alone: ${names}${more}.`,
+    );
+  };
+
   const openEditor = (sid: string, slot: number) => {
     const cell = grid?.[sid]?.[slot];
     setEditing({ studentId: sid, slot });
@@ -276,6 +317,16 @@ export function ScheduleView() {
 
   const applyEditor = () => {
     if (!editing) return;
+    // A locked block is refused at the top, not just by the store: the
+    // also-days copy reads the source cell, so letting it run would
+    // stamp the OLD content across the week and look like it worked.
+    if (grid?.[editing.studentId]?.[editing.slot]?.locked) {
+      reportSkips(
+        [{ day, studentId: editing.studentId, slot: editing.slot }],
+        "Nothing changed",
+      );
+      return;
+    }
     beginScheduleStroke();
     writeCell(
       editing.studentId,
@@ -292,16 +343,33 @@ export function ScheduleView() {
           : null,
     );
     if (!editDate && editAlsoDays.length)
-      copyScheduleSlot(day, editing.studentId, editing.slot, editAlsoDays);
+      reportSkips(
+        copyScheduleSlot(day, editing.studentId, editing.slot, editAlsoDays),
+        `Applied to ${editAlsoDays.length} other ${
+          editAlsoDays.length === 1 ? "day" : "days"
+        }`,
+      );
     setEditing(null);
   };
 
   const clearEditor = () => {
     if (!editing) return;
+    if (grid?.[editing.studentId]?.[editing.slot]?.locked) {
+      reportSkips(
+        [{ day, studentId: editing.studentId, slot: editing.slot }],
+        "Nothing cleared",
+      );
+      return;
+    }
     beginScheduleStroke();
     writeCell(editing.studentId, editing.slot, null);
     if (!editDate && editAlsoDays.length)
-      copyScheduleSlot(day, editing.studentId, editing.slot, editAlsoDays);
+      reportSkips(
+        copyScheduleSlot(day, editing.studentId, editing.slot, editAlsoDays),
+        `Applied to ${editAlsoDays.length} other ${
+          editAlsoDays.length === 1 ? "day" : "days"
+        }`,
+      );
     setEditing(null);
   };
 
@@ -346,8 +414,13 @@ export function ScheduleView() {
   const applyRange = () => {
     if (!selCells.length) return;
     beginScheduleStroke();
+    const skips: LockSkip[] = [];
     for (const { sid, slot } of selCells) {
       const cur = grid?.[sid]?.[slot] ?? null;
+      if (cur?.locked) {
+        skips.push({ day, studentId: sid, slot });
+        continue;
+      }
       const activity = rangeTouched.activity ? rangeActivity : (cur?.activity ?? "");
       const service = rangeTouched.service ? rangeService : (cur?.service ?? "");
       const staffId = rangeTouched.staff ? rangeStaffId : (cur?.staffId ?? "");
@@ -364,8 +437,9 @@ export function ScheduleView() {
           : null,
       );
       if (!editDate && rangeAlsoDays.length)
-        copyScheduleSlot(day, sid, slot, rangeAlsoDays);
+        skips.push(...copyScheduleSlot(day, sid, slot, rangeAlsoDays));
     }
+    reportSkips(skips, `Applied to ${selCells.length} blocks`);
     setRangeTouched({ activity: false, service: false, staff: false });
   };
 
@@ -373,15 +447,28 @@ export function ScheduleView() {
     if (!selCells.length) return;
     if (!confirm(`Clear all ${selCells.length} selected blocks?`)) return;
     beginScheduleStroke();
+    const skips: LockSkip[] = [];
     for (const { sid, slot } of selCells) {
+      if (grid?.[sid]?.[slot]?.locked) {
+        skips.push({ day, studentId: sid, slot });
+        continue;
+      }
       writeCell(sid, slot, null);
       if (!editDate && rangeAlsoDays.length)
-        copyScheduleSlot(day, sid, slot, rangeAlsoDays);
+        skips.push(...copyScheduleSlot(day, sid, slot, rangeAlsoDays));
     }
+    reportSkips(skips, `Cleared ${selCells.length - skips.length} blocks`);
     clearSelection();
   };
 
   const paintCell = (sid: string, slot: number) => {
+    // One note for the whole stroke, on release. A drag across a row
+    // crosses a locked block once but fires on every slot of it, and a
+    // message per slot would be the same sentence four times.
+    if (grid?.[sid]?.[slot]?.locked) {
+      strokeSkips.current.push({ day, studentId: sid, slot });
+      return;
+    }
     writeCell(
       sid,
       slot,
@@ -403,6 +490,11 @@ export function ScheduleView() {
     slot: number,
     col: number,
   ) => {
+    // Only the left button draws. A right-click that also started a
+    // selection opened the cell editor on release, and the editor is
+    // sticky — it pushed the grid DOWN before the context menu fired,
+    // so the menu asked about whichever cell had slid under the cursor.
+    if (e.button !== 0) return;
     pointerRef.current = { x: e.clientX, y: e.clientY };
     if (tool === "select") {
       // The editor opens on release, not here: showing it now would push
@@ -420,6 +512,7 @@ export function ScheduleView() {
     }
     clearSelection();
     setPainting(true);
+    strokeSkips.current = [];
     beginScheduleStroke();
     paintCell(sid, slot);
   };
@@ -447,6 +540,10 @@ export function ScheduleView() {
   };
 
   const endDrag = () => {
+    if (painting && strokeSkips.current.length) {
+      reportSkips(strokeSkips.current, "Nothing changed there");
+      strokeSkips.current = [];
+    }
     setPainting(false);
     if (!selDragging) return;
     setSelDragging(false);
@@ -480,6 +577,21 @@ export function ScheduleView() {
           }`}
         >
           {pushMsg}
+        </p>
+      )}
+      {skipNote && (
+        <p
+          data-skip-note
+          className="mb-2 flex items-start gap-2 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 no-print"
+        >
+          <span className="flex-1">🔒 {skipNote}</span>
+          <button
+            onClick={() => setSkipNote("")}
+            className="rounded px-1 font-bold hover:bg-amber-200"
+            title="Dismiss"
+          >
+            ✕
+          </button>
         </p>
       )}
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3 no-print">
@@ -621,6 +733,7 @@ export function ScheduleView() {
           ).map(([t, label]) => (
             <button
               key={t}
+              data-tool={t}
               onClick={() => {
                 // Clicking a cell and then Paint loads that block into the
                 // brush — drag and you repeat that person (and their color).
@@ -1013,7 +1126,12 @@ export function ScheduleView() {
                 )
                   return;
                 beginScheduleStroke();
-                copyScheduleDay(day, copyDays);
+                reportSkips(
+                  copyScheduleDay(day, copyDays),
+                  `Copied ${dayLabel(day)} onto ${copyDays.length} ${
+                    copyDays.length === 1 ? "day" : "days"
+                  }`,
+                );
                 setCopyDays(null);
               }}
               className={`rounded px-3 py-1.5 text-sm font-medium text-white ${
@@ -1120,10 +1238,15 @@ export function ScheduleView() {
                 )
                   return;
                 beginScheduleStroke();
-                copyStudentSchedule(
-                  copyFrom,
-                  copyTo,
-                  copyScope === "day" ? day : undefined,
+                reportSkips(
+                  copyStudentSchedule(
+                    copyFrom,
+                    copyTo,
+                    copyScope === "day" ? day : undefined,
+                  ),
+                  `Copied to ${copyTo.length} ${
+                    copyTo.length === 1 ? "student" : "students"
+                  }`,
                 );
                 setCopyFrom(null);
                 setCopyTo([]);
@@ -1242,6 +1365,19 @@ export function ScheduleView() {
                       key={st.id}
                       onMouseDown={(e) => onCellDown(e, st.id, slot, col)}
                       onMouseEnter={(e) => onCellEnter(e, st.id, slot, col)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setPainting(false);
+                        setLockMenu({
+                          sid: st.id,
+                          slot,
+                          locked: !!cell?.locked,
+                          x: e.clientX,
+                          y: e.clientY,
+                        });
+                      }}
+                      data-cell={`${st.id}:${slot}`}
+                      data-locked={cell?.locked ? "1" : undefined}
                       title={person ? `Covered by ${person.name}` : undefined}
                       style={{
                         backgroundColor: scheduleCellColor(cell, staff),
@@ -1260,6 +1396,14 @@ export function ScheduleView() {
                           className="absolute right-0.5 top-0 text-[9px] leading-none"
                         >
                           📋
+                        </span>
+                      )}
+                      {cell?.locked && (
+                        <span
+                          title="Locked — nothing will overwrite this. Right-click to unlock."
+                          className="absolute left-0.5 top-0 text-[9px] leading-none"
+                        >
+                          🔒
                         </span>
                       )}
                       {specialLabels[st.id]?.[slot] ?? cell?.activity}
@@ -1320,6 +1464,46 @@ export function ScheduleView() {
         {editDate === null && <StaffTimeStrip day={day} />}
         <MinutesDashboard />
       </div>
+
+      {lockMenu && (
+        <>
+          {/* Clicking anywhere else puts the menu away. */}
+          <div
+            className="fixed inset-0 z-40"
+            onMouseDown={() => setLockMenu(null)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setLockMenu(null);
+            }}
+          />
+          <div
+            data-lock-menu
+            className="fixed z-50 overflow-hidden rounded-lg border border-slate-300 bg-white text-sm shadow-xl"
+            style={{ left: lockMenu.x, top: lockMenu.y }}
+          >
+            <button
+              data-lock-toggle
+              onClick={() => {
+                toggleScheduleLock(
+                  day,
+                  lockMenu.sid,
+                  lockMenu.slot,
+                  editDate || undefined,
+                );
+                setLockMenu(null);
+              }}
+              className="block w-full px-4 py-2 text-left font-medium hover:bg-slate-100"
+            >
+              {lockMenu.locked ? "🔓 Unlock this block" : "🔒 Lock this block"}
+            </button>
+            <p className="max-w-[15rem] border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-500">
+              {lockMenu.locked
+                ? "Unlocked cells can be painted, erased and stamped again."
+                : "A locked block is left alone by painting, erasing, five-day stamps and day copies."}
+            </p>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -1431,6 +1615,7 @@ function DayCopyChips({
         return (
           <button
             key={d.key}
+            data-day-chip={d.key}
             onClick={() =>
               onChange(
                 on ? value.filter((k) => k !== d.key) : [...value, d.key],

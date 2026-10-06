@@ -79,7 +79,7 @@ import {
   uid,
 } from "../lib/defaults";
 import { textToMaterials } from "../lib/materials";
-import { flaggedGroups } from "../lib/scheduling";
+import { flaggedGroups, isLockOnly } from "../lib/scheduling";
 import { emptySpecialsGrid } from "../lib/specials";
 import { DEMO, DEMO_STORE_KEY, demoState } from "../lib/demo";
 import { MORSE_SEED, seedMasterSchedule, seedStudents } from "../lib/morseSeed";
@@ -399,7 +399,7 @@ interface PlanStore extends PersistedState {
     studentId: string,
     slot: number,
     on: boolean,
-    opts?: { date?: string; block?: boolean },
+    opts?: { block?: boolean },
   ) => void;
   /** Copy one student's painted blocks onto other students — the whole
    * week, or a single weekday. Overwrites the targets. */
@@ -634,7 +634,11 @@ function mapCourse(
  * teacher unlocking blocks they never locked.
  */
 function unlocked(slots: (ScheduleCell | null)[]): (ScheduleCell | null)[] {
-  return slots.map((c) => (c ? { ...c, locked: undefined } : null));
+  // A cell that held nothing but a lock holds nothing once the lock is
+  // off, so it goes back to empty rather than becoming a blank block.
+  return slots.map((c) =>
+    !c || isLockOnly(c) ? null : { ...c, locked: undefined },
+  );
 }
 
 function mapPlan(
@@ -1249,11 +1253,20 @@ export const usePlanStore = create<PlanStore>()(
       updateScheduleCellForDate: (date, weekday, studentId, slot, cell) =>
         set((state) => {
           const existing = state.scheduleOverrides[date];
+          // A lock belongs to the DEFAULT week and does not follow it
+          // onto a date. A specific date records a day that actually
+          // happened — a fire drill, a field trip, somebody out — and
+          // the whole point of recording it is that it did not go the
+          // way the settled week says. So the override is seeded
+          // lock-free and nothing here refuses a locked cell.
           const base: Record<string, (ScheduleCell | null)[]> = existing
             ? { ...existing }
-            : JSON.parse(JSON.stringify(state.masterSchedule[weekday] ?? {}));
+            : Object.fromEntries(
+                Object.entries(state.masterSchedule[weekday] ?? {}).map(
+                  ([sid, slots]) => [sid, unlocked(slots)],
+                ),
+              );
           const slots = [...(base[studentId] ?? Array(SLOT_COUNT).fill(null))];
-          if (slots[slot]?.locked) return state;
           slots[slot] = cell;
           base[studentId] = slots;
           return {
@@ -1357,13 +1370,9 @@ export const usePlanStore = create<PlanStore>()(
 
       setScheduleLock: (day, studentId, slot, on, opts) =>
         set((state) => {
-          const date = opts?.date;
-          const onDate = !!date;
-          const book = onDate
-            ? { ...state.scheduleOverrides }
-            : { ...state.masterSchedule };
-          const key = onDate ? date! : day;
-          const daySched = { ...((book as Record<string, DaySchedule>)[key] ?? {}) };
+          // Only the default week carries locks, so there is one book.
+          const book = { ...state.masterSchedule };
+          const daySched = { ...(book[day] ?? {}) };
           const slots = [
             ...(daySched[studentId] ?? Array(SLOT_COUNT).fill(null)),
           ];
@@ -1400,10 +1409,8 @@ export const usePlanStore = create<PlanStore>()(
             }
           }
           daySched[studentId] = slots;
-          (book as Record<string, DaySchedule>)[key] = daySched;
-          return onDate
-            ? { scheduleOverrides: book as ScheduleOverrides }
-            : { masterSchedule: book as MasterSchedule };
+          book[day] = daySched;
+          return { masterSchedule: book };
         }),
 
       copyDayContent: (planId, blockId, rowId, fromDay, toDays) =>

@@ -223,6 +223,13 @@ ignores any button but the left one.)
   to `null` rather than leaving a blank block behind. `isLockOnly` is
   how readers that count painted time look past one; `runChecks` uses
   it, and `mergeStudentDay` already skipped empty activities.
+- **A lock is on the DEFAULT WEEK and stops there.** A specific date
+  records a day that actually happened, and the reason to record one is
+  that it did not go the way the settled week says — so an override is
+  seeded lock-free (`unlocked`), nothing refuses a locked cell on a
+  date, and both controls disappear there, exactly as the "Also apply
+  to:" day chips already did. `lockedAt` is the view's single read, and
+  it answers false whenever `editDate` is set.
 - **It never leaves the laptop.** Pushed blocks are built field by
   field, so no para phone or board sees a lock; there is nothing on
   either screen it could mean.

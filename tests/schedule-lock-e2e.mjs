@@ -281,6 +281,62 @@ await setLock("ana", 20, false);
 ok((await at("mon", "ana", 20)) === null,
    "unlocking it empties the slot again, rather than leaving a blank block behind");
 
+console.log("— A lock belongs to the default week, and stops there —");
+// Settle Ana's 8:40 on the default Monday, then go to a real Monday.
+await setLock("ana", 0, true);
+ok((await at("mon", "ana", 0))?.locked === true, "the default Monday is settled");
+// The next Monday, so the date is in the future and has no override.
+const monday = await page.evaluate(() => {
+  const d = new Date();
+  d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7));
+  return d.toISOString().slice(0, 10);
+});
+await page.locator('button:text-is("Specific date")').click();
+await page.waitForTimeout(300);
+await page.locator('input[type="date"]').fill(monday);
+await page.waitForTimeout(600);
+ok(await page.locator('[data-grid-date]').count() === 1, "the grid is on that date");
+ok(await page.locator('[data-locked="1"]').count() === 0,
+   "no 🔒 anywhere — the lock did not follow the schedule onto the date");
+
+await cellOf("ana", 0).click();
+await page.waitForTimeout(400);
+ok(await editor().count() === 1, "the cell opens");
+ok(await editLock().count() === 0,
+   "and offers no 🔒 tick, like the day chips it sits beside");
+await editor().locator('input[placeholder^="Activity"]').fill("Assembly");
+await editor().locator('button:text-is("Apply")').click();
+await page.waitForTimeout(700);
+const override = await page.evaluate(
+  (d) => JSON.parse(localStorage.getItem("lesson-plan-app")).state.scheduleOverrides[d],
+  monday,
+);
+ok(override?.ana?.[0]?.activity === "Assembly",
+   "the date takes the change the default week would have refused");
+ok(override?.ana?.[0]?.locked === undefined, "and the cell it wrote carries no lock");
+ok(!Object.values(override ?? {}).some((slots) => slots.some((c) => c?.locked)),
+   "nor does anything else the override was seeded with");
+ok((await at("mon", "ana", 0))?.locked === true,
+   "while the default week is untouched and still settled");
+
+console.log("— And the bulk bar drops the chip there too —");
+const d0 = await cellOf("ana", 0).boundingBox();
+const d3 = await cellOf("ana", 3).boundingBox();
+await page.mouse.move(d0.x + d0.width / 2, d0.y + d0.height / 2);
+await page.mouse.down();
+for (let y = d0.y; y <= d3.y + d3.height; y += 8)
+  await page.mouse.move(d0.x + d0.width / 2, y);
+await page.mouse.up();
+await page.waitForTimeout(500);
+ok(await page.locator("[data-range-editor]").count() === 1, "the bulk bar opens on a date");
+ok(await page.locator("[data-range-lock]").count() === 0, "with no Lock chips on it");
+await page.locator('[data-range-editor] button:text-is("Done")').click();
+await page.waitForTimeout(300);
+await page.locator('button:text-is("Default week")').click();
+await page.waitForTimeout(500);
+ok(await page.locator('[data-locked="1"]').count() >= 1,
+   "and the 🔒 is back on the default week, where it lives");
+
 console.log("— A right-click is no longer a mechanism —");
 await cellOf("ana", 2).click({ button: "right" });
 await page.waitForTimeout(400);

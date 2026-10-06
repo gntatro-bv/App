@@ -387,11 +387,19 @@ interface PlanStore extends PersistedState {
    * An empty cell locks on its own, because protecting a gap from
    * being filled is a thing worth doing too.
    */
-  toggleScheduleLock: (
+  /**
+   * Lock or unlock a cell. `block` takes the whole contiguous run the
+   * cell belongs to, which is what the cell editor means — a teacher
+   * settles "Math, 9:30 to 10:00", not one 15-minute rung. A bulk
+   * selection passes `block: false`, because the rectangle the teacher
+   * dragged IS the intent.
+   */
+  setScheduleLock: (
     day: DayKey,
     studentId: string,
     slot: number,
-    date?: string,
+    on: boolean,
+    opts?: { date?: string; block?: boolean },
   ) => void;
   /** Copy one student's painted blocks onto other students — the whole
    * week, or a single weekday. Overwrites the targets. */
@@ -1347,8 +1355,9 @@ export const usePlanStore = create<PlanStore>()(
         return skipped;
       },
 
-      toggleScheduleLock: (day, studentId, slot, date) =>
+      setScheduleLock: (day, studentId, slot, on, opts) =>
         set((state) => {
+          const date = opts?.date;
           const onDate = !!date;
           const book = onDate
             ? { ...state.scheduleOverrides }
@@ -1359,7 +1368,7 @@ export const usePlanStore = create<PlanStore>()(
             ...(daySched[studentId] ?? Array(SLOT_COUNT).fill(null)),
           ];
           const here = slots[slot];
-          const on = !here?.locked;
+          if (!!here?.locked === on) return {};
           // The run the teacher means: everything either side that is
           // the same block. An empty cell is a run of one.
           const same = (c: ScheduleCell | null) =>
@@ -1371,7 +1380,7 @@ export const usePlanStore = create<PlanStore>()(
             !!c.absent === !!here.absent;
           let from = slot;
           let to = slot;
-          if (here) {
+          if (here && opts?.block !== false) {
             while (from > 0 && same(slots[from - 1])) from--;
             while (to < slots.length - 1 && same(slots[to + 1])) to++;
           }

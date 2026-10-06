@@ -171,25 +171,43 @@ Two props separate the wall from the phone:
 ## A locked cell is settled, and nothing argues with it
 
 Building a week is weeks of work, and the parts that are finished keep
-getting flattened by the stamps used to build the rest. Right-click a
-cell on the Program Schedule and lock it; `ScheduleCell.locked` is the
-whole of the feature's data.
+getting flattened by the stamps used to build the rest. `locked` on the
+cell is the whole of the feature's data.
 
+**It is a FIELD, set where the other fields are set** — not a gesture
+to discover. A 🔒 tick on the cell editor, beside 📋 Needs plan and the
+person/location chips; a three-state 🔒 / 🔓 / — chip on the bulk bar,
+beside "Also apply to:". It was a right-click menu first, and a
+right-click is a thing a teacher has to be told exists. (That version
+also had a real bug worth remembering: the right-click started a
+selection too, which opened the sticky cell editor on release and
+pushed the grid DOWN before `contextmenu` fired, so the menu asked
+about whichever cell had slid under the cursor. `onCellDown` still
+ignores any button but the left one.)
+
+- **The tick is the state, so the state is never a guess.** Opening a
+  settled block shows it ticked. Clearing it and pressing Apply in the
+  same press is how a settled block is edited — one action, and the
+  lock is visibly the thing that was in the way.
+- **Apply with the tick still on is REFUSED**, and says so. Otherwise
+  "nothing may overwrite a locked block" would have an exception the
+  size of the editor.
+- **The editor locks the BLOCK; the bulk bar locks the RECTANGLE.** A
+  teacher settles "Math, 9:30 to 10:00", not one 15-minute rung, so the
+  editor's tick walks out to the ends of the contiguous run
+  (`setScheduleLock` with `block` defaulting true). The bar passes
+  `block: false`, because the box the teacher dragged IS the intent.
+- **The bar's third state has to be the default.** "—" leaves each
+  block's lock as it is, because the bar is mostly used to paint a
+  service across a region and that must not quietly unlock the settled
+  blocks inside it. 🔓 Unlock is the one thing a locked block accepts
+  from the bar.
 - **The lock is refused in the STORE, not at each caller.**
   `updateScheduleCell` and `updateScheduleCellForDate` both return the
-  state unchanged on a locked cell, so paint, erase, the cell editor and
-  the bulk bar are all covered by one guard and a new write path is safe
-  by default. The copies (`copyScheduleSlot`, `copyScheduleDay`,
+  state unchanged on a locked cell, so paint, erase, the cell editor
+  and the bulk bar are all covered by one guard and a new write path is
+  safe by default. The copies (`copyScheduleSlot`, `copyScheduleDay`,
   `copyStudentSchedule`) write whole rows and so carry their own check.
-- **Right-click locks the BLOCK, not the slot.** A teacher thinks in
-  "Math, 9:30 to 10:00", not in 15-minute rungs, so
-  `toggleScheduleLock` walks out from the clicked cell while the
-  activity, adult, service and absent flag all match.
-- **A right-click is only a right-click.** `onCellDown` ignores any
-  button but the left one. It used to start a selection too, which
-  opened the sticky cell editor on release — and that pushed the grid
-  DOWN before `contextmenu` fired, so the menu asked about whichever
-  cell had slid under the cursor. The e2e pins this.
 - **Every bulk operation that declines says so**, in an amber line
   naming the day, the time and the child (`reportSkips`). A stamp that
   quietly did less than it was asked to is how a schedule ends up not
@@ -197,8 +215,9 @@ whole of the feature's data.
   lock is that the teacher stops checking. A paint stroke reports once,
   on release, because a drag crosses one locked block several times.
 - **A lock is placed, never inherited.** Copies strip it (`unlocked`)
-  while preserving it on the TARGET. Locking Monday and copying Monday
-  across would otherwise hand back four more days to unlock.
+  while preserving it on the TARGET, and the editor's "Also apply to:"
+  days do not get it either. Locking Monday and stamping it across
+  would otherwise hand back four more days to unlock.
 - **Locking an empty slot leaves a placeholder**, because the slot is
   the only honest place to record it — and unlocking puts the slot back
   to `null` rather than leaving a blank block behind. `isLockOnly` is
@@ -207,6 +226,10 @@ whole of the feature's data.
 - **It never leaves the laptop.** Pushed blocks are built field by
   field, so no para phone or board sees a lock; there is nothing on
   either screen it could mean.
+
+The e2e seeds Monday and **clicks the Monday tab** before doing
+anything. The grid opens on TODAY's tab, so a suite that assumed
+Monday passed for one day and failed the next.
 
 ## Test schedules park the real week
 

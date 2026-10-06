@@ -67,7 +67,7 @@ export function ScheduleView() {
   const updateScheduleCellForDate = usePlanStore((s) => s.updateScheduleCellForDate);
   const clearScheduleOverride = usePlanStore((s) => s.clearScheduleOverride);
   const copyScheduleDay = usePlanStore((s) => s.copyScheduleDay);
-  const toggleScheduleLock = usePlanStore((s) => s.toggleScheduleLock);
+  const setScheduleLock = usePlanStore((s) => s.setScheduleLock);
   const copyScheduleSlot = usePlanStore((s) => s.copyScheduleSlot);
   const moveStudent = usePlanStore((s) => s.moveStudent);
   const copyStudentSchedule = usePlanStore((s) => s.copyStudentSchedule);
@@ -98,20 +98,17 @@ export function ScheduleView() {
   const [selDragging, setSelDragging] = useState(false);
   /** Was the bulk bar open when the current press started? */
   const [barHeld, setBarHeld] = useState(false);
-  /** The right-click menu: which cell it is about and where to draw it. */
-  const [lockMenu, setLockMenu] = useState<{
-    sid: string;
-    slot: number;
-    locked: boolean;
-    x: number;
-    y: number;
-  } | null>(null);
+  /** 🔒 on the cell editor — the block is settled and nothing may
+   * overwrite it. Loaded from the cell when the editor opens. */
+  const [editLocked, setEditLocked] = useState(false);
   /** What the last bulk apply refused to touch, in words. */
   const [skipNote, setSkipNote] = useState("");
   const [rangeActivity, setRangeActivity] = useState("");
   const [rangeService, setRangeService] = useState<Service | "">("");
   const [rangeStaffId, setRangeStaffId] = useState("");
   const [rangeAlsoDays, setRangeAlsoDays] = useState<DayKey[]>([]);
+  /** 🔒 on the bulk bar: "" leaves each block's lock as it is. */
+  const [rangeLock, setRangeLock] = useState<"" | "on" | "off">("");
   /** Only fields the teacher actually set get written — the rest leave
    * each selected block's own value alone. */
   const [rangeTouched, setRangeTouched] = useState({
@@ -312,15 +309,19 @@ export function ScheduleView() {
     setEditStaffId(cell?.staffId ?? "");
     setEditAbsent(!!cell?.absent);
     setEditNeedsPlan(!!cell?.needsPlan);
+    setEditLocked(!!cell?.locked);
     setEditAlsoDays([]);
   };
 
   const applyEditor = () => {
     if (!editing) return;
-    // A locked block is refused at the top, not just by the store: the
-    // also-days copy reads the source cell, so letting it run would
-    // stamp the OLD content across the week and look like it worked.
-    if (grid?.[editing.studentId]?.[editing.slot]?.locked) {
+    const wasLocked = !!grid?.[editing.studentId]?.[editing.slot]?.locked;
+    // Still ticked means still settled, and Apply is refused — the way
+    // to edit a locked block is to clear the 🔒 in the same press.
+    // Refused here and not only in the store, because the also-days
+    // copy reads the source cell: letting it run would stamp the OLD
+    // content across the week and look like it had worked.
+    if (wasLocked && editLocked) {
       reportSkips(
         [{ day, studentId: editing.studentId, slot: editing.slot }],
         "Nothing changed",
@@ -328,6 +329,10 @@ export function ScheduleView() {
       return;
     }
     beginScheduleStroke();
+    if (wasLocked)
+      setScheduleLock(day, editing.studentId, editing.slot, false, {
+        date: editDate || undefined,
+      });
     writeCell(
       editing.studentId,
       editing.slot,
@@ -349,18 +354,28 @@ export function ScheduleView() {
           editAlsoDays.length === 1 ? "day" : "days"
         }`,
       );
+    // Last, so the run it locks is the block as the Apply just left it.
+    // The also-days copies are deliberately NOT locked: a lock is
+    // placed on a block, not inherited by four copies of it.
+    if (editLocked)
+      setScheduleLock(day, editing.studentId, editing.slot, true, {
+        date: editDate || undefined,
+      });
     setEditing(null);
   };
 
   const clearEditor = () => {
     if (!editing) return;
-    if (grid?.[editing.studentId]?.[editing.slot]?.locked) {
+    if (grid?.[editing.studentId]?.[editing.slot]?.locked && editLocked) {
       reportSkips(
         [{ day, studentId: editing.studentId, slot: editing.slot }],
         "Nothing cleared",
       );
       return;
     }
+    setScheduleLock(day, editing.studentId, editing.slot, false, {
+      date: editDate || undefined,
+    });
     beginScheduleStroke();
     writeCell(editing.studentId, editing.slot, null);
     if (!editDate && editAlsoDays.length)
@@ -407,6 +422,7 @@ export function ScheduleView() {
     setRangeService("");
     setRangeStaffId("");
     setRangeAlsoDays([]);
+    setRangeLock("");
     setRangeTouched({ activity: false, service: false, staff: false });
   };
 
@@ -417,10 +433,18 @@ export function ScheduleView() {
     const skips: LockSkip[] = [];
     for (const { sid, slot } of selCells) {
       const cur = grid?.[sid]?.[slot] ?? null;
-      if (cur?.locked) {
+      // 🔓 Unlock is the one thing a locked block accepts — it is the
+      // teacher saying this is no longer settled. Everything else the
+      // bar can do is refused and reported.
+      if (cur?.locked && rangeLock !== "off") {
         skips.push({ day, studentId: sid, slot });
         continue;
       }
+      if (cur?.locked)
+        setScheduleLock(day, sid, slot, false, {
+          date: editDate || undefined,
+          block: false,
+        });
       const activity = rangeTouched.activity ? rangeActivity : (cur?.activity ?? "");
       const service = rangeTouched.service ? rangeService : (cur?.service ?? "");
       const staffId = rangeTouched.staff ? rangeStaffId : (cur?.staffId ?? "");
@@ -438,6 +462,13 @@ export function ScheduleView() {
       );
       if (!editDate && rangeAlsoDays.length)
         skips.push(...copyScheduleSlot(day, sid, slot, rangeAlsoDays));
+      // Exactly the cells in the rectangle: the teacher drew it, so it
+      // is the intent — no walking out to the ends of a block.
+      if (rangeLock === "on")
+        setScheduleLock(day, sid, slot, true, {
+          date: editDate || undefined,
+          block: false,
+        });
     }
     reportSkips(skips, `Applied to ${selCells.length} blocks`);
     setRangeTouched({ activity: false, service: false, staff: false });
@@ -449,10 +480,16 @@ export function ScheduleView() {
     beginScheduleStroke();
     const skips: LockSkip[] = [];
     for (const { sid, slot } of selCells) {
-      if (grid?.[sid]?.[slot]?.locked) {
+      const cur = grid?.[sid]?.[slot] ?? null;
+      if (cur?.locked && rangeLock !== "off") {
         skips.push({ day, studentId: sid, slot });
         continue;
       }
+      if (cur?.locked)
+        setScheduleLock(day, sid, slot, false, {
+          date: editDate || undefined,
+          block: false,
+        });
       writeCell(sid, slot, null);
       if (!editDate && rangeAlsoDays.length)
         skips.push(...copyScheduleSlot(day, sid, slot, rangeAlsoDays));
@@ -810,6 +847,7 @@ export function ScheduleView() {
               setRangeTouched((t) => ({ ...t, service: true }));
             }}
           />
+          <LockChips value={rangeLock} onChange={setRangeLock} />
           {!editDate && (
             <DayCopyChips
               exclude={day}
@@ -892,6 +930,21 @@ export function ScheduleView() {
               className="h-4 w-4 accent-indigo-600"
             />
             📋 Needs plan
+          </label>
+          <label
+            className={`flex items-center gap-1.5 rounded px-1.5 py-0.5 text-xs font-medium ${
+              editLocked ? "bg-amber-200 text-amber-900" : ""
+            }`}
+            title="Settled. Nothing overwrites a locked block — not a paint stroke, not an erase, not a five-day stamp, not a day copy. Clear the tick to edit it again."
+          >
+            <input
+              type="checkbox"
+              data-edit-lock
+              checked={editLocked}
+              onChange={(e) => setEditLocked(e.target.checked)}
+              className="h-4 w-4 accent-amber-600"
+            />
+            🔒 Locked
           </label>
           {!editDate && (
             <DayCopyChips
@@ -1365,17 +1418,6 @@ export function ScheduleView() {
                       key={st.id}
                       onMouseDown={(e) => onCellDown(e, st.id, slot, col)}
                       onMouseEnter={(e) => onCellEnter(e, st.id, slot, col)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setPainting(false);
-                        setLockMenu({
-                          sid: st.id,
-                          slot,
-                          locked: !!cell?.locked,
-                          x: e.clientX,
-                          y: e.clientY,
-                        });
-                      }}
                       data-cell={`${st.id}:${slot}`}
                       data-locked={cell?.locked ? "1" : undefined}
                       title={person ? `Covered by ${person.name}` : undefined}
@@ -1400,7 +1442,7 @@ export function ScheduleView() {
                       )}
                       {cell?.locked && (
                         <span
-                          title="Locked — nothing will overwrite this. Right-click to unlock."
+                          title="Locked — nothing will overwrite this. Click the cell and clear 🔒 Locked to edit it again."
                           className="absolute left-0.5 top-0 text-[9px] leading-none"
                         >
                           🔒
@@ -1465,45 +1507,6 @@ export function ScheduleView() {
         <MinutesDashboard />
       </div>
 
-      {lockMenu && (
-        <>
-          {/* Clicking anywhere else puts the menu away. */}
-          <div
-            className="fixed inset-0 z-40"
-            onMouseDown={() => setLockMenu(null)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              setLockMenu(null);
-            }}
-          />
-          <div
-            data-lock-menu
-            className="fixed z-50 overflow-hidden rounded-lg border border-slate-300 bg-white text-sm shadow-xl"
-            style={{ left: lockMenu.x, top: lockMenu.y }}
-          >
-            <button
-              data-lock-toggle
-              onClick={() => {
-                toggleScheduleLock(
-                  day,
-                  lockMenu.sid,
-                  lockMenu.slot,
-                  editDate || undefined,
-                );
-                setLockMenu(null);
-              }}
-              className="block w-full px-4 py-2 text-left font-medium hover:bg-slate-100"
-            >
-              {lockMenu.locked ? "🔓 Unlock this block" : "🔒 Lock this block"}
-            </button>
-            <p className="max-w-[15rem] border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-500">
-              {lockMenu.locked
-                ? "Unlocked cells can be painted, erased and stamped again."
-                : "A locked block is left alone by painting, erasing, five-day stamps and day copies."}
-            </p>
-          </div>
-        </>
-      )}
     </div>
   );
 }
@@ -1578,6 +1581,51 @@ function LocationChips({
           }`}
         >
           {sv === "" ? "—" : serviceLabel[sv]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Lock picker for the bulk bar. Three states, because "leave each
+ * block's lock as it is" has to be the default — the bar is used to
+ * paint a service across a region, and that must not quietly unlock
+ * the settled blocks inside it.
+ */
+function LockChips({
+  value,
+  onChange,
+}: {
+  value: "" | "on" | "off";
+  onChange: (v: "" | "on" | "off") => void;
+}) {
+  return (
+    <div
+      className="flex flex-wrap items-center gap-1"
+      title="Lock or unlock exactly the blocks you selected. Leave it on — to keep whatever each one has now."
+    >
+      <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        Lock:
+      </span>
+      {(
+        [
+          ["", "—"],
+          ["on", "🔒 Lock"],
+          ["off", "🔓 Unlock"],
+        ] as ["" | "on" | "off", string][]
+      ).map(([k, label]) => (
+        <button
+          key={k || "none"}
+          data-range-lock={k || "none"}
+          onClick={() => onChange(k)}
+          className={`rounded border px-2 py-1 text-xs font-medium ${
+            value === k
+              ? "border-slate-900 bg-slate-800 text-white"
+              : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          {label}
         </button>
       ))}
     </div>

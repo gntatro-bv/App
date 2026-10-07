@@ -60,6 +60,48 @@ await page.waitForTimeout(1500);
 await page.locator("text=Goals").first().click();
 await page.waitForTimeout(500);
 
+console.log("— Every box on a goal row says what it is —");
+{
+  const row = page.locator("[data-goal-baseline='g1']").locator("xpath=ancestor::div[1]");
+  const labels = await row.evaluate((el) =>
+    [...el.querySelectorAll("label > span")].map((s) => s.textContent.trim()));
+  ok(labels.join(" | ").toUpperCase() === "MEASURE | BASELINE | GOAL | GRAPH TOP | MINE ONLY",
+     `each field is captioned (${labels.join(" | ")})`);
+  ok(await page.locator("[data-goal-baseline='g1']").count() === 1,
+     "and there is a baseline box beside the goal");
+  // The name used to be squeezed beside six boxes and showed "CVC Wor".
+  const w = await page.evaluate(() => {
+    const i = [...document.querySelectorAll("input")]
+      .find((x) => x.value === "Follows 2-step directions");
+    return { box: i.getBoundingClientRect().width, scroll: i.scrollWidth };
+  });
+  ok(w.box >= w.scroll - 1,
+     `the goal name is not cut off by its own box (${Math.round(w.box)}px for ${w.scroll}px)`);
+}
+
+console.log("— Baseline and goal are kept apart, and persist —");
+await page.locator("[data-goal-baseline='g1']").fill("20");
+await page.locator("[data-goal-target='g1']").fill("85");
+await page.waitForTimeout(600);
+{
+  const g = (await goals()).find((x) => x.id === "g1");
+  ok(g.baseline === 20, "the baseline is stored on the goal");
+  ok(g.target === 85, "and the goal, which is a different number");
+  ok(g.max === 100, "the graph top is untouched by either");
+}
+await page.reload();
+await page.waitForTimeout(1200);
+await page.locator("text=Goals").first().click();
+await page.waitForTimeout(500);
+ok(await page.locator("[data-goal-baseline='g1']").inputValue() === "20",
+   "the baseline comes back after a reload");
+
+console.log("— Clearing a baseline means no line, not a zero —");
+await page.locator("[data-goal-baseline='g1']").fill("");
+await page.waitForTimeout(600);
+ok((await goals()).find((x) => x.id === "g1").baseline === undefined,
+   "an empty box leaves the goal with no baseline at all");
+
 console.log("— The × asks, it does not delete —");
 ok(await page.locator("[data-delete-goal]").count() === 3, "every goal has a ×");
 await page.locator('[data-delete-goal="g1"]').click();
@@ -136,6 +178,8 @@ ok(csv.includes("Follows 2-step directions"), "the goal about to be deleted is i
 ok(csv.includes("Independent work minutes"), "and so are the child's other goals");
 ok(csv.includes("Never scored"), "including one nobody has scored");
 ok(csv.includes("2026-09-14,60"), "with the dates and the scores");
+ok(/Student,Goal,Type,Baseline,Goal,Graph top,/.test(csv),
+   "and columns for where the child started and where they are going");
 ok(csv.includes("refused twice, then got it"), "and the notes beside them");
 ok(await page.locator("[data-goal-csv-saved]").count() === 1,
    "and the box says it was saved, so a second press is a choice not a guess");

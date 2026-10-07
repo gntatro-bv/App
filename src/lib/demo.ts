@@ -155,8 +155,12 @@ function demoStudents(): Student[] {
     const name = NAMES[st.id] ?? st.name;
     const out: Student = {
       ...st,
-      // Every demo goal gets a criterion, or the parent report's goal
-      // line would only ever show on the two invented ones.
+      // Every demo goal gets a criterion AND a starting point, or the
+      // parent report's two reference lines would only ever show on
+      // the two invented ones. A count goal's baseline is ABOVE its
+      // goal, because fewer prompts is better and the child started
+      // needing more of them — the graph reading downwards is the case
+      // most likely to be drawn upside down by mistake.
       goals: st.goals.map((g) => ({
         ...g,
         target:
@@ -164,6 +168,11 @@ function demoStudents(): Student[] {
           (g.type === "count"
             ? Math.max(1, Math.round(g.max * 0.25))
             : Math.round(g.max * 0.8)),
+        baseline:
+          g.baseline ??
+          (g.type === "count"
+            ? Math.max(2, Math.round(g.max * 0.7))
+            : Math.round(g.max * 0.25)),
       })),
       name,
       fullName: name,

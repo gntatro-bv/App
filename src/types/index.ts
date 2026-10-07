@@ -64,6 +64,18 @@ export interface GoalDef {
    * ceiling: at most this many prompts.
    */
   target?: number;
+  /**
+   * Where the child started — the present level written into the IEP.
+   *
+   * It is the other half of `target`: on its own a goal line says what
+   * "met" is but nothing about how far there was to come, and a parent
+   * reading 62% against a goal of 80% cannot tell whether that is most
+   * of the journey or none of it. Drawn on the report as its own
+   * reference line, under the data, so the graph reads from where the
+   * child was to where the IEP says they are going. Blank means no
+   * line, like `target`.
+   */
+  baseline?: number;
   /** When true, this goal is hidden from the para page — only the teacher
    * enters scores for it (e.g. executive functioning). */
   teacherOnly?: boolean;

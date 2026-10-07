@@ -105,6 +105,32 @@ ok(Math.abs(targetGeom.y - 26.4) < 0.5,
 ok(targetGeom.ys.some((y) => y > targetGeom.y),
    "with the scores it is there to be compared against below it");
 
+console.log("— And a starting point, so the goal line means something —");
+ok(await page.locator("[data-baseline-line]").count() > 0, "the baseline is drawn too");
+ok(/started at/.test(summary), "and named in the summary line");
+const baseGeom = await page.locator("[data-goal-section]").first().evaluate((el) => {
+  const line = el.querySelector("[data-baseline-line] line");
+  const label = el.querySelector("[data-baseline-line] text").textContent;
+  const goal = el.querySelector("[data-target-line] line");
+  return {
+    y: +line.getAttribute("y1"),
+    label,
+    goalY: +goal.getAttribute("y1"),
+    dash: line.getAttribute("stroke-dasharray"),
+    goalDash: goal.getAttribute("stroke-dasharray"),
+    stroke: line.getAttribute("stroke"),
+    goalStroke: goal.getAttribute("stroke"),
+  };
+});
+ok(/start 25%/.test(baseGeom.label), `the line is labelled (${baseGeom.label})`);
+// PAD.t 8, inner height 92, baseline 25 of 100 → 8 + 92 - 23.
+ok(Math.abs(baseGeom.y - 77) < 0.5,
+   `drawn at the baseline's own height on the scale (y=${baseGeom.y})`);
+ok(baseGeom.y > baseGeom.goalY,
+   "below the goal line, because the child started below the criterion");
+ok(baseGeom.stroke !== baseGeom.goalStroke && baseGeom.dash !== baseGeom.goalDash,
+   "and told apart from it by colour AND dash, not colour alone");
+
 console.log("— The dots are placed by date, not by turn —");
 const spacing = await page.locator("[data-goal-section]").first().evaluate((el) => {
   const dots = [...el.querySelectorAll("[data-goal-chart] circle")];
@@ -266,7 +292,7 @@ console.log("— A goal at its criterion says so, ahead of the direction —");
         // No target at all: the direction is all there is to say.
         { id: "untargeted", label: "No criterion set", type: "percent", max: 100 },
         // A prompt count: the target is a ceiling, so met is BELOW it.
-        { id: "prompts", label: "Prompts to start", type: "count", max: 10, windowMin: 10, target: 3 },
+        { id: "prompts", label: "Prompts to start", type: "count", max: 10, windowMin: 10, target: 3, baseline: 8 },
       ],
       data: {
         held: { "2026-09-02": 95, "2026-09-09": 95, "2026-09-16": 95 },
@@ -315,6 +341,29 @@ console.log("— A goal at its criterion says so, ahead of the direction —");
   });
   ok(/rgb\(4, 120, 87\)|rgb\(5, 150, 105\)/.test(green),
      `and it is the one line on the page in green (${green})`);
+
+  // On a timed count fewer is better, so the child STARTED above the
+  // ceiling and is working down to it. The lines must come out that
+  // way round, or the graph tells a parent the opposite of the truth.
+  const countLines = await p3.evaluate(() => {
+    const el = [...document.querySelectorAll("[data-goal-section]")]
+      .find((x) => x.querySelector("h2").textContent.includes("Prompts to start"));
+    return {
+      base: +el.querySelector("[data-baseline-line] line").getAttribute("y1"),
+      goal: +el.querySelector("[data-target-line] line").getAttribute("y1"),
+      label: el.querySelector("[data-baseline-line] text").textContent,
+    };
+  });
+  ok(/start 8/.test(countLines.label), `the starting count is drawn (${countLines.label})`);
+  ok(countLines.base < countLines.goal,
+     "and sits ABOVE the goal line, because the child began needing more prompts");
+
+  // A goal with no baseline draws no line, the way no target draws none.
+  const none = await p3.evaluate(() =>
+    [...document.querySelectorAll("[data-goal-section]")]
+      .find((x) => x.querySelector("h2").textContent.includes("No criterion set"))
+      .querySelectorAll("[data-baseline-line], [data-target-line]").length);
+  ok(none === 0, "a goal with neither set draws neither line, rather than inventing one");
   await ctx3.close();
 }
 

@@ -435,6 +435,7 @@ function GoalReport({
             unit={unit}
             quarter={quarter}
             target={goal.target}
+            baseline={goal.baseline}
           />
           <p data-goal-summary className="mt-2 text-sm text-slate-600">
             {isCount && <>{goal.windowMin ?? 10}-minute window · </>}
@@ -461,6 +462,17 @@ function GoalReport({
                   {goal.target}
                   {unit}
                 </b>
+              </span>
+            )}
+            {/* The starting point, last and unbolded. It is context for
+                the average rather than a second headline — but without
+                it a parent reading 62% against a goal of 80% cannot
+                tell whether that is most of the journey or none. */}
+            {goal.baseline != null && (
+              <span data-goal-baseline-note className="text-slate-500">
+                {" "}
+                · started at {goal.baseline}
+                {unit}
               </span>
             )}
             {verdict && (
@@ -500,12 +512,14 @@ function GoalChart({
   unit,
   quarter,
   target,
+  baseline,
 }: {
   points: [string, number][];
   max: number;
   unit: string;
   quarter: Quarter;
   target?: number;
+  baseline?: number;
 }) {
   const W = 560;
   const H = 120;
@@ -524,6 +538,7 @@ function GoalChart({
   const path = points.map(([d, v]) => `${x(d)},${y(v)}`).join(" ");
   const last = points.length - 1;
   const targetY = target != null && target <= max ? y(target) : null;
+  const baseY = baseline != null && baseline <= max ? y(baseline) : null;
 
   return (
     <svg
@@ -578,6 +593,33 @@ function GoalChart({
             fill="#16a34a"
           >
             goal {target}
+            {unit}
+          </text>
+        </g>
+      )}
+      {/* Where the child started. Grey and thinner than the goal line:
+          it is the floor of the story, not the thing being aimed at,
+          and two lines of equal weight read as two goals. */}
+      {baseY !== null && (
+        <g data-baseline-line>
+          <line
+            x1={PAD.l}
+            y1={baseY}
+            x2={W - PAD.r}
+            y2={baseY}
+            stroke="#94a3b8"
+            strokeWidth="1.25"
+            strokeDasharray="2 3"
+          />
+          <text
+            x={W - PAD.r}
+            y={baseY + 9}
+            textAnchor="end"
+            fontSize="9"
+            fontWeight="600"
+            fill="#64748b"
+          >
+            start {baseline}
             {unit}
           </text>
         </g>

@@ -357,198 +357,251 @@ function StudentCard({ student }: { student: Student }) {
         <div className="mt-1 flex flex-col gap-1">
           {student.goals.map((g) => (
             <Fragment key={g.id}>
-            <div className="flex items-center gap-1 text-xs">
-              <input
-                value={g.label}
-                onChange={(e) => setGoal(g.id, { label: e.target.value })}
-                className="w-full rounded border border-slate-200 px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
-              />
-              <select
-                value={g.type}
-                onChange={(e) =>
-                  setGoal(g.id, {
-                    type: e.target.value as GoalDef["type"],
-                  })
-                }
-                className="rounded border border-slate-200 px-1 py-1"
-              >
-                <option value="percent">%</option>
-                <option value="numeric">#</option>
-                <option value="count">⏱ count</option>
-              </select>
-              {g.type === "count" && (
-                <label className="flex shrink-0 items-center gap-0.5 text-slate-500">
-                  <input
-                    type="number"
-                    min={1}
-                    value={g.windowMin ?? 10}
+<div className="rounded border border-slate-200 bg-slate-50/60 p-1">
+              {/* The name gets its own line. Squeezed beside six boxes
+                  it showed "CVC Wor", and a goal you cannot read the
+                  name of is the one thing on this row that has to be
+                  readable. */}
+              <div className="flex items-center gap-1 text-xs">
+                <input
+                  value={g.label}
+                  onChange={(e) => setGoal(g.id, { label: e.target.value })}
+                  placeholder="Goal"
+                  className="w-full rounded border border-slate-200 px-1.5 py-1 font-medium focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                />
+  {(() => {
+                  const paused = g.pausedUntil && g.pausedUntil > todayISO();
+                  const untilLabel =
+                    g.pausedUntil && g.pausedUntil >= "9999"
+                      ? "rest of year"
+                      : g.pausedUntil
+                        ? formatDate(g.pausedUntil)
+                        : "";
+                  return (
+                    <button
+                      onClick={() => {
+                        if (paused) {
+                          if (
+                            confirm(
+                              `Resume "${g.label}" on the para page right away?`,
+                            )
+                          )
+                            setGoal(g.id, { pausedUntil: undefined });
+                          return;
+                        }
+                        const raw = prompt(
+                          `Pause "${g.label}" on the para page for how many school days?`,
+                          "5",
+                        );
+                        const n = raw ? parseInt(raw, 10) : 0;
+                        if (!n || n < 1) return;
+                        const future = sessionDays(calendar).filter(
+                          (d) => d > todayISO(),
+                        );
+                        setGoal(g.id, {
+                          pausedUntil: future[n] ?? "9999-12-31",
+                        });
+                      }}
+                      title={
+                        paused
+                          ? `Paused for paras until ${untilLabel} — click to resume now`
+                          : "Pause this goal on the para page for a number of school days"
+                      }
+                      className={`shrink-0 whitespace-nowrap px-1 text-xs font-bold ${
+                        paused
+                          ? "rounded bg-amber-100 text-amber-700"
+                          : "text-slate-300 hover:text-amber-500"
+                      }`}
+                    >
+                      {paused ? `⏸ ${untilLabel}` : "⏸"}
+                    </button>
+                  );
+                })()}
+  <button
+                  onClick={() => setHelpOpen(helpOpen === g.id ? null : g.id)}
+                  title="Directions & video model shown behind ⓘ on the para page"
+                  className={`px-1 font-bold ${
+                    hasHelp(g) ? "text-indigo-600" : "text-slate-300"
+                  }`}
+                >
+                  ⓘ
+                </button>
+                <button
+                  data-rubric-toggle={g.id}
+                  onClick={() => {
+                    // Turning it ON is what makes the goal available to a
+                    // rubric round; the button then opens and closes the
+                    // editor, so a mis-tap does not throw the rubric away.
+                    if (!g.rubric) setGoal(g.id, { rubric: newRubric() });
+                    setRubricOpen(rubricOpen === g.id ? null : g.id);
+                  }}
+                  title={
+                    g.rubric
+                      ? "Rubric — what other staff are asked to rate"
+                      : "Add a rubric: let other staff rate this goal from a link"
+                  }
+                  className={`px-1 font-bold ${
+                    g.rubric ? "text-sky-700" : "text-slate-300 hover:text-sky-600"
+                  }`}
+                >
+                  ▦
+                </button>
+                <button
+                  onClick={() => copyGoal(g)}
+                  data-copy-goal={g.label}
+                  title="Copy this goal — paste it onto another child, scores left behind"
+                  className={`px-1 font-bold ${
+                    clipboard?.id === g.id
+                      ? "text-emerald-600"
+                      : "text-slate-300 hover:text-slate-600"
+                  }`}
+                >
+                  {clipboard?.id === g.id ? "✓" : "⧉"}
+                </button>
+                <button
+                  data-delete-goal={g.id}
+                  onClick={() => setConfirmGoal(confirmGoal === g.id ? null : g.id)}
+                  className={`px-1 font-bold ${
+                    confirmGoal === g.id
+                      ? "rounded bg-rose-600 text-white"
+                      : "text-rose-600"
+                  }`}
+                  title="Delete this goal"
+                >
+                  ×
+                </button>
+              </div>
+              {/* Every box says what it is. Six unlabelled numbers in a
+                  row is a puzzle solved by hovering, and the two that
+                  matter most — where the child started and where the
+                  IEP says they are going — were indistinguishable. */}
+              <div className="mt-1 flex flex-wrap items-end gap-1 text-xs">
+                <GoalField label="Measure">
+                  <select
+                    value={g.type}
                     onChange={(e) =>
                       setGoal(g.id, {
-                        windowMin: Math.max(1, Number(e.target.value) || 10),
+                        type: e.target.value as GoalDef["type"],
                       })
                     }
-                    title="Timed window in minutes — Start on the Data Tracker runs this long"
-                    className="w-12 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
-                  />
-                  min
-                </label>
-              )}
-              <input
-                type="number"
-                min={1}
-                value={g.max}
-                onChange={(e) =>
-                  setGoal(g.id, { max: Math.max(1, Number(e.target.value) || 1) })
-                }
-                title={
-                  g.type === "count"
-                    ? "Graph top — the most prompts you'd ever expect in a window"
-                    : "Max value — the upper bound of the graph and data entry"
-                }
-                className="w-16 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
-              />
-              {/* The criterion, not the graph's ceiling. It is what the
-                  parent report measures a score against — without it a
-                  number on that page has no yardstick at all. */}
-              <label
-                className="flex shrink-0 items-center gap-1 whitespace-nowrap text-slate-500"
-                title={
-                  g.type === "count"
-                    ? "Target — the most prompts that still counts as met. Drawn as the goal line on the parent report; blank for no line."
-                    : "Target — the score that counts as met (the IEP criterion). Drawn as the goal line on the parent report; blank for no line."
-                }
-              >
-                🎯
-                <input
-                  type="number"
-                  data-goal-target={g.id}
-                  min={0}
-                  placeholder="—"
-                  value={g.target ?? ""}
-                  onChange={(e) => {
-                    const v = e.target.value.trim();
-                    setGoal(g.id, {
-                      target: v === "" ? undefined : Math.max(0, Number(v) || 0),
-                    });
-                  }}
-                  className="w-14 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
-                />
-              </label>
-              <label
-                className="flex shrink-0 items-center gap-1 whitespace-nowrap text-slate-500"
-                title="Only I can enter scores — hides this goal from the para page (e.g. executive functioning)"
-              >
-                <input
-                  type="checkbox"
-                  checked={!!g.teacherOnly}
-                  onChange={(e) =>
-                    setGoal(g.id, { teacherOnly: e.target.checked })
-                  }
-                  className="h-3.5 w-3.5 accent-indigo-600"
-                />
-                me only
-              </label>
-              {(() => {
-                const paused = g.pausedUntil && g.pausedUntil > todayISO();
-                const untilLabel =
-                  g.pausedUntil && g.pausedUntil >= "9999"
-                    ? "rest of year"
-                    : g.pausedUntil
-                      ? formatDate(g.pausedUntil)
-                      : "";
-                return (
-                  <button
-                    onClick={() => {
-                      if (paused) {
-                        if (
-                          confirm(
-                            `Resume "${g.label}" on the para page right away?`,
-                          )
-                        )
-                          setGoal(g.id, { pausedUntil: undefined });
-                        return;
-                      }
-                      const raw = prompt(
-                        `Pause "${g.label}" on the para page for how many school days?`,
-                        "5",
-                      );
-                      const n = raw ? parseInt(raw, 10) : 0;
-                      if (!n || n < 1) return;
-                      const future = sessionDays(calendar).filter(
-                        (d) => d > todayISO(),
-                      );
+                    className="w-full rounded border border-slate-200 px-1 py-1"
+                  >
+                    <option value="percent">%</option>
+                    <option value="numeric"># of</option>
+                    <option value="count">⏱ count</option>
+                  </select>
+                </GoalField>
+                {g.type === "count" && (
+                  <GoalField label="Window" width="w-16">
+                    <div className="flex items-center gap-0.5">
+                      <input
+                        type="number"
+                        min={1}
+                        value={g.windowMin ?? 10}
+                        onChange={(e) =>
+                          setGoal(g.id, {
+                            windowMin: Math.max(1, Number(e.target.value) || 10),
+                          })
+                        }
+                        title="Timed window in minutes — Start on the Data Tracker runs this long"
+                        className="w-10 rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
+                      />
+                      <span className="text-slate-400">m</span>
+                    </div>
+                  </GoalField>
+                )}
+                {/* Where the child started, from the IEP's present
+                    levels. The other half of the goal line: on its own
+                    a target says what "met" is and nothing about how
+                    far there was to come. */}
+                <GoalField
+                  label="Baseline"
+                  width="w-16"
+                  title="Where this child started — the present level in the IEP. Drawn as a grey line on the parent report, under the data; blank for no line."
+                >
+                  <input
+                    type="number"
+                    data-goal-baseline={g.id}
+                    min={0}
+                    placeholder="—"
+                    value={g.baseline ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value.trim();
                       setGoal(g.id, {
-                        pausedUntil: future[n] ?? "9999-12-31",
+                        baseline:
+                          v === "" ? undefined : Math.max(0, Number(v) || 0),
                       });
                     }}
-                    title={
-                      paused
-                        ? `Paused for paras until ${untilLabel} — click to resume now`
-                        : "Pause this goal on the para page for a number of school days"
+                    className="w-full rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
+                  />
+                </GoalField>
+                {/* The criterion, not the graph's ceiling. It is what the
+                    parent report measures a score against — without it a
+                    number on that page has no yardstick at all. */}
+                <GoalField
+                  label={g.type === "count" ? "Goal (max)" : "Goal"}
+                  width="w-16"
+                  title={
+                    g.type === "count"
+                      ? "Goal — the most prompts that still counts as met. Drawn as the green goal line on the parent report; blank for no line."
+                      : "Goal — the score that counts as met (the IEP criterion). Drawn as the green goal line on the parent report; blank for no line."
+                  }
+                >
+                  <input
+                    type="number"
+                    data-goal-target={g.id}
+                    min={0}
+                    placeholder="—"
+                    value={g.target ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value.trim();
+                      setGoal(g.id, {
+                        target: v === "" ? undefined : Math.max(0, Number(v) || 0),
+                      });
+                    }}
+                    className="w-full rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
+                  />
+                </GoalField>
+                <GoalField
+                  label="Graph top"
+                  width="w-16"
+                  title={
+                    g.type === "count"
+                      ? "Graph top — the most prompts you'd ever expect in a window. Only how tall the graph is."
+                      : "Graph top — the upper bound of the graph and of data entry. Only how tall the graph is, not what counts as met."
+                  }
+                >
+                  <input
+                    type="number"
+                    data-goal-max={g.id}
+                    min={1}
+                    value={g.max}
+                    onChange={(e) =>
+                      setGoal(g.id, {
+                        max: Math.max(1, Number(e.target.value) || 1),
+                      })
                     }
-                    className={`shrink-0 whitespace-nowrap px-1 text-xs font-bold ${
-                      paused
-                        ? "rounded bg-amber-100 text-amber-700"
-                        : "text-slate-300 hover:text-amber-500"
-                    }`}
-                  >
-                    {paused ? `⏸ ${untilLabel}` : "⏸"}
-                  </button>
-                );
-              })()}
-              <button
-                onClick={() => setHelpOpen(helpOpen === g.id ? null : g.id)}
-                title="Directions & video model shown behind ⓘ on the para page"
-                className={`px-1 font-bold ${
-                  hasHelp(g) ? "text-indigo-600" : "text-slate-300"
-                }`}
-              >
-                ⓘ
-              </button>
-              <button
-                data-rubric-toggle={g.id}
-                onClick={() => {
-                  // Turning it ON is what makes the goal available to a
-                  // rubric round; the button then opens and closes the
-                  // editor, so a mis-tap does not throw the rubric away.
-                  if (!g.rubric) setGoal(g.id, { rubric: newRubric() });
-                  setRubricOpen(rubricOpen === g.id ? null : g.id);
-                }}
-                title={
-                  g.rubric
-                    ? "Rubric — what other staff are asked to rate"
-                    : "Add a rubric: let other staff rate this goal from a link"
-                }
-                className={`px-1 font-bold ${
-                  g.rubric ? "text-sky-700" : "text-slate-300 hover:text-sky-600"
-                }`}
-              >
-                ▦
-              </button>
-              <button
-                onClick={() => copyGoal(g)}
-                data-copy-goal={g.label}
-                title="Copy this goal — paste it onto another child, scores left behind"
-                className={`px-1 font-bold ${
-                  clipboard?.id === g.id
-                    ? "text-emerald-600"
-                    : "text-slate-300 hover:text-slate-600"
-                }`}
-              >
-                {clipboard?.id === g.id ? "✓" : "⧉"}
-              </button>
-              <button
-                data-delete-goal={g.id}
-                onClick={() => setConfirmGoal(confirmGoal === g.id ? null : g.id)}
-                className={`px-1 font-bold ${
-                  confirmGoal === g.id
-                    ? "rounded bg-rose-600 text-white"
-                    : "text-rose-600"
-                }`}
-                title="Delete this goal"
-              >
-                ×
-              </button>
+                    className="w-full rounded border border-slate-200 px-1 py-1 text-right tabular-nums"
+                  />
+                </GoalField>
+                <GoalField
+                  label="Mine only"
+                  width="w-16"
+                  title="Only I can enter scores — hides this goal from the para page (e.g. executive functioning)"
+                >
+                  <div className="flex h-[26px] items-center justify-center rounded border border-slate-200 bg-white">
+                    <input
+                      type="checkbox"
+                      data-goal-teacher-only={g.id}
+                      checked={!!g.teacherOnly}
+                      onChange={(e) =>
+                        setGoal(g.id, { teacherOnly: e.target.checked })
+                      }
+                      className="h-3.5 w-3.5 accent-indigo-600"
+                    />
+                  </div>
+                </GoalField>
+              </div>
             </div>
             {rubricOpen === g.id && g.rubric && (
               <RubricEditor
@@ -729,6 +782,36 @@ function StudentCard({ student }: { student: Student }) {
  * from the para page while the scores stay on the Data Tracker and the
  * reports.
  */
+/**
+ * One labelled box on a goal row.
+ *
+ * The caption repeats down the list rather than sitting in a single
+ * header above it. With the timed-window box appearing only on count
+ * goals, a header's columns would stop lining up with the row they
+ * label as soon as two goals had different types — and a caption seven
+ * rows away from the field is not a label, it is a legend.
+ */
+function GoalField({
+  label,
+  width = "w-20",
+  title,
+  children,
+}: {
+  label: string;
+  width?: string;
+  title?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className={`shrink-0 ${width}`} title={title}>
+      <span className="block whitespace-nowrap text-[9px] font-semibold uppercase tracking-wide text-slate-400">
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
+
 /** A date in a SPAN, which does not want a weekday on it: "Wed, Jul 29
  * to Wed, Oct 7" is two facts nobody asked for. `formatDate` keeps the
  * weekday because elsewhere it is naming one school day. */

@@ -425,6 +425,25 @@ for each category.
   interrupting someone halfway costs nothing, and they can send part of
   a rubric and finish later.
 
+## A goal row labels its own boxes
+
+Six unlabelled numbers in a row is a puzzle solved by hovering, and the
+two that matter most — where the child started and where the IEP says
+they are going — looked identical. Every box now carries a caption
+(`GoalField`): Measure, Window, Baseline, Goal, Graph top, Mine only.
+
+The captions repeat on each row rather than sitting in one header above
+the list. The timed-window box only appears on count goals, so a
+header's columns would stop lining up with the rows they label the
+moment two goals had different types — and a caption seven rows away
+from its field is a legend, not a label.
+
+**The goal's NAME gets its own line**, with the action buttons. Squeezed
+beside the boxes in a card that is half of a two-column grid it showed
+"CVC Wor", and the name is the one thing on the row that has to be
+readable. The e2e asserts the input is not narrower than its own
+`scrollWidth`.
+
 ## Deleting a goal asks, and hands you the file first
 
 It is the one irreversible thing on the Students page — `removeGoal`
@@ -633,11 +652,25 @@ and nothing that starts a different conversation.
   one deliberately, rising and falling.
 - **A score needs something to be measured against.** `GoalDef.target`
   is the IEP criterion — separate from `max`, which is only how tall
-  the graph is — set on the goal row in Students (🎯) and drawn as a
-  dashed green goal line, under the data so it never hides a dot. On a
+  the graph is — set on the goal row in Students and drawn as a dashed
+  green goal line, under the data so it never hides a dot. On a
   timed-count goal it is a ceiling: "no more than 3 prompts". Blank
   means no line, so nothing is invented for a goal that has no
   criterion written yet.
+- **And something to be measured FROM.** `GoalDef.baseline` is the
+  present level the IEP was written against, drawn as its own grey
+  dotted line. A goal line on its own says what "met" is and nothing
+  about how far there was to come: 62% against a goal of 80% is most
+  of the journey from a baseline of 20 and almost none of it from 55,
+  and a parent cannot tell which. Grey, thinner and dotted rather than
+  dashed — told apart from the goal line by two things, not by colour
+  alone — because two lines of equal weight read as two goals. The
+  summary names it last and unbolded ("· started at 20%"), as context
+  for the average rather than a second headline.
+- **On a timed count the baseline is ABOVE the goal**, because fewer
+  prompts is better and the child started needing more of them. That
+  is the pair most likely to be drawn upside down, so the suite seeds
+  one and asserts the two lines' y order.
 - **The x axis is time, not the order the scores arrived.** Evenly
   spaced dots made three quiet weeks look like three consecutive days
   and gave the line a slope that was really a fact about when somebody

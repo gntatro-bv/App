@@ -1,11 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { usePushRoom } from "../state/usePushRoom";
+import { uid } from "../lib/defaults";
+import { fmtTime } from "../lib/board";
+import { slotRange } from "../lib/rotations";
 import { downscaleToDataUrl } from "../lib/images";
 import { Face, PhotoContext } from "./Face";
 import { ScheduleTestBar } from "./ScheduleTestBar";
 import { runChecks } from "../lib/scheduleCheck";
-import type { DayKey, LockSkip, Service, StaffMember } from "../types";
+import type {
+  DayKey,
+  LockSkip,
+  ScheduleNote,
+  Service,
+  StaffMember,
+} from "../types";
 import { DAYS, MAX_PARAS, SERVICES } from "../types";
 import {
   ABSENT_COLOR,
@@ -68,6 +77,9 @@ export function ScheduleView() {
   const clearScheduleOverride = usePlanStore((s) => s.clearScheduleOverride);
   const copyScheduleDay = usePlanStore((s) => s.copyScheduleDay);
   const setScheduleLock = usePlanStore((s) => s.setScheduleLock);
+  const scheduleNotes = usePlanStore((s) => s.scheduleNotes);
+  const saveScheduleNote = usePlanStore((s) => s.saveScheduleNote);
+  const removeScheduleNote = usePlanStore((s) => s.removeScheduleNote);
   const copyScheduleSlot = usePlanStore((s) => s.copyScheduleSlot);
   const moveStudent = usePlanStore((s) => s.moveStudent);
   const copyStudentSchedule = usePlanStore((s) => s.copyStudentSchedule);
@@ -103,6 +115,9 @@ export function ScheduleView() {
   const [editLocked, setEditLocked] = useState(false);
   /** What the last bulk apply refused to touch, in words. */
   const [skipNote, setSkipNote] = useState("");
+  /** The note being written, if any. A new one has an id of its own
+   * already, so saving and re-saving it edits rather than piles up. */
+  const [noteDraft, setNoteDraft] = useState<ScheduleNote | null>(null);
   const [rangeActivity, setRangeActivity] = useState("");
   const [rangeService, setRangeService] = useState<Service | "">("");
   const [rangeStaffId, setRangeStaffId] = useState("");
@@ -281,6 +296,27 @@ export function ScheduleView() {
    */
   const lockedAt = (sid: string, slot: number) =>
     !editDate && !!grid?.[sid]?.[slot]?.locked;
+
+  /** "10:00–11:00" across a run of slots, for a note. */
+  const slotRangeLabel = (from: number, to: number) =>
+    `${fmtTime(slotRange(from)[0])}–${fmtTime(slotRange(to)[1])}`;
+
+  // Notes hang off a DATE. On the default week there is nothing to
+  // hang them on, so the column says where they live instead of
+  // offering cells that could not be saved anywhere.
+  const notes = editDate ? (scheduleNotes[editDate] ?? []) : [];
+  /** Slot → the note covering it, and whether this is its first slot. */
+  const noteAt = new Map<number, { note: ScheduleNote; start: boolean }>();
+  for (const n of notes)
+    for (let i = n.from; i <= n.to; i++)
+      noteAt.set(i, { note: n, start: i === n.from });
+
+  const openNote = (slot: number) => {
+    const here = noteAt.get(slot)?.note;
+    setNoteDraft(
+      here ?? { id: uid(), from: slot, to: slot, text: "", staffIds: [] },
+    );
+  };
 
   /** Name a skipped cell the way the teacher would say it. */
   const skipLabel = (k: { day: DayKey; studentId: string; slot: number }) => {
@@ -1317,6 +1353,91 @@ export function ScheduleView() {
         </div>
       )}
 
+      {noteDraft && editDate && (
+        <div
+          data-note-editor
+          className="sticky top-0 z-40 mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-amber-400 bg-amber-50 p-2 shadow-lg no-print"
+        >
+          <span className="text-sm font-semibold text-amber-900">
+            📝 Note · {slotRangeLabel(noteDraft.from, noteDraft.to)}
+          </span>
+          <input
+            autoFocus
+            data-note-text
+            value={noteDraft.text}
+            onChange={(e) =>
+              setNoteDraft({ ...noteDraft, text: e.target.value })
+            }
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                saveScheduleNote(editDate, noteDraft);
+                setNoteDraft(null);
+              }
+              if (e.key === "Escape") setNoteDraft(null);
+            }}
+            placeholder="IEP meeting, fire drill, visitor…"
+            className="w-64 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500"
+          />
+          {/* Until, not how long: the teacher knows the meeting ends at
+              eleven, not that it is three slots. */}
+          <label className="flex items-center gap-1 text-xs font-medium text-amber-900">
+            until
+            <select
+              data-note-until
+              value={noteDraft.to}
+              onChange={(e) =>
+                setNoteDraft({ ...noteDraft, to: Number(e.target.value) })
+              }
+              className="rounded border border-slate-300 px-1 py-1.5 text-sm"
+            >
+              {MORSE_SEED.slotTimes.map((_, i) =>
+                i < noteDraft.from ? null : (
+                  <option key={i} value={i}>
+                    {fmtTime(slotRange(i)[1])}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+          <PersonMultiChips
+            staff={activeStaff}
+            value={noteDraft.staffIds ?? []}
+            onChange={(ids) => setNoteDraft({ ...noteDraft, staffIds: ids })}
+          />
+          <div className="ml-auto flex gap-1.5">
+            <button
+              data-note-save
+              onClick={() => {
+                saveScheduleNote(editDate, noteDraft);
+                setNoteDraft(null);
+              }}
+              className="rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700"
+            >
+              Save
+            </button>
+            {noteAt.get(noteDraft.from)?.note.id === noteDraft.id && (
+              <button
+                data-note-remove
+                onClick={() => {
+                  removeScheduleNote(editDate, noteDraft.id);
+                  setNoteDraft(null);
+                }}
+                className="rounded border border-rose-300 bg-white px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50"
+              >
+                Remove
+              </button>
+            )}
+            <button
+              data-note-cancel
+              onClick={() => setNoteDraft(null)}
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Full height on the page — the header row sticks instead, so the
           student names stay with you as you work down the day. */}
       <div
@@ -1392,6 +1513,18 @@ export function ScheduleView() {
                   )}
                 </th>
               ))}
+              {/* Last column, after the children: the day's exceptions.
+                  A meeting is not a child's lesson and does not belong
+                  in anybody's column. */}
+              <th
+                style={{ top: barH + tabsH }}
+                className="sticky z-20 w-32 border border-slate-700 bg-slate-800 p-1 print:static"
+              >
+                Notes
+                <div className="text-[9px] font-normal text-slate-300">
+                  {editDate ? "meetings, visitors" : "per date"}
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -1458,6 +1591,58 @@ export function ScheduleView() {
                     </td>
                   );
                 })}
+                {/* The notes column. A note spans the slots it covers
+                    as one merged cell, like a block on the board — a
+                    meeting typed into four rows is four meetings. */}
+                {(() => {
+                  if (!editDate)
+                    return slot === 0 ? (
+                      <td
+                        rowSpan={MORSE_SEED.slotTimes.length}
+                        className="border border-slate-500 bg-slate-50 p-2 align-top text-[10px] leading-snug text-slate-500"
+                      >
+                        Notes go on a <b>specific date</b> — a meeting
+                        next Thursday is not every Thursday. Switch above
+                        to write one.
+                      </td>
+                    ) : null;
+                  const here = noteAt.get(slot);
+                  if (here && !here.start) return null;
+                  if (!here)
+                    return (
+                      <td
+                        data-note-cell={slot}
+                        onClick={() => openNote(slot)}
+                        className="group cursor-pointer border border-slate-500 bg-white p-1 align-middle hover:bg-amber-50"
+                      >
+                        <span className="text-[10px] text-transparent group-hover:text-slate-400">
+                          + note
+                        </span>
+                      </td>
+                    );
+                  const who = (here.note.staffIds ?? [])
+                    .map((id) => staff.find((x) => x.id === id)?.name)
+                    .filter(Boolean);
+                  return (
+                    <td
+                      data-note-cell={slot}
+                      data-note-id={here.note.id}
+                      rowSpan={here.note.to - here.note.from + 1}
+                      onClick={() => openNote(slot)}
+                      title={`${slotRangeLabel(here.note.from, here.note.to)} — click to edit`}
+                      className="cursor-pointer border border-amber-500 bg-amber-100 p-1 align-top leading-tight text-amber-950 hover:bg-amber-200"
+                    >
+                      <span className="block whitespace-pre-wrap break-words font-medium">
+                        {here.note.text}
+                      </span>
+                      {who.length > 0 && (
+                        <span className="mt-0.5 block text-[9px] font-semibold uppercase tracking-wide text-amber-800">
+                          {who.join(", ")}
+                        </span>
+                      )}
+                    </td>
+                  );
+                })()}
               </tr>
             ))}
           </tbody>
@@ -1502,6 +1687,51 @@ export function ScheduleView() {
         <MinutesDashboard />
       </div>
 
+    </div>
+  );
+}
+
+/**
+ * Several adults, not one. A block is covered by somebody; a meeting
+ * HAS people in it, and the one case this was written for — "IEP
+ * meeting: me, Ms. Bell, the speech therapist" — is plural by nature.
+ */
+function PersonMultiChips({
+  staff,
+  value,
+  onChange,
+}: {
+  staff: StaffMember[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <span className="text-xs font-semibold uppercase tracking-wide text-amber-800">
+        Who:
+      </span>
+      {staff.map((s) => {
+        const on = value.includes(s.id);
+        return (
+          <button
+            key={s.id}
+            data-note-who={s.id}
+            onClick={() =>
+              onChange(
+                on ? value.filter((id) => id !== s.id) : [...value, s.id],
+              )
+            }
+            style={{ backgroundColor: on ? s.color : undefined }}
+            className={`rounded border px-2 py-1 text-xs font-medium ${
+              on
+                ? "border-slate-900 ring-2 ring-slate-900"
+                : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            {s.name}
+          </button>
+        );
+      })}
     </div>
   );
 }

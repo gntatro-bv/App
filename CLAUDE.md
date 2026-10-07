@@ -168,6 +168,40 @@ Two props separate the wall from the phone:
   header taller than the schedule beneath it. It never goes below the
   body text, whatever the arithmetic says.
 
+## The Notes column is the day's exceptions
+
+A meeting is not a child's lesson and does not belong in anybody's
+column, so it gets one of its own: last on the Program Schedule, and
+on the board between the last child and the right-hand clock.
+
+- **A note is on a DATE, never on the default week.** An IEP meeting
+  next Thursday must not come back every Thursday after that; a
+  standing commitment is a block on somebody's column. The default
+  week's Notes column is therefore one merged cell saying so, rather
+  than 28 cells that could not be saved anywhere.
+- **A note is a RANGE, not a slot.** `ScheduleNote` carries `from`/`to`
+  and draws as one merged cell, because a meeting is three quarters of
+  an hour and typing the same words into four cells is not a thing
+  anybody does twice. The editor asks "until", not "how long" — the
+  teacher knows it ends at eleven, not that it is three slots.
+- **Staff, not students** (`PersonMultiChips`, several at once). A
+  block is COVERED by somebody; a meeting HAS people in it, and the
+  case this was written for is plural.
+- **Nothing reads a note.** `runChecks` does not treat it as a place to
+  be, so an adult in a meeting and on a block at once is not flagged.
+  It is a reminder, and the moment it starts constraining the schedule
+  it is a block in disguise.
+- **Only TODAY's notes are pushed**, resolved to staff NAMES — a linked
+  screen has no staff list to look an id up in. A board showing next
+  Thursday's meeting all week is worse than showing none, and the row
+  is polled all day, so this adds bytes in the tens.
+- **No notes, no column.** It appears on the board only when the day
+  has one. An empty column every day is wall width spent on nothing.
+- The board lays the notes out in the **same `layoutBoard` call** as
+  the blocks, under a `NOTES_COL` key, because the ladder is clipped to
+  the part of the day the blocks reach — a second call would build its
+  own rows and the notes would line up with nothing.
+
 ## A locked cell is settled, and nothing argues with it
 
 Building a week is weeks of work, and the parts that are finished keep

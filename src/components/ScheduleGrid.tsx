@@ -116,6 +116,19 @@ export interface GridBlock {
   service?: string;
 }
 
+/** A note beside the day: a meeting, a visitor — the exceptions, which
+ * belong to nobody's column. */
+export interface GridNote {
+  time: string;
+  text: string;
+  /** Adults in it, by name. */
+  who?: string[];
+}
+
+/** The notes column's key in the layout. Not a name anyone could have,
+ * so it cannot collide with a child's. */
+const NOTES_COL = "\u0000notes";
+
 /**
  * Today's schedule as students × time — the view-only board, and the
  * "Everyone" tab on the para page.
@@ -141,10 +154,15 @@ export function ScheduleGrid({
   students,
   colors,
   absentNames,
+  notes = [],
   dense = false,
   fit = false,
 }: {
   blocks: GridBlock[];
+  /** The day's exceptions. The column only appears when there are
+   * any — an empty Notes column every day is wall width spent on
+   * nothing. */
+  notes?: GridNote[];
   /** Column order — the roster, so a child with nothing today still gets
    * a column and their empty day is visible rather than absent. */
   students: { name: string; teacher?: string }[];
@@ -194,12 +212,25 @@ export function ScheduleGrid({
   }, [fit]);
 
   const cols = students.map((s) => s.name);
+  const hasNotes = notes.length > 0;
+  // One layout call, not two: the ladder is clipped to the part of the
+  // day the blocks reach, so a second call would produce its own rows
+  // and the notes would line up with nothing.
+  const layoutCols = hasNotes ? [...cols, NOTES_COL] : cols;
+  const noteItems: GridBlock[] = notes.map((n) => ({
+    time: n.time,
+    student: NOTES_COL,
+    activity: n.text,
+  }));
+  const noteByText = new Map(notes.map((n) => [n.text, n]));
   // Two passes, because the type's size and the time column's width
   // each depend on the other: size against a minimum column, then give
   // the clock the room that size needs and size again against what is
   // left. One extra pass settles it; it cannot oscillate.
   const colWidth = (tw: number) =>
-    cols.length ? Math.max(1, (width - tw * 2) / cols.length) : 0;
+    layoutCols.length
+      ? Math.max(1, (width - tw * 2) / layoutCols.length)
+      : 0;
   const timeW = timeWidthFor(fontFor(colWidth(TIME_W_MIN)).base);
   const perCol = colWidth(timeW);
   // Fitting is what the caller asked for, `fitting` is whether it can
@@ -215,8 +246,8 @@ export function ScheduleGrid({
   // old boundary rows: a ladder is a lot of scrolling on a handset.
   const ladder = fit ? slotLadder(MORSE_SEED.slotTimes) : undefined;
   const { rows, cells } = layoutBoard(
-    blocks,
-    cols,
+    [...blocks, ...noteItems],
+    layoutCols,
     (b) => b.student,
     ladder,
   );
@@ -327,6 +358,7 @@ export function ScheduleGrid({
             {cols.map((c) => (
               <col key={c} />
             ))}
+            {hasNotes && <col />}
             <col style={{ width: timeW }} />
           </colgroup>
         )}
@@ -371,6 +403,16 @@ export function ScheduleGrid({
                 )}
               </th>
             ))}
+            {hasNotes && (
+              <th
+                className={`border border-amber-700 bg-amber-700 ${
+                  fitting ? "" : pad
+                }`}
+                style={padStyle}
+              >
+                Notes
+              </th>
+            )}
             {/* Times again on the right: on a wide board the left column
                 is a long way from the last student, and on a phone it has
                 scrolled off the screen entirely. */}
@@ -497,6 +539,63 @@ export function ScheduleGrid({
                     </td>
                   );
                 })}
+                {hasNotes &&
+                  (() => {
+                    const cell = cells.get(NOTES_COL)?.get(ri);
+                    // null = a note from an earlier row still covers
+                    // this one, so it contributes no <td>.
+                    if (cell === null) return null;
+                    if (!cell)
+                      return (
+                        <td
+                          style={padStyle}
+                          className={`border border-slate-200 ${
+                            fitting ? "" : pad
+                          }`}
+                        />
+                      );
+                    return (
+                      <td
+                        data-note
+                        rowSpan={cell.span}
+                        style={padStyle}
+                        className={`border border-amber-300 bg-amber-100 align-middle leading-tight text-amber-950 ${
+                          fitting ? "" : dense ? "p-0.5" : "p-1"
+                        }`}
+                      >
+                        {cell.blocks.map((b, i) => {
+                          const who = noteByText.get(b.activity)?.who ?? [];
+                          return (
+                            <div key={i} className="text-center">
+                              <div
+                                className={`font-semibold ${
+                                  fitting ? "break-words hyphens-auto" : ""
+                                }`}
+                              >
+                                {fitting ? breakable(b.activity) : b.activity}
+                              </div>
+                              {who.length > 0 && showSub && (
+                                <div
+                                  className={
+                                    fitting
+                                      ? "break-words opacity-80"
+                                      : `opacity-80 ${
+                                          dense ? "text-[9px]" : "text-[10px]"
+                                        }`
+                                  }
+                                  style={
+                                    fitting ? { fontSize: font.sub } : undefined
+                                  }
+                                >
+                                  {who.join(", ")}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </td>
+                    );
+                  })()}
                 <td className={timeClass} style={padStyle}>
                   <TimeLabel from={row.from} to={row.to} stacked={fitting} />
                 </td>

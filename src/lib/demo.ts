@@ -563,6 +563,27 @@ export function demoState() {
     staffPhotos: demoStaffPhotos(),
     masterSchedule: demoSchedule(),
     scheduleOverrides: {},
+    // Today's exceptions. Notes are per date, so a demo with none on
+    // TODAY shows an empty column on the board and an empty one in the
+    // editor — the feature demonstrating nothing.
+    scheduleNotes: {
+      [iso(new Date())]: [
+        {
+          id: "demo-note-1",
+          from: 4,
+          to: 7,
+          text: "IEP meeting — Rm 12",
+          staffIds: [DEMO_STAFF[0].id, DEMO_STAFF[2].id],
+        },
+        {
+          id: "demo-note-2",
+          from: 16,
+          to: 17,
+          text: "Fire drill",
+          staffIds: [],
+        },
+      ],
+    },
     staff: DEMO_STAFF,
     staffTime: demoStaffTime(),
     breakLog: demoBreakLog(),
@@ -673,6 +694,13 @@ function buildDemoRoom(): RoomState {
       staffColors: Object.fromEntries(
         DEMO_STAFF.filter((s) => !s.isTeacher).map((s) => [s.name, s.color]),
       ),
+      // The day's exceptions, so the board's Notes column has something
+      // in it. One with adults in it and one without, because a note is
+      // allowed to be just words.
+      notes: [
+        { time: "9:30–10:15", text: "IEP meeting — Rm 12", who: ["Dana", "Priya"] },
+        { time: "12:00–12:30", text: "Fire drill" },
+      ],
     },
   };
 }

@@ -7,7 +7,7 @@ import type { GoalDef, PtItem, Student, TherapyKey } from "../types";
 import { SERVICES, THERAPIES, therapyOf, therapyPatch } from "../types";
 import { uid } from "../lib/defaults";
 import { downscaleToDataUrl } from "../lib/images";
-import { formatDate, sessionDays } from "../lib/scheduling";
+import { formatDate, parseISO, sessionDays } from "../lib/scheduling";
 import { todayISO } from "../lib/days";
 import { MinutesDashboard } from "./ScheduleView";
 
@@ -183,6 +183,8 @@ function StudentCard({ student }: { student: Student }) {
   /** Which goal/PT row's directions+video editor is expanded. */
   const [helpOpen, setHelpOpen] = useState<string | null>(null);
   const [rubricOpen, setRubricOpen] = useState<string | null>(null);
+  /** Which goal's × has been pressed and is waiting to be confirmed. */
+  const [confirmGoal, setConfirmGoal] = useState<string | null>(null);
   const hasHelp = (x: {
     directions?: string;
     videoUrl?: string;
@@ -534,13 +536,14 @@ function StudentCard({ student }: { student: Student }) {
                 {clipboard?.id === g.id ? "✓" : "⧉"}
               </button>
               <button
-                onClick={() =>
-                  updateStudent(student.id, {
-                    goals: student.goals.filter((x) => x.id !== g.id),
-                  })
-                }
-                className="px-1 text-rose-600"
-                title="Remove goal"
+                data-delete-goal={g.id}
+                onClick={() => setConfirmGoal(confirmGoal === g.id ? null : g.id)}
+                className={`px-1 font-bold ${
+                  confirmGoal === g.id
+                    ? "rounded bg-rose-600 text-white"
+                    : "text-rose-600"
+                }`}
+                title="Delete this goal"
               >
                 ×
               </button>
@@ -552,6 +555,23 @@ function StudentCard({ student }: { student: Student }) {
                 onRemove={() => {
                   setGoal(g.id, { rubric: undefined });
                   setRubricOpen(null);
+                }}
+              />
+            )}
+            {confirmGoal === g.id && (
+              <DeleteGoalConfirm
+                goal={g}
+                student={student}
+                onCancel={() => setConfirmGoal(null)}
+                onPause={() => {
+                  setGoal(g.id, { pausedUntil: "9999-12-31" });
+                  setConfirmGoal(null);
+                }}
+                onDelete={() => {
+                  updateStudent(student.id, {
+                    goals: student.goals.filter((x) => x.id !== g.id),
+                  });
+                  setConfirmGoal(null);
                 }}
               />
             )}
@@ -694,6 +714,123 @@ function StudentCard({ student }: { student: Student }) {
 }
 
 /** Directions + video-model editor behind each row's ⓘ toggle. */
+/**
+ * The second press on a goal's ×.
+ *
+ * Deleting a goal is the one irreversible thing on this page: there is
+ * no undo for it, and a goal that has been scored since September is a
+ * year of somebody's work. So the × only ASKS, and what it asks names
+ * the goal and counts what is about to stop being readable anywhere —
+ * the same instinct as the recovery panel, which went unused until it
+ * showed the day before it touched it.
+ *
+ * It also offers the gentler thing the teacher probably wanted. Most
+ * presses of × are "I am done with this goal", and pausing it hides it
+ * from the para page while the scores stay on the Data Tracker and the
+ * reports.
+ */
+/** A date in a SPAN, which does not want a weekday on it: "Wed, Jul 29
+ * to Wed, Oct 7" is two facts nobody asked for. `formatDate` keeps the
+ * weekday because elsewhere it is naming one school day. */
+const spanDate = (iso: string) =>
+  parseISO(iso).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+
+function DeleteGoalConfirm({
+  goal,
+  student,
+  onCancel,
+  onPause,
+  onDelete,
+}: {
+  goal: GoalDef;
+  student: Student;
+  onCancel: () => void;
+  onPause: () => void;
+  onDelete: () => void;
+}) {
+  const dates = Object.keys(student.data?.[goal.id] ?? {}).sort();
+  const notes = Object.keys(student.dataNotes?.[goal.id] ?? {}).length;
+  const extras = [
+    notes ? `${notes} ${notes === 1 ? "note" : "notes"}` : "",
+    goal.rubric ? "its rubric" : "",
+    goal.photos?.length ? "its photos" : "",
+    goal.directions?.trim() || goal.videoUrl?.trim() ? "its directions" : "",
+  ].filter(Boolean);
+  const paused = !!goal.pausedUntil && goal.pausedUntil > todayISO();
+
+  return (
+    <div
+      data-delete-goal-confirm
+      className="mb-2 ml-6 rounded border-2 border-rose-400 bg-rose-50 p-2 text-sm"
+    >
+      <p className="font-semibold text-rose-900">
+        Delete “{goal.label || "this goal"}” for good?
+      </p>
+      <p className="mt-1 text-rose-900">
+        {dates.length ? (
+          <>
+            <b>
+              {dates.length} {dates.length === 1 ? "score" : "scores"}
+            </b>{" "}
+            {dates.length === 1 ? (
+              <>from {formatDate(dates[0])}</>
+            ) : (
+              <>
+                from {spanDate(dates[0])} to{" "}
+                {spanDate(dates[dates.length - 1])}
+              </>
+            )}{" "}
+            go with it
+            {extras.length ? `, and so ${extras.length === 1 ? "does" : "do"} ${extras.join(", ")}` : ""}
+            . They stop showing on the Data Tracker, the parent report and
+            the assessment report.
+          </>
+        ) : (
+          <>
+            It has never been scored
+            {extras.length ? `, but ${extras.join(", ")} will go with it` : ""}.
+          </>
+        )}{" "}
+        <b>Nothing puts it back.</b>
+      </p>
+      {!paused && (
+        <p className="mt-1 text-xs text-rose-800">
+          If you are just finished with it, pause it instead — it leaves the
+          para page and every score stays where it is.
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <button
+          data-delete-goal-cancel
+          onClick={onCancel}
+          className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+        >
+          Keep it
+        </button>
+        {!paused && (
+          <button
+            data-delete-goal-pause
+            onClick={onPause}
+            className="rounded border border-amber-400 bg-white px-3 py-1.5 text-sm font-medium text-amber-800 hover:bg-amber-100"
+          >
+            ⏸ Pause instead
+          </button>
+        )}
+        <button
+          data-delete-goal-confirm-btn
+          onClick={onDelete}
+          className="ml-auto rounded bg-rose-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-rose-700"
+        >
+          Delete for good
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function HelpFields({
   directions,
   videoUrl,

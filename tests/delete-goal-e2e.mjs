@@ -1,0 +1,131 @@
+import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+const BASE = "http://localhost:4403/App/";
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ FAIL: " + m); } };
+
+/**
+ * Deleting a goal asks first.
+ *
+ * It is the one irreversible thing on the Students page — there is no
+ * undo for it, and a goal scored since September is a year of
+ * somebody's work. So the × only asks, and what it asks names the goal
+ * and counts what is about to stop being readable anywhere.
+ */
+const T = { sped: 0, genEd: 0, genEdNS: 0, speech: 0, ot: 0, pt: 0, extra: 0 };
+const state = {
+  students: [{
+    id: "ana", name: "Ana", fullName: "Ana Example", targets: { ...T },
+    goals: [
+      { id: "g1", label: "Follows 2-step directions", type: "percent", max: 100 },
+      { id: "g2", label: "Independent work minutes", type: "numeric", max: 20 },
+      { id: "g3", label: "Never scored", type: "percent", max: 100 },
+    ],
+    data: {
+      g1: { "2026-09-14": 60, "2026-09-21": 70, "2026-10-01": 80 },
+      g2: { "2026-09-30": 12 },
+    },
+    dataBy: {}, dataTrials: {},
+    dataNotes: { g1: { "2026-09-21": "refused twice, then got it" } },
+  }],
+  masterSchedule: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} },
+  scheduleOverrides: {},
+  staff: [{ id: "tatro", name: "Mr. Tatro", color: "#faca9c", isTeacher: true, active: true }],
+  staffTime: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} },
+  plans: [], buses: [],
+};
+
+const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const ctx = await browser.newContext({ viewport: { width: 1400, height: 1100 } });
+const page = await ctx.newPage();
+page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
+await page.addInitScript((s) => {
+  sessionStorage.setItem("teacher-lock-skipped", "1");
+  if (sessionStorage.getItem("seeded")) return;
+  sessionStorage.setItem("seeded", "1");
+  localStorage.setItem("lesson-plan-app", JSON.stringify({ version: 24, state: s }));
+}, state);
+
+const goals = () =>
+  page.evaluate(() =>
+    JSON.parse(localStorage.getItem("lesson-plan-app")).state.students[0].goals);
+const goalIds = async () => (await goals()).map((g) => g.id);
+const panel = () => page.locator("[data-delete-goal-confirm]");
+
+await page.goto(`${BASE}#/students`);
+await page.waitForTimeout(1500);
+// Goals live behind the card's toggle.
+await page.locator("text=Goals").first().click();
+await page.waitForTimeout(500);
+
+console.log("— The × asks, it does not delete —");
+ok(await page.locator("[data-delete-goal]").count() === 3, "every goal has a ×");
+await page.locator('[data-delete-goal="g1"]').click();
+await page.waitForTimeout(400);
+ok(await panel().count() === 1, "pressing it opens a second box");
+ok((await goalIds()).includes("g1"), "and the goal is still there");
+
+console.log("— The box says what is about to go —");
+const text = await panel().textContent();
+ok(text.includes("Follows 2-step directions"), "it names the goal, so it cannot be the wrong one");
+ok(/3 scores/.test(text), "counts the scores");
+ok(text.includes("Sep") && text.includes("Oct"), "and gives the span they cover");
+ok(/1 note/.test(text), "names the note that goes with them");
+ok(text.includes("Nothing puts it back"), "and says plainly that it cannot be undone");
+ok(text.includes("Data Tracker"), "naming where they stop showing");
+
+console.log("— Keeping it keeps it —");
+await page.locator("[data-delete-goal-cancel]").click();
+await page.waitForTimeout(400);
+ok(await panel().count() === 0, "the box closes");
+ok((await goalIds()).join() === "g1,g2,g3", "and nothing was deleted");
+
+console.log("— The × closes its own box, so a double-tap is harmless —");
+await page.locator('[data-delete-goal="g1"]').click();
+await page.waitForTimeout(300);
+await page.locator('[data-delete-goal="g1"]').click();
+await page.waitForTimeout(300);
+ok(await panel().count() === 0, "a second press on × puts the box away");
+ok((await goalIds()).includes("g1"), "and still deletes nothing");
+
+console.log("— Only one box at a time —");
+await page.locator('[data-delete-goal="g1"]').click();
+await page.waitForTimeout(300);
+await page.locator('[data-delete-goal="g2"]').click();
+await page.waitForTimeout(400);
+ok(await panel().count() === 1, "opening another closes the first");
+ok((await panel().textContent()).includes("Independent work minutes"),
+   "and the box is about the goal just pressed");
+
+console.log("— A goal nobody has scored says so, rather than counting to zero —");
+await page.locator('[data-delete-goal="g3"]').click();
+await page.waitForTimeout(400);
+ok((await panel().textContent()).includes("never been scored"),
+   "it says it has never been scored");
+ok(!/0 scores/.test(await panel().textContent()), "not \"0 scores\"");
+
+console.log("— Pause is offered, because that is usually what was meant —");
+ok(await page.locator("[data-delete-goal-pause]").count() === 1, "the box offers ⏸ Pause instead");
+await page.locator("[data-delete-goal-pause]").click();
+await page.waitForTimeout(500);
+ok(await panel().count() === 0, "taking it closes the box");
+const g3 = (await goals()).find((g) => g.id === "g3");
+ok(!!g3, "the goal is still there");
+ok(!!g3.pausedUntil, "paused instead of deleted");
+
+console.log("— The second press is the one that deletes —");
+await page.locator('[data-delete-goal="g1"]').click();
+await page.waitForTimeout(400);
+await page.locator("[data-delete-goal-confirm-btn]").click();
+await page.waitForTimeout(600);
+ok(await panel().count() === 0, "the box closes");
+ok(!(await goalIds()).includes("g1"), "and the goal is gone");
+ok((await goalIds()).join() === "g2,g3", "the others are untouched");
+
+console.log("— It survives a reload, so it really was saved —");
+await page.reload();
+await page.waitForTimeout(1200);
+ok((await goalIds()).join() === "g2,g3", "still gone after a reload");
+
+console.log(`\n${pass} passed, ${fail} failed`);
+await browser.close();
+process.exit(fail ? 1 : 0);

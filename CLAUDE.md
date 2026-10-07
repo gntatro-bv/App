@@ -425,6 +425,35 @@ for each category.
   interrupting someone halfway costs nothing, and they can send part of
   a rubric and finish later.
 
+## Deleting a goal asks, and the asking does the work
+
+It is the one irreversible thing on the Students page — there is no
+undo for it, and a goal scored since September is a year of somebody's
+work. The × used to do it on one click.
+
+The second box is not "Are you sure?". It names the goal, counts the
+scores and gives the span they cover, names the note, rubric, photos
+and directions going with them, says where they stop showing (the Data
+Tracker, the parent report, the assessment report), and says in bold
+that nothing puts it back. That is the recovery panel's lesson again:
+a confirm that shows nothing is a confirm people clear without
+reading.
+
+It also offers **⏸ Pause instead**, because most presses of × are "I
+am finished with this goal" rather than "erase it". Pausing takes it
+off the para page and leaves every score where it is.
+
+Two small things: a second press on the × closes its own box, so a
+double-tap is harmless, and opening one closes any other, so there is
+never a second box about a different goal behind the first. The span
+uses `spanDate`, not `formatDate` — a weekday belongs on one school
+day, not on "Jul 29 to Oct 7".
+
+Deleting still only drops the goal DEFINITION; `student.data[goalId]`
+is left where it is. Nothing reads it once the goal is gone, so the
+box does not claim otherwise — it says the scores stop showing, which
+is what actually happens.
+
 ## Two tabs used to eat each other's work
 
 This destroyed a day of real scores, so it is worth the space.

@@ -698,6 +698,7 @@ function EntryScreen({
                       students={room.students}
                       colors={room.schedule?.staffColors ?? {}}
                       absentNames={absentNames}
+                      notes={room.schedule?.notes ?? []}
                     />
                   </div>
                 )}

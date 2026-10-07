@@ -93,6 +93,30 @@ export interface GoalDef {
   rubric?: RubricDef;
 }
 
+/**
+ * A note beside the day — a meeting, a visitor, a thing the week does
+ * not normally have.
+ *
+ * It lives on a DATE and never on the default week. A note is the
+ * exception to the week, not part of it: a standing Tuesday meeting
+ * would be a block on somebody's column, and an IEP meeting next
+ * Thursday must not come back every Thursday after that.
+ *
+ * It is a range rather than one slot per note, because a meeting is
+ * three quarters of an hour and typing the same words into four cells
+ * is not a thing anybody would do twice.
+ */
+export interface ScheduleNote {
+  id: string;
+  /** Slot range it covers, both ends inclusive. */
+  from: number;
+  to: number;
+  text: string;
+  /** Adults who are in it. Ids, resolved to names when pushed — a
+   * board has no staff list to look one up in. */
+  staffIds?: string[];
+}
+
 /** One row of a rubric — the thing a rater gives a level to. */
 export interface RubricCategory {
   id: string;

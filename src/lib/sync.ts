@@ -119,7 +119,20 @@ export interface RoomState {
      * before staff had faces, in which case the name serves as the id
      * and everyone falls back to initials. */
     staffIds?: Record<string, string>;
+    /** The day's exceptions — a meeting, a visitor. Short text only,
+     * and only today's, so this adds bytes in the tens rather than the
+     * thousands to a row that is polled all day. */
+    notes?: RoomScheduleNote[];
   };
+}
+
+/** A note beside the day, as a board sees it: a time range, the words,
+ * and the adults in it BY NAME — a linked screen has no staff list to
+ * look an id up in. */
+export interface RoomScheduleNote {
+  time: string;
+  text: string;
+  who?: string[];
 }
 
 /** One schedule block as paras see it (names, not ids). */

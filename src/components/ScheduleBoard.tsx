@@ -83,6 +83,7 @@ export function ScheduleBoard() {
   const sched = room.schedule;
   const fresh = sched?.date === today;
   const blocks = fresh ? sched!.blocks : [];
+  const notes = fresh ? (sched!.notes ?? []) : [];
   const colors = sched?.staffColors ?? {};
 
   const absentIds =
@@ -132,6 +133,7 @@ export function ScheduleBoard() {
           students={room.students}
           colors={colors}
           absentNames={absentNames}
+          notes={notes}
           fit
         />
       )}

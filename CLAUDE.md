@@ -425,34 +425,52 @@ for each category.
   interrupting someone halfway costs nothing, and they can send part of
   a rubric and finish later.
 
-## Deleting a goal asks, and the asking does the work
+## Deleting a goal asks, and hands you the file first
 
-It is the one irreversible thing on the Students page — there is no
-undo for it, and a goal scored since September is a year of somebody's
-work. The × used to do it on one click.
+It is the one irreversible thing on the Students page — `removeGoal`
+takes the scores, the tallies, the notes, the who-logged-it and the
+colleagues' rubric answers with the definition, and there is no undo.
+The × used to do it on one click, and used to leave `data[goalId]`
+behind as weight nothing reads: invisible, unrecoverable through any
+screen, and still in every backup. If the teacher said delete, the
+numbers go.
 
-The second box is not "Are you sure?". It names the goal, counts the
+Which is why the second box offers the CSV **before** the button that
+needs it. A teacher deleting a goal is tidying up, not thinking about
+backups, and the one moment to hand them a copy is the moment they are
+about to need one. `goalDataCsv` saves the WHOLE CHILD, not the goal
+going — "all of Ava's data on the day I tidied her goals" is the more
+useful thing to have kept. A JSON backup already exists and is what to
+restore from; this is the thing to OPEN, because nobody reads a JSON
+file to find out what Ava's percentages were in October.
+
+Three things the file has to get right, each with a test:
+
+- **A cell starting `=`, `+`, `-` or `@` is run as a FORMULA** when the
+  sheet is opened, so a para's note is a way to attack whoever reads
+  it. `csvCell` puts an apostrophe in front, which shows nothing.
+- **A BOM**, or Excel opens UTF-8 as Windows-1252 and turns a name with
+  an accent in it into mojibake.
+- **A goal nobody scored still gets a line**, saying so in words.
+  Leaving it out would read as "this goal never existed", which is a
+  different fact.
+
+The box itself is not "Are you sure?". It names the goal, counts the
 scores and gives the span they cover, names the note, rubric, photos
-and directions going with them, says where they stop showing (the Data
-Tracker, the parent report, the assessment report), and says in bold
-that nothing puts it back. That is the recovery panel's lesson again:
-a confirm that shows nothing is a confirm people clear without
-reading.
+and directions going with them, and says in bold that nothing puts it
+back; the delete button repeats the count, so the last thing read
+before the press is the size of it. That is the recovery panel's
+lesson again: a confirm that shows nothing is a confirm people clear
+without reading.
 
 It also offers **⏸ Pause instead**, because most presses of × are "I
 am finished with this goal" rather than "erase it". Pausing takes it
 off the para page and leaves every score where it is.
 
 Two small things: a second press on the × closes its own box, so a
-double-tap is harmless, and opening one closes any other, so there is
-never a second box about a different goal behind the first. The span
+double-tap is harmless, and opening one closes any other. The span
 uses `spanDate`, not `formatDate` — a weekday belongs on one school
 day, not on "Jul 29 to Oct 7".
-
-Deleting still only drops the goal DEFINITION; `student.data[goalId]`
-is left where it is. Nothing reads it once the goal is gone, so the
-box does not claim otherwise — it says the scores stop showing, which
-is what actually happens.
 
 ## Two tabs used to eat each other's work
 

@@ -419,6 +419,16 @@ interface PlanStore extends PersistedState {
   updateStudent: (id: string, patch: Partial<Omit<Student, "id">>) => void;
   addStudent: (name: string) => void;
   removeStudent: (id: string) => void;
+  /**
+   * Delete a goal and the scores under it.
+   *
+   * Dropping the definition alone left `data[goalId]` behind as weight
+   * nothing reads — invisible, unrecoverable through any screen, and
+   * still in every backup. If the teacher said delete, the numbers go
+   * too; the confirm offers the CSV first, and the JSON backup is
+   * still the thing to restore a mistake from.
+   */
+  removeGoal: (studentId: string, goalId: string) => void;
   setStudentArchived: (id: string, archived: boolean) => void;
   /** Move a student one place earlier (-1) or later (+1). The order runs
    * through the roster cards, the schedule columns, and the para page. */
@@ -1633,6 +1643,33 @@ export const usePlanStore = create<PlanStore>()(
               : {}),
           };
         }),
+
+      removeGoal: (studentId, goalId) =>
+        set((state) => ({
+          students: state.students.map((st) => {
+            if (st.id !== studentId) return st;
+            const drop = <T,>(m: Record<string, T> | undefined) => {
+              if (!m || !(goalId in m)) return m;
+              const { [goalId]: _gone, ...rest } = m;
+              return rest;
+            };
+            return {
+              ...st,
+              goals: st.goals.filter((g) => g.id !== goalId),
+              data: drop(st.data) ?? {},
+              dataBy: drop(st.dataBy),
+              dataTrials: drop(st.dataTrials),
+              dataNotes: drop(st.dataNotes),
+            };
+          }),
+          // The colleagues' rubric answers go with it. A round is a
+          // historical send and is left alone, but an answer about a
+          // goal that no longer exists is read by nothing and would
+          // quietly outlive the thing it was an opinion about.
+          rubricResponses: state.rubricResponses.filter(
+            (r) => !(r.studentId === studentId && r.goalId === goalId),
+          ),
+        })),
 
       removeStudent: (id) =>
         set((state) => {

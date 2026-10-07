@@ -7,6 +7,7 @@ import type { GoalDef, PtItem, Student, TherapyKey } from "../types";
 import { SERVICES, THERAPIES, therapyOf, therapyPatch } from "../types";
 import { uid } from "../lib/defaults";
 import { downscaleToDataUrl } from "../lib/images";
+import { goalDataCsv, goalDataFilename } from "../lib/goalExport";
 import { formatDate, parseISO, sessionDays } from "../lib/scheduling";
 import { todayISO } from "../lib/days";
 import { MinutesDashboard } from "./ScheduleView";
@@ -151,6 +152,7 @@ function StudentCard({ student }: { student: Student }) {
   const updateStudent = usePlanStore((s) => s.updateStudent);
   const calendar = usePlanStore((s) => s.calendar);
   const removeStudent = usePlanStore((s) => s.removeStudent);
+  const removeGoal = usePlanStore((s) => s.removeGoal);
   const setStudentArchived = usePlanStore((s) => s.setStudentArchived);
   const moveStudent = usePlanStore((s) => s.moveStudent);
   const [showGoals, setShowGoals] = useState(false);
@@ -568,9 +570,7 @@ function StudentCard({ student }: { student: Student }) {
                   setConfirmGoal(null);
                 }}
                 onDelete={() => {
-                  updateStudent(student.id, {
-                    goals: student.goals.filter((x) => x.id !== g.id),
-                  });
+                  removeGoal(student.id, g.id);
                   setConfirmGoal(null);
                 }}
               />
@@ -738,6 +738,26 @@ const spanDate = (iso: string) =>
     day: "numeric",
   });
 
+/**
+ * The second press on a goal's ×.
+ *
+ * Deleting a goal is the one irreversible thing on this page: it takes
+ * the scores with it, there is no undo, and a goal worked on since
+ * September is a year of somebody's work. So the × only ASKS, and what
+ * it asks names the goal and counts what is about to stop existing —
+ * the same instinct as the recovery panel, which went unused until it
+ * showed the day before it touched it.
+ *
+ * And it offers the file FIRST. A teacher deleting a goal is tidying
+ * up, not thinking about backups, and the one moment to hand them a
+ * copy is the moment they are about to need one. It saves the whole
+ * child rather than the one goal: "all of Ava's data on the day I
+ * tidied her goals" is the more useful thing to have kept.
+ *
+ * It also offers the gentler thing the teacher probably wanted. Most
+ * presses of × are "I am done with this goal", and pausing it hides it
+ * from the para page while every score stays where it is.
+ */
 function DeleteGoalConfirm({
   goal,
   student,
@@ -751,6 +771,7 @@ function DeleteGoalConfirm({
   onPause: () => void;
   onDelete: () => void;
 }) {
+  const [saved, setSaved] = useState("");
   const dates = Object.keys(student.data?.[goal.id] ?? {}).sort();
   const notes = Object.keys(student.dataNotes?.[goal.id] ?? {}).length;
   const extras = [
@@ -760,6 +781,26 @@ function DeleteGoalConfirm({
     goal.directions?.trim() || goal.videoUrl?.trim() ? "its directions" : "",
   ].filter(Boolean);
   const paused = !!goal.pausedUntil && goal.pausedUntil > todayISO();
+  const allScores = student.goals.reduce(
+    (n, g) => n + Object.keys(student.data?.[g.id] ?? {}).length,
+    0,
+  );
+
+  const save = () => {
+    const name = goalDataFilename(student, todayISO());
+    // A BOM, because Excel opens a plain UTF-8 CSV as Windows-1252 and
+    // turns a child's name with an accent in it into mojibake.
+    const blob = new Blob(["\ufeff" + goalDataCsv(student)], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+    setSaved(name);
+  };
 
   return (
     <div
@@ -783,10 +824,11 @@ function DeleteGoalConfirm({
                 {spanDate(dates[dates.length - 1])}
               </>
             )}{" "}
-            go with it
-            {extras.length ? `, and so ${extras.length === 1 ? "does" : "do"} ${extras.join(", ")}` : ""}
-            . They stop showing on the Data Tracker, the parent report and
-            the assessment report.
+            are deleted with it
+            {extras.length
+              ? `, and so ${extras.length === 1 ? "is" : "are"} ${extras.join(", ")}`
+              : ""}
+            .
           </>
         ) : (
           <>
@@ -796,8 +838,44 @@ function DeleteGoalConfirm({
         )}{" "}
         <b>Nothing puts it back.</b>
       </p>
+
+      {/* The file, before the button that needs it. */}
+      <div className="mt-2 rounded border border-rose-200 bg-white p-2">
+        {saved ? (
+          <p data-goal-csv-saved className="text-emerald-800">
+            ✓ Saved <b>{saved}</b> — {student.name}’s {allScores}{" "}
+            {allScores === 1 ? "score" : "scores"} across{" "}
+            {student.goals.length}{" "}
+            {student.goals.length === 1 ? "goal" : "goals"}, in a
+            spreadsheet.{" "}
+            <button
+              onClick={save}
+              className="underline hover:no-underline"
+            >
+              Save it again
+            </button>
+          </p>
+        ) : (
+          <>
+            <button
+              data-goal-csv
+              onClick={save}
+              className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900"
+            >
+              ⬇ Save {student.name}’s goal data first
+            </button>
+            <span className="ml-2 text-xs text-slate-600">
+              A spreadsheet of every score for this child — all{" "}
+              {student.goals.length}{" "}
+              {student.goals.length === 1 ? "goal" : "goals"}, with dates,
+              tallies, who logged them and their notes.
+            </span>
+          </>
+        )}
+      </div>
+
       {!paused && (
-        <p className="mt-1 text-xs text-rose-800">
+        <p className="mt-2 text-xs text-rose-800">
           If you are just finished with it, pause it instead — it leaves the
           para page and every score stays where it is.
         </p>
@@ -824,7 +902,9 @@ function DeleteGoalConfirm({
           onClick={onDelete}
           className="ml-auto rounded bg-rose-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-rose-700"
         >
-          Delete for good
+          {dates.length
+            ? `Delete the goal and its ${dates.length} ${dates.length === 1 ? "score" : "scores"}`
+            : "Delete for good"}
         </button>
       </div>
     </div>

@@ -45,6 +45,9 @@ await page.addInitScript((s) => {
   localStorage.setItem("lesson-plan-app", JSON.stringify({ version: 24, state: s }));
 }, state);
 
+const student = () =>
+  page.evaluate(() =>
+    JSON.parse(localStorage.getItem("lesson-plan-app")).state.students[0]);
 const goals = () =>
   page.evaluate(() =>
     JSON.parse(localStorage.getItem("lesson-plan-app")).state.students[0].goals);
@@ -71,7 +74,14 @@ ok(/3 scores/.test(text), "counts the scores");
 ok(text.includes("Sep") && text.includes("Oct"), "and gives the span they cover");
 ok(/1 note/.test(text), "names the note that goes with them");
 ok(text.includes("Nothing puts it back"), "and says plainly that it cannot be undone");
-ok(text.includes("Data Tracker"), "naming where they stop showing");
+ok(/are deleted with it/.test(text), "and that the scores are deleted, not merely hidden");
+ok(await page.locator("[data-goal-csv]").count() === 1,
+   "the file is offered before the button that needs it");
+ok((await page.locator("[data-goal-csv]").textContent()).includes("Ana"),
+   "named after the child, because it saves all of them");
+ok(/Delete the goal and its 3 scores/.test(
+     await page.locator("[data-delete-goal-confirm-btn]").textContent()),
+   "and the delete button says what it is about to take");
 
 console.log("— Keeping it keeps it —");
 await page.locator("[data-delete-goal-cancel]").click();
@@ -112,19 +122,47 @@ const g3 = (await goals()).find((g) => g.id === "g3");
 ok(!!g3, "the goal is still there");
 ok(!!g3.pausedUntil, "paused instead of deleted");
 
-console.log("— The second press is the one that deletes —");
+console.log("— The file saves every goal this child has, not just the one going —");
 await page.locator('[data-delete-goal="g1"]').click();
 await page.waitForTimeout(400);
+const dl = page.waitForEvent("download");
+await page.locator("[data-goal-csv]").click();
+const file = await dl;
+ok(/^Ana-Example-goal-data-\d{4}-\d{2}-\d{2}\.csv$/.test(file.suggestedFilename()),
+   `the file is named for the child and the day (${file.suggestedFilename()})`);
+const csv = await (await import("node:fs/promises")).readFile(await file.path(), "utf8");
+ok(csv.charCodeAt(0) === 0xfeff, "it opens in Excel as UTF-8, not as mojibake");
+ok(csv.includes("Follows 2-step directions"), "the goal about to be deleted is in it");
+ok(csv.includes("Independent work minutes"), "and so are the child's other goals");
+ok(csv.includes("Never scored"), "including one nobody has scored");
+ok(csv.includes("2026-09-14,60"), "with the dates and the scores");
+ok(csv.includes("refused twice, then got it"), "and the notes beside them");
+ok(await page.locator("[data-goal-csv-saved]").count() === 1,
+   "and the box says it was saved, so a second press is a choice not a guess");
+await page.locator("[data-delete-goal-cancel]").click();
+await page.waitForTimeout(300);
+await page.locator('[data-delete-goal="g1"]').click();
+await page.waitForTimeout(400);
+ok(await page.locator("[data-goal-csv]").count() === 1,
+   "re-opening offers the file again rather than claiming an older save still stands");
+
+console.log("— The second press is the one that deletes —");
 await page.locator("[data-delete-goal-confirm-btn]").click();
 await page.waitForTimeout(600);
 ok(await panel().count() === 0, "the box closes");
 ok(!(await goalIds()).includes("g1"), "and the goal is gone");
 ok((await goalIds()).join() === "g2,g3", "the others are untouched");
+const after = await student();
+ok(after.data.g1 === undefined, "its scores are deleted, not left behind as dead weight");
+ok(after.dataNotes?.g1 === undefined, "and so is its note");
+ok(Object.keys(after.data.g2 ?? {}).length === 1,
+   "while another goal's scores are exactly where they were");
 
 console.log("— It survives a reload, so it really was saved —");
 await page.reload();
 await page.waitForTimeout(1200);
 ok((await goalIds()).join() === "g2,g3", "still gone after a reload");
+ok((await student()).data.g1 === undefined, "scores and all");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();

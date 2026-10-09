@@ -1,5 +1,5 @@
 import type { SchoolCalendar } from "../types";
-import { classDays, sessionDays } from "./scheduling";
+import { classDays } from "./scheduling";
 
 /*
  * A one-click PDF of every school day, written by hand rather than through
@@ -13,20 +13,16 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAYS_LONG = [
+  "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+];
 
 const PAGE_W = 612;
 const PAGE_H = 792;
-const MARGIN = 48;
-const COLS = 2;
-const COL_W = (PAGE_W - MARGIN * 2) / COLS;
-const LINE = 13;
+const MARGIN = 54;
+const ROW = 15;
 const SIZE = 10;
-const BOTTOM = 56;
-
-type Entry =
-  | { kind: "heading"; text: string }
-  | { kind: "month"; text: string }
-  | { kind: "day"; n: number; date: string; rotation: string };
+const BOTTOM = 54;
 
 function parts(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -38,11 +34,6 @@ function longDay(iso: string): string {
   return `${WEEKDAYS[dow]}, ${MONTHS[m - 1].slice(0, 3)} ${d}, ${y}`;
 }
 
-function shortDay(iso: string): string {
-  const { m, d, dow } = parts(iso);
-  return `${WEEKDAYS[dow]}  ${MONTHS[m - 1].slice(0, 3)} ${d}`;
-}
-
 /** Keep to printable ASCII and escape what PDF strings treat as syntax. */
 function pdfText(s: string): string {
   return s
@@ -52,96 +43,71 @@ function pdfText(s: string): string {
     .replace(/\)/g, "\\)");
 }
 
-function monthEntries(days: string[], rotate: (i: number) => string): Entry[] {
-  const out: Entry[] = [];
-  let month = "";
-  days.forEach((iso, i) => {
-    const { y, m } = parts(iso);
-    const label = `${MONTHS[m - 1]} ${y}`;
-    if (label !== month) {
-      month = label;
-      out.push({ kind: "month", text: label });
-    }
-    out.push({ kind: "day", n: i + 1, date: iso, rotation: rotate(i) });
-  });
-  return out;
-}
-
-/** The text of the PDF: title, term summary, then every school day by month. */
+/** The text of the PDF: a title line, then one table row per school day. */
 export function schoolDaysPdf(calendar: SchoolCalendar, generatedOn: string): string {
-  const term = classDays(calendar);
-  const termSet = new Set(term);
-  const esy = sessionDays(calendar).filter((d) => !termSet.has(d));
+  const days = classDays(calendar);
   const labels = calendar.rotationLabels;
-  const rotate = (i: number) => (labels.length ? labels[i % labels.length] : "");
-
-  const entries: Entry[] = monthEntries(term, rotate);
-  if (esy.length > 0) {
-    entries.push({ kind: "heading", text: `Extended School Year (${esy.length} days)` });
-    entries.push(...monthEntries(esy, () => ""));
-  }
 
   const summary =
-    term.length > 0
-      ? `${term.length} school days, ${longDay(term[0])} to ${longDay(term[term.length - 1])}`
+    days.length > 0
+      ? `${days.length} school days, ${longDay(days[0])} to ${longDay(days[days.length - 1])}`
       : "No school days in the term yet";
 
-  // Lay entries into columns, page by page. A month or section heading is
-  // never left alone at the foot of a column.
+  // Columns: left edge of each, and its heading. Rotation only when there is one.
+  const cols: { x: number; head: string }[] = [
+    { x: MARGIN, head: "Day #" },
+    { x: MARGIN + 60, head: "Date" },
+    { x: MARGIN + 240, head: "Weekday" },
+  ];
+  if (labels.length) cols.push({ x: MARGIN + 360, head: "Rotation" });
+  const right = PAGE_W - MARGIN;
+  const PAD = 6;
+
   const pages: string[][] = [];
   let ops: string[] = [];
-  let col = 0;
-  let top = 0;
   let y = 0;
+  let tableTop = 0;
 
   const text = (font: "F1" | "F2", size: number, x: number, yy: number, s: string) =>
     ops.push(`BT /${font} ${size} Tf ${x.toFixed(2)} ${yy.toFixed(2)} Td (${pdfText(s)}) Tj ET`);
+  const hline = (yy: number) => ops.push(`${MARGIN} ${yy} m ${right} ${yy} l S`);
 
-  const newPage = () => {
-    ops = [];
-    pages.push(ops);
-    col = 0;
-    if (pages.length === 1) {
-      text("F2", 18, MARGIN, PAGE_H - MARGIN - 4, "School Days");
-      text("F1", 11, MARGIN, PAGE_H - MARGIN - 24, summary);
-      top = PAGE_H - MARGIN - 52;
-    } else {
-      top = PAGE_H - MARGIN;
+  // Close the current page's table: verticals down to the last row drawn.
+  const closeTable = () => {
+    for (const x of [...cols.map((c) => c.x), right]) {
+      ops.push(`${x} ${tableTop} m ${x} ${y} l S`);
     }
-    y = top;
   };
 
-  const room = (lines: number) => y - LINE * (lines - 1) >= BOTTOM;
-  const advance = (lines: number) => {
-    if (room(lines)) return;
-    if (col + 1 < COLS) {
-      col += 1;
-      y = top;
-    } else {
-      newPage();
+  const newPage = () => {
+    if (pages.length) closeTable();
+    ops = ["0.5 w 0.6 G"];
+    pages.push(ops);
+    y = PAGE_H - MARGIN;
+    if (pages.length === 1) {
+      text("F2", 18, MARGIN, y - 14, "School Days");
+      text("F1", 11, MARGIN, y - 34, summary);
+      y -= 50;
     }
+    tableTop = y;
+    ops.push(`0.92 g ${MARGIN} ${y - ROW} ${right - MARGIN} ${ROW} re f 0 g`);
+    hline(y);
+    for (const c of cols) text("F2", SIZE, c.x + PAD, y - ROW + 4, c.head);
+    y -= ROW;
+    hline(y);
   };
 
   newPage();
-  for (const e of entries) {
-    if (e.kind === "day") {
-      advance(1);
-      const cx = MARGIN + col * COL_W;
-      const num = String(e.n);
-      // Right-align the day number; Helvetica digits are all 0.556 em wide.
-      text("F1", SIZE, cx + 24 - num.length * 0.556 * SIZE, y, num);
-      text("F1", SIZE, cx + 34, y, shortDay(e.date));
-      if (e.rotation) text("F2", SIZE, cx + 120, y, e.rotation);
-      y -= LINE;
-    } else {
-      const gap = y === top ? 0 : LINE * 0.6;
-      y -= gap;
-      advance(2);
-      const cx = MARGIN + col * COL_W;
-      text("F2", e.kind === "heading" ? 12 : 11, cx, y, e.text);
-      y -= LINE + 2;
-    }
-  }
+  days.forEach((iso, i) => {
+    if (y - ROW < BOTTOM) newPage();
+    const { y: yr, m, d, dow } = parts(iso);
+    const cells = [String(i + 1), `${MONTHS[m - 1]} ${d}, ${yr}`, WEEKDAYS_LONG[dow]];
+    if (labels.length) cells.push(labels[i % labels.length]);
+    cells.forEach((c, k) => text("F1", SIZE, cols[k].x + PAD, y - ROW + 4, c));
+    y -= ROW;
+    hline(y);
+  });
+  closeTable();
 
   // Assemble the file. Every byte is ASCII, so string length is byte offset.
   const objects: string[] = [];

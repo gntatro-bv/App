@@ -17,10 +17,12 @@ const n = classDays(calendar).length;
 section("Every school day is on it, and no day off is");
 ok(pdf.includes(`(${n} school days, Mon, Aug 24, 2026 to Fri, Jun 4, 2027)`), "the term is summed up at the top");
 ok(pdf.includes(`(${n}) Tj`), "the last day carries the last number");
-ok(pdf.includes("(Tue  Sep 8) Tj"), "a normal school day is listed");
-ok(!pdf.includes("(Mon  Sep 7) Tj"), "Labor Day is left off");
-ok(!pdf.includes("(Thu  Nov 26) Tj"), "Thanksgiving is left off");
-ok(!pdf.includes("(Sat  Aug 29) Tj"), "weekends are left off");
+ok(pdf.includes("(September 8, 2026) Tj"), "a normal school day is listed");
+ok(!pdf.includes("(September 7, 2026) Tj"), "Labor Day is left off");
+ok(!pdf.includes("(November 26, 2026) Tj"), "Thanksgiving is left off");
+ok(!pdf.includes("(August 29, 2026) Tj"), "weekends are left off");
+ok(pdf.includes("(Rotation) Tj"), "the rotation gets a column when there is one");
+ok(!schoolDaysPdf({ ...calendar, rotationLabels: [] }, "2026-10-09").includes("(Rotation) Tj"), "and none when there is not");
 
 section("A reader can find every object in the file");
 const xref = Number(pdf.match(/startxref\n(\d+)/)[1]);
@@ -32,8 +34,8 @@ ok(
 );
 ok(/\/Count [2-9] /.test(pdf), "a full year runs to more than one page");
 
-section("ESY gets its own section");
+section("ESY is not on it");
 const withEsy = schoolDaysPdf({ ...calendar, esyStart: "2027-06-21", esyEnd: "2027-06-25" }, "2026-10-09");
-ok(withEsy.includes("(Extended School Year \\(5 days\\)) Tj"), "the ESY week is listed under its own heading");
+ok(!withEsy.includes("(June 21, 2027) Tj"), "summer school days are left off");
 
 done();

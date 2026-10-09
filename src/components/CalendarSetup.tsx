@@ -3,6 +3,8 @@ import { usePlanStore } from "../state/usePlanStore";
 import { DAYS } from "../types";
 import { classDays, formatDate } from "../lib/scheduling";
 import { parseCalendarFile } from "../lib/calendarImport";
+import { downloadSchoolDaysPdf } from "../lib/schoolDaysPdf";
+import { todayISO } from "../lib/days";
 
 export function CalendarSetup() {
   const calendar = usePlanStore((s) => s.calendar);
@@ -114,9 +116,18 @@ export function CalendarSetup() {
             />
           </label>
         </div>
-        <p className="mt-3 text-sm text-slate-600">
-          {days.length} class days in the term.
-        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p className="text-sm text-slate-600">
+            {days.length} class days in the term.
+          </p>
+          <button
+            onClick={() => downloadSchoolDaysPdf(calendar, todayISO())}
+            disabled={days.length === 0}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            ⬇ Download school days (PDF)
+          </button>
+        </div>
 
         <div className="mt-4 border-t border-slate-100 pt-3">
           <span className="mb-1 block text-sm font-semibold text-slate-700">

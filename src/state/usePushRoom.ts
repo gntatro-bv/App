@@ -56,6 +56,8 @@ export function usePushRoom() {
   // it here covers every push path at once rather than trusting each
   // button to remember.
   const testing = !!usePlanStore((s) => s.activeScenarioId);
+  // The teacher's off switch: nothing is sent while it is on.
+  const paused = usePlanStore((s) => s.syncPaused);
   const students = usePlanStore((s) => s.students);
   const staff = usePlanStore((s) => s.staff);
   const plans = usePlanStore((s) => s.plans);
@@ -282,6 +284,7 @@ export function usePushRoom() {
         "You're in a test schedule — switch back to the real one before pushing.",
       );
     if (!storedConfig) throw new Error("no room configured");
+    if (paused) throw new Error("Cloud sync is turned off — turn it back on in Para sync first.");
     if (!isSealed(storedConfig))
       throw new Error(
         "Sync needs its security update first — open Settings → Para sync.",
@@ -293,14 +296,16 @@ export function usePushRoom() {
     // After the room state, never before: paras get a working page even
     // if the pictures are still going up.
     await pushPhotos();
-  }, [buildRoomState, buildSchedule, pushPhotos, storedConfig, testing]);
+  }, [buildRoomState, buildSchedule, paused, pushPhotos, storedConfig, testing]);
 
   return {
-    ready: isSealed(storedConfig) && !testing,
+    ready: isSealed(storedConfig) && !testing && !paused,
     /** Why pushing is unavailable, when it is. */
     blocked: testing
       ? ("test-schedule" as const)
-      : storedConfig && !isSealed(storedConfig)
+      : paused
+        ? ("paused" as const)
+        : storedConfig && !isSealed(storedConfig)
         ? ("needs-upgrade" as const)
         : null,
     push,

@@ -47,7 +47,9 @@ async function maybeBackup() {
 export function useAutoSync() {
   // Nothing syncs on a config from before encryption — the Sync panel
   // asks for the upgrade instead.
-  const configured = isSealed(usePlanStore((s) => s.syncConfig));
+  const configured =
+    isSealed(usePlanStore((s) => s.syncConfig)) &&
+    !usePlanStore((s) => s.syncPaused);
   const pushedAt = useTodayScheduleSync(configured);
   useClassSettingsSync(configured, pushedAt);
 

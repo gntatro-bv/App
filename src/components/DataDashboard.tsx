@@ -203,8 +203,8 @@ function mirrorEntry(
   value: number,
   trials?: { c: number; a: number },
 ) {
-  const { syncConfig } = store.getState();
-  if (!isSealed(syncConfig)) return;
+  const { syncConfig, syncPaused } = store.getState();
+  if (!isSealed(syncConfig) || syncPaused) return;
   insertEntries(syncConfig, [
     {
       room_id: syncConfig.roomId,

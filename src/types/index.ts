@@ -192,6 +192,10 @@ export interface RubricRound {
   items: RubricRoundItem[];
   /** Four digits, sent alongside the link. Empty = no code. */
   code?: string;
+  /** The round's own encryption key — the only key its link carries, so
+   * a colleague answering it cannot open anything else in the room.
+   * Made on the first send; a round sent before encryption gets one then. */
+  key?: string;
   /** A line of context at the top of the form. */
   note?: string;
   /** When this round was last put where the raters can reach it. */

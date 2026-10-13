@@ -7,6 +7,8 @@ import {
   pushClassSettings,
   pushRoomState,
   pushTeacherBackup,
+  isSealed,
+  roundKeysOf,
 } from "./sync";
 import { usePushRoom } from "../state/usePushRoom";
 import { todayISO } from "./days";
@@ -21,22 +23,17 @@ const BACKUP_EVERY_MS = 20 * 60 * 60 * 1000; // ~daily (20h)
 /** Once a day, snapshot the whole persisted app state to the cloud. */
 async function maybeBackup() {
   const s = usePlanStore.getState();
-  if (!s.syncConfig) return;
-  let backupId = s.syncConfig.backupId;
-  if (!backupId) {
-    // Older saved configs predate backups — mint the private id once.
-    backupId = crypto.randomUUID();
-    s.setSyncConfig({ ...s.syncConfig, backupId });
-  }
+  // Never to a config without keys: that would be the old open table.
+  if (!isSealed(s.syncConfig)) return;
   const last = s.lastCloudBackupAt ? Date.parse(s.lastCloudBackupAt) : 0;
   if (Date.now() - last < BACKUP_EVERY_MS) return;
   const raw = localStorage.getItem("lesson-plan-app");
   if (!raw) return;
-  // Faces stay on the device; the backup row is readable by anyone
-  // holding the anon key.
+  // Faces stay on the device even though the backup is sealed: they are
+  // only ever needed on the screens in the room.
   const payload = snapshotForExport(raw);
   if (!payload) return;
-  await pushTeacherBackup(s.syncConfig, backupId, payload);
+  await pushTeacherBackup(s.syncConfig, payload);
   s.setLastCloudBackupAt(new Date().toISOString());
 }
 
@@ -48,7 +45,11 @@ async function maybeBackup() {
  * state each tick to avoid stale closures.
  */
 export function useAutoSync() {
-  const configured = !!usePlanStore((s) => s.syncConfig);
+  // Nothing syncs on a config from before encryption — the Sync panel
+  // asks for the upgrade instead.
+  const configured =
+    isSealed(usePlanStore((s) => s.syncConfig)) &&
+    !usePlanStore((s) => s.syncPaused);
   const pushedAt = useTodayScheduleSync(configured);
   useClassSettingsSync(configured, pushedAt);
 
@@ -63,9 +64,12 @@ export function useAutoSync() {
       // this would quietly revert another tab's afternoon.
       await syncFromStorage();
       const s = usePlanStore.getState();
-      if (!s.syncConfig) return;
+      if (!isSealed(s.syncConfig)) return;
       try {
-        const entries = await fetchEntriesSince(s.syncConfig, s.lastPulledAt);
+        const entries = await fetchEntriesSince(
+          { ...s.syncConfig, roundKeys: roundKeysOf(s.rubricRounds) },
+          s.lastPulledAt,
+        );
         if (cancelled) return;
         // Skip only the teacher's mirrored Data Tracker scores. Their real
         // name belongs to scores they logged from the para page, and those
@@ -127,7 +131,7 @@ function useTodayScheduleSync(configured: boolean): string {
     if (!configured || !ready || scheduleSync === line) return;
     const timer = setTimeout(() => {
       const cfg = usePlanStore.getState().syncConfig;
-      if (!cfg) return;
+      if (!isSealed(cfg)) return;
       const state = buildRoomState();
       pushRoomState(cfg, state)
         .then(() => {
@@ -169,7 +173,7 @@ function useClassSettingsSync(configured: boolean, roomPushedAt: string): void {
   useEffect(() => {
     if (!configured || sent.current === line) return;
     const cfg = usePlanStore.getState().syncConfig;
-    if (!cfg) return;
+    if (!isSealed(cfg)) return;
     // A test schedule must not reach a classroom screen any more than it
     // may reach a para phone.
     if (usePlanStore.getState().activeScenarioId) return;

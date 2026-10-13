@@ -4,6 +4,7 @@ import type { SyncConfig } from "../lib/sync";
 import {
   deleteGoalPhotos,
   pushGoalPhotos,
+  isSealed,
   pushRoomState,
   type RoomScheduleBlock,
   type RoomState,
@@ -55,6 +56,8 @@ export function usePushRoom() {
   // it here covers every push path at once rather than trusting each
   // button to remember.
   const testing = !!usePlanStore((s) => s.activeScenarioId);
+  // The teacher's off switch: nothing is sent while it is on.
+  const paused = usePlanStore((s) => s.syncPaused);
   const students = usePlanStore((s) => s.students);
   const staff = usePlanStore((s) => s.staff);
   const plans = usePlanStore((s) => s.plans);
@@ -217,7 +220,7 @@ export function usePushRoom() {
     // `override` is for the moment a new room is minted: the config is
     // not in the store yet, but its photos still have to go up.
     const syncConfig = override ?? storedConfig;
-    if (!syncConfig) return;
+    if (!isSealed(syncConfig)) return;
     const seen = usePlanStore.getState().photoSync;
     const next = { ...seen };
     const owners: { id: string; photos: string[] }[] = [];
@@ -281,6 +284,11 @@ export function usePushRoom() {
         "You're in a test schedule — switch back to the real one before pushing.",
       );
     if (!storedConfig) throw new Error("no room configured");
+    if (paused) throw new Error("Cloud sync is turned off — turn it back on in Para sync first.");
+    if (!isSealed(storedConfig))
+      throw new Error(
+        "Sync needs its security update first — open Settings → Para sync.",
+      );
     await pushRoomState(storedConfig, buildRoomState());
     // Record what went up, so the automatic sender knows the room is
     // current and does not re-send it on the next page load.
@@ -288,12 +296,18 @@ export function usePushRoom() {
     // After the room state, never before: paras get a working page even
     // if the pictures are still going up.
     await pushPhotos();
-  }, [buildRoomState, buildSchedule, pushPhotos, storedConfig, testing]);
+  }, [buildRoomState, buildSchedule, paused, pushPhotos, storedConfig, testing]);
 
   return {
-    ready: !!storedConfig && !testing,
+    ready: isSealed(storedConfig) && !testing && !paused,
     /** Why pushing is unavailable, when it is. */
-    blocked: testing ? ("test-schedule" as const) : null,
+    blocked: testing
+      ? ("test-schedule" as const)
+      : paused
+        ? ("paused" as const)
+        : storedConfig && !isSealed(storedConfig)
+        ? ("needs-upgrade" as const)
+        : null,
     push,
     pushPhotos,
     dropPhotos,

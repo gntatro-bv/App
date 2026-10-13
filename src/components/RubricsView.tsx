@@ -1,3 +1,4 @@
+import { newKeyString } from "../lib/lockbox";
 import { useMemo, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { todayISO } from "../lib/days";
@@ -17,6 +18,7 @@ import {
   deleteRubricRound,
   encodeRubricLink,
   pushRubricRound,
+  isSealed,
   type RubricRow,
 } from "../lib/sync";
 import type { GoalDef, RubricRound, Student } from "../types";
@@ -39,7 +41,11 @@ export function RubricsView() {
   const students = usePlanStore((s) => s.students).filter((s) => !s.archived);
   const rounds = usePlanStore((s) => s.rubricRounds);
   const responses = usePlanStore((s) => s.rubricResponses);
-  const cfg = usePlanStore((s) => s.syncConfig);
+  // Only an encrypted room can carry a round; a config from before the
+  // security update sends nothing.
+  const stored = usePlanStore((s) => s.syncConfig);
+  const paused = usePlanStore((s) => s.syncPaused);
+  const cfg = isSealed(stored) && !paused ? stored : null;
   const addRound = usePlanStore((s) => s.addRubricRound);
   const today = todayISO();
   const [building, setBuilding] = useState(false);
@@ -102,7 +108,7 @@ export function RubricsView() {
         <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {DEMO
             ? "The demo has no classroom to send to, so Send does nothing here — the rounds below already have their answers in."
-            : "Set up para sync in Settings first — a rubric link goes over the same room as the para page, and there is nowhere to send it until that exists."}
+            : "Set up para sync in Settings first (or finish its security update, or turn cloud sync back on) — a rubric link goes over the same room as the para page, and there is nowhere to send it until that exists."}
         </div>
       )}
 
@@ -161,7 +167,11 @@ function RoundCard({
   today: string;
   onStatus: (s: string) => void;
 }) {
-  const cfg = usePlanStore((s) => s.syncConfig);
+  // Only an encrypted room can carry a round; a config from before the
+  // security update sends nothing.
+  const stored = usePlanStore((s) => s.syncConfig);
+  const paused = usePlanStore((s) => s.syncPaused);
+  const cfg = isSealed(stored) && !paused ? stored : null;
   const teacherName = usePlanStore(
     (s) => s.staff.find((m) => m.isTeacher)?.name,
   );
@@ -173,9 +183,10 @@ function RoundCard({
   const [busy, setBusy] = useState("");
 
   const state = roundState(round, today);
-  const link = cfg
-    ? encodeRubricLink(cfg, round.id, window.location.href.split("#")[0])
-    : "";
+  const link =
+    cfg && round.key
+      ? encodeRubricLink(cfg, round.id, round.key, window.location.href.split("#")[0])
+      : "";
 
   const rows = round.items
     .map((item) => {
@@ -200,7 +211,10 @@ function RoundCard({
     round,
     JSON.stringify(rows.map((r) => r.goal.rubric)),
   );
-  const stale = round.sentMark !== mark;
+  // A round sent before encryption has no key, so its old link opens
+  // nothing now — it needs sending again just as much as an edited one.
+  const unkeyed = !!round.sentAt && !round.key;
+  const stale = round.sentMark !== mark || unkeyed;
 
   const asked = new Set(rows.flatMap((r) => ratersFor(round, r.item)));
   const done = [...asked].filter((name) =>
@@ -249,8 +263,10 @@ function RoundCard({
         })),
         updatedAt: new Date().toISOString(),
       };
-      await pushRubricRound(cfg, row);
+      const key = round.key ?? newKeyString();
+      await pushRubricRound(cfg, row, key);
       patch(round.id, {
+        key,
         sentAt: new Date().toISOString(),
         sentMark: mark,
       });
@@ -283,7 +299,11 @@ function RoundCard({
             className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800"
             title="The link still shows what was last sent. Tap Send / update."
           >
-            {round.sentAt ? "Changed since it was sent" : "Not sent yet"}
+            {unkeyed
+              ? "Send again — its old link stopped with the security update"
+              : round.sentAt
+                ? "Changed since it was sent"
+                : "Not sent yet"}
           </span>
         )}
         <span data-round-progress className="text-xs text-slate-500">

@@ -86,6 +86,7 @@ import { DEMO, DEMO_STORE_KEY, demoState } from "../lib/demo";
 import { MORSE_SEED, seedMasterSchedule, seedStudents } from "../lib/morseSeed";
 import { seedCalendar } from "../lib/calendarSeed";
 import type { ParaEntry, SyncConfig } from "../lib/sync";
+import { isSealed, setSyncPaused } from "../lib/sync";
 import type { GoalOrder } from "../lib/goalOrder";
 
 type RowPatch = Partial<
@@ -140,6 +141,9 @@ export interface PersistedState extends LitState {
   lastPulledAt: string;
   /** When the app snapshot was last backed up to the cloud (ISO). */
   lastCloudBackupAt: string;
+  /** The teacher has turned cloud sync off: nothing goes to or comes
+   * from the cloud from this laptop until it is turned back on. */
+  syncPaused: boolean;
   /** `${roomId}:${goalOrItemId}` → fingerprint of the photos last
    * uploaded for it, so a push only re-sends pictures that changed.
    * Keying on the room id means re-issuing the link re-uploads. */
@@ -537,6 +541,7 @@ interface PlanStore extends PersistedState {
   ) => void;
   setSyncConfig: (cfg: SyncConfig | null) => void;
   setLastCloudBackupAt: (t: string) => void;
+  setSyncPaused: (paused: boolean) => void;
   setPhotoSync: (m: Record<string, string>) => void;
   /** Merge pulled para entries into student data with attribution.
    * Entries by skipName (the teacher's own mirrored entries) advance
@@ -809,6 +814,7 @@ export const usePlanStore = create<PlanStore>()(
       syncConfig: null,
       lastPulledAt: "",
       lastCloudBackupAt: "",
+      syncPaused: false,
       photoSync: {},
       lastAutoSyncAt: "",
       staffTime: emptyStaffTime(),
@@ -1554,6 +1560,7 @@ export const usePlanStore = create<PlanStore>()(
 
       setSyncConfig: (cfg) => set({ syncConfig: cfg }),
       setLastCloudBackupAt: (t) => set({ lastCloudBackupAt: t }),
+      setSyncPaused: (paused) => set({ syncPaused: paused }),
       setPhotoSync: (m) => set({ photoSync: m }),
       setLastAutoSyncAt: (t) => set({ lastAutoSyncAt: t }),
 
@@ -1876,7 +1883,13 @@ export const usePlanStore = create<PlanStore>()(
           activeScenarioId: null,
           parkedSchedule: null,
           lastPromotion: null,
-          syncConfig: data.syncConfig ?? null,
+          // A file from before encryption carries a config with no keys.
+          // Restoring it must not undo the security update on this device,
+          // or the app would go back to asking for one.
+          syncConfig:
+            isSealed(current.syncConfig) && !isSealed(data.syncConfig)
+              ? current.syncConfig
+              : data.syncConfig ?? null,
           lastPulledAt: data.lastPulledAt ?? "",
           lastCloudBackupAt: data.lastCloudBackupAt ?? "",
           // Deliberately not carried over: an import may come from another
@@ -2571,6 +2584,7 @@ export const usePlanStore = create<PlanStore>()(
         syncConfig: state.syncConfig,
         lastPulledAt: state.lastPulledAt,
         lastCloudBackupAt: state.lastCloudBackupAt,
+        syncPaused: state.syncPaused,
         photoSync: state.photoSync,
         staffTime: state.staffTime,
         breakLog: state.breakLog,
@@ -2779,6 +2793,7 @@ export const usePlanStore = create<PlanStore>()(
           weekInfoFields: state.weekInfoFields?.length ? state.weekInfoFields : ["Core word", "Weekly theme"],
           weekThemes: state.weekThemes ?? {},
           monthThemes: state.monthThemes ?? {},
+          syncPaused: state.syncPaused ?? false,
           calendar: {
             ...(state.calendar ?? seedCalendar()),
             quarterEnds: state.calendar?.quarterEnds ?? [],
@@ -2788,3 +2803,8 @@ export const usePlanStore = create<PlanStore>()(
     },
   ),
 );
+
+// The off switch is enforced where every request leaves the app, not at
+// each caller: a sync path written later is covered without remembering.
+setSyncPaused(!!usePlanStore.getState().syncPaused);
+usePlanStore.subscribe((s) => setSyncPaused(!!s.syncPaused));

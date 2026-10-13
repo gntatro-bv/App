@@ -1,5 +1,5 @@
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
-import { fakeSupabase } from "./fakesupa.mjs";
+import { TEST_KEYS, fakeSupabase, linkParam } from "./fakesupa.mjs";
 const BASE = "http://localhost:4403/App/";
 const HOST = "https://fake.supabase.co";
 const ROOM = "22222222-3333-4444-8555-666666666666";
@@ -8,7 +8,7 @@ const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail
 const FACE = "data:image/svg+xml;base64," + Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#0af"/></svg>'
 ).toString("base64");
-const CFG = Buffer.from(JSON.stringify({ u: HOST, k: "anon", r: ROOM })).toString("base64");
+const CFG = linkParam({ url: HOST, anonKey: "anon", roomId: ROOM }, "view");
 
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
 const ctx = await browser.newContext();
@@ -18,15 +18,15 @@ await ctx.clock.install({ time: new Date("2026-09-14T09:30:00") });
 // A teacher with a live room, pictures sent, and a passcode set.
 const teacher = await ctx.newPage();
 teacher.on("pageerror", (e) => console.log("PAGEERROR(teacher):", e.message));
-await teacher.addInitScript(([host, room, face]) => {
+await teacher.addInitScript(([host, room, face, keys]) => {
   sessionStorage.setItem("teacher-lock-skipped", "1");
   if (sessionStorage.getItem("seeded")) return;
   sessionStorage.setItem("seeded", "1");
   localStorage.setItem("lesson-plan-app", JSON.stringify({ version: 20, state: {
-    syncConfig: { url: host, anonKey: "anon", roomId: room, pin: "1234" },
+    syncConfig: { url: host, anonKey: "anon", roomId: room, pin: "1234", ...keys },
     studentPhotos: { avery: face, blake: face },
   }}));
-}, [HOST, ROOM, FACE]);
+}, [HOST, ROOM, FACE, TEST_KEYS]);
 await teacher.goto(`${BASE}#/data`);
 await teacher.waitForTimeout(900);
 if ((await teacher.locator("[data-class-link]").count()) === 0) {

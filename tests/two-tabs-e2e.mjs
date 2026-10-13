@@ -1,5 +1,5 @@
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
-import { fakeSupabase } from "./fakesupa.mjs";
+import { TEST_KEYS, fakeSupabase, linkParam } from "./fakesupa.mjs";
 const BASE = "http://localhost:4403/App/";
 const HOST = "https://fake.supabase.co";
 const ROOM = "cccccccc-1111-4222-8333-444444444444";
@@ -32,7 +32,7 @@ const state = {
     data: { g1: { "2026-09-28": 55 } },
     dataBy: {}, dataTrials: {}, dataNotes: {},
   }],
-  syncConfig: { url: HOST, anonKey: "anon", roomId: ROOM, pin: "1234" },
+  syncConfig: { url: HOST, anonKey: "anon", roomId: ROOM, pin: "1234", ...TEST_KEYS },
   masterSchedule: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} },
   scheduleOverrides: {},
   staff: [{ id: "tatro", name: "Mr. Tatro", color: "#faca9c", isTeacher: true, active: true }],

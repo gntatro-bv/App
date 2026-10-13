@@ -4,7 +4,7 @@ import { absentIdsOn } from "../lib/absences";
 import { todayDayKey, todayISO } from "../lib/days";
 import { effectiveDaySchedule } from "../lib/scheduling";
 import type { ClassData } from "../lib/classData";
-import { fetchAttendance, pushAttendance } from "../lib/sync";
+import { fetchAttendance, isSealed, pushAttendance } from "../lib/sync";
 import { PhotoContext } from "./Face";
 import { MorningMeeting } from "./MorningMeeting";
 import { RotationBoard } from "./RotationBoard";
@@ -82,7 +82,10 @@ function useAttendanceMirror(
   present: string[],
   away: string[],
 ): void {
-  const cfg = usePlanStore((s) => s.syncConfig);
+  // Attendance only goes up from an encrypted room.
+  const stored = usePlanStore((s) => s.syncConfig);
+  const paused = usePlanStore((s) => s.syncPaused);
+  const cfg = isSealed(stored) && !paused ? stored : null;
   const apply = usePlanStore((s) => s.applyAttendance);
   const lastLocal = useRef(0);
   const lastSent = useRef("");

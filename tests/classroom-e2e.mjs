@@ -1,4 +1,5 @@
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+import { TEST_KEYS, fakeSupabase } from "./fakesupa.mjs";
 const BASE = "http://localhost:4403/App/";
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log(`  ✓ ${m}`); } else { fail++; console.log(`  ✗ FAIL: ${m}`); } };
@@ -31,18 +32,14 @@ const state = {
   staffTime: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {} },
   plans: [],
   studentPhotos: { a: FACE },
-  syncConfig: { url: "https://example.test", anonKey: "anon", pin: "1234", roomId: "11111111-2222-3333-4444-555555555555" },
+  syncConfig: { url: "https://example.test", anonKey: "anon", pin: "1234", roomId: "11111111-2222-3333-4444-555555555555", ...TEST_KEYS },
 };
 
-let pushed = [];
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
-await ctx.route("**/rest/v1/**", (route) => {
-  const req = route.request();
-  if (req.method() === "POST")
-    for (const row of JSON.parse(req.postData() || "[]")) pushed.push(row);
-  return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
-});
+// Rows arrive sealed; the fake opens them with the test keys, so the
+// check below is on what a para phone or the board would actually read.
+const db = fakeSupabase(ctx, { host: "https://example.test" });
 const page = await ctx.newPage();
 page.on("dialog", (d) => d.accept());
 await page.addInitScript((s) => {
@@ -119,13 +116,14 @@ ok(/absent today/i.test(body) && /Cass/.test(body),
 ok(!away.includes("Speech"), "and her block is not shown as a pull-out");
 
 console.log("— Photos never leave the device —");
-pushed = [];
+db.raw.clear();
 await page.goto(`${BASE}#/schedule`);
 await page.waitForTimeout(1000);
 await page.getByRole("button", { name: /Push schedule/ }).click();
 await page.waitForTimeout(1500);
+const pushed = db.all();
 const sent = JSON.stringify(pushed);
-ok(pushed.length > 0, `something was pushed (${pushed.length} rows)`);
+ok(pushed.length > 0 && pushed.every((r) => r.state), `something was pushed, and it opens (${pushed.length} rows)`);
 ok(!sent.includes("iVBORw0KGgo"), "no photo data in anything sent to paras or the board");
 ok(!sent.includes("studentPhotos"), "and not even the field name");
 

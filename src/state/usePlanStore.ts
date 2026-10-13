@@ -86,6 +86,7 @@ import { DEMO, DEMO_STORE_KEY, demoState } from "../lib/demo";
 import { MORSE_SEED, seedMasterSchedule, seedStudents } from "../lib/morseSeed";
 import { seedCalendar } from "../lib/calendarSeed";
 import type { ParaEntry, SyncConfig } from "../lib/sync";
+import { isSealed } from "../lib/sync";
 import type { GoalOrder } from "../lib/goalOrder";
 
 type RowPatch = Partial<
@@ -1876,7 +1877,13 @@ export const usePlanStore = create<PlanStore>()(
           activeScenarioId: null,
           parkedSchedule: null,
           lastPromotion: null,
-          syncConfig: data.syncConfig ?? null,
+          // A file from before encryption carries a config with no keys.
+          // Restoring it must not undo the security update on this device,
+          // or the app would go back to asking for one.
+          syncConfig:
+            isSealed(current.syncConfig) && !isSealed(data.syncConfig)
+              ? current.syncConfig
+              : data.syncConfig ?? null,
           lastPulledAt: data.lastPulledAt ?? "",
           lastCloudBackupAt: data.lastCloudBackupAt ?? "",
           // Deliberately not carried over: an import may come from another

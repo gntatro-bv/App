@@ -963,7 +963,9 @@ if (DEMO) {
   // demo both are handed to it so there's nothing to log into.
   localStorage.setItem(
     "para-entry-config",
-    JSON.stringify({ url: "demo", anonKey: "demo", roomId: "demo" }),
+    // Keys too: a para config without one is refused as a pre-encryption
+    // link. The demo never reaches a network, so these open nothing.
+    JSON.stringify({ url: "demo", anonKey: "demo", roomId: "demo", roomKey: "demo", viewKey: "demo" }),
   );
   localStorage.setItem("para-entry-pin", DEMO_PIN);
 }

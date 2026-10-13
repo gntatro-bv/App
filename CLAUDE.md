@@ -770,6 +770,52 @@ laptop alone by checking for a `syncConfig` in the store — which no para
 device ever has. A new share link still wins, because the hash is read
 first.
 
+## Everything in the cloud is sealed, and each link opens only its screen
+
+Until the security update the `rooms` and `entries` tables had
+`using (true)` policies, so anyone holding ANY link — a para's, the
+office's board link, a PE teacher's rubric link — had the anon key and
+could list every row, including the teacher's full backup with every
+child's full name, goals and scores, and could overwrite or delete it.
+Checked against a real Postgres: the anon role read the backup row.
+
+Now:
+
+- **Every row and every entry is AES-256-GCM sealed on the device that
+  writes it** (`putRow` / `addEntries` in `sync.ts`). The server holds
+  ciphertext plus what it must filter on: an entry's room, date and
+  arrival time.
+- **The database cannot be browsed.** `sealed_rows` / `sealed_entries`
+  have RLS on and no policies; the five `sp_*` functions in `SETUP_SQL`
+  are the only way in, and each needs the id of what it touches.
+- **An owner secret** (`ownerKey`, hashed server-side) guards every row
+  the teacher writes: a link can read the room but not replace or delete
+  it. Attendance is the one ownerless row, because the screen by the
+  door must be able to write it.
+- **Keys live after the `#`**, which browsers never send to a server.
+  The para link carries `roomKey` + `viewKey`; the board and classroom
+  links only `viewKey`, which opens a cut-down copy of the room
+  (`viewOfRoom`: first names and today's schedule, no goals, PINs or
+  para names) plus the classroom rows; a rubric link only its round's
+  own `key`. A round-sealed entry is only accepted for that round's own
+  `rubric:` ids, so a rubric link cannot slip in a score.
+- **The backup has its own key and id**, in no link.
+  `snapshotForExport` strips all four keys, so neither the cloud backup
+  nor a downloaded file is a way into later data; `restoreBackup` keeps
+  this device's keys when the file has none.
+- **A config without keys sends nothing.** `isSealed` gates auto-sync,
+  the backup, every push path and the rubric page; the Sync panel shows
+  the two-step update instead (run `SETUP_SQL`, press Switch), which
+  mints a new room so every old link stops working. `CLEANUP_SQL` drops
+  the old tables afterwards.
+
+`SETUP_SQL` is safe to run twice and was tested on Postgres 16 with
+Supabase's `anon` role: old tables denied, owner checks enforced, one
+room's entries invisible to another. The sealed payload is base64, about
+a third larger than the JSON it replaces — but the board now polls the
+cut-down view row instead of the whole room, so the all-day poll is
+smaller, not larger.
+
 ## Photographs travel in exactly one direction, sealed
 
 Faces — children's in `studentPhotos`, the adults' in `staffPhotos` —

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   decodeRubricConfig,
+  type RubricLinkConfig,
   fetchRubricRound,
   submitRubric,
   type RubricRow,
@@ -44,7 +45,7 @@ export function RubricForm() {
       return;
     }
     let live = true;
-    fetchRubricRound(cfg, cfg.roundId)
+    fetchRubricRound(cfg)
       .then((r) => {
         if (!live) return;
         if (!r) setError("This rubric is no longer here.");
@@ -201,7 +202,7 @@ function ChildCard({
   rater,
   item,
 }: {
-  cfg: { url: string; anonKey: string; roomId: string };
+  cfg: RubricLinkConfig;
   roundId: string;
   rater: string;
   item: RubricRow["items"][number];

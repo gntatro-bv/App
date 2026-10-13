@@ -1,9 +1,9 @@
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
-import { fakeSupabase } from "./fakesupa.mjs";
+import { TEST_KEYS, fakeSupabase, linkParam } from "./fakesupa.mjs";
 const BASE = "http://localhost:4403/App/";
 const HOST = "https://fake.supabase.co";
 const ROOM = "77777777-8888-4999-8aaa-bbbbbbbbbbbb";
-const CFG = Buffer.from(JSON.stringify({ u: HOST, k: "anon", r: ROOM })).toString("base64");
+const CFG = linkParam({ url: HOST, anonKey: "anon", roomId: ROOM }, "view");
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ FAIL: " + m); } };
 
@@ -28,7 +28,7 @@ await ctx.clock.install({ time: new Date(`${TODAY}T09:30:00`) });
 
 const page = await ctx.newPage();
 page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
-await page.addInitScript(([host, room]) => {
+await page.addInitScript(([host, room, keys]) => {
   sessionStorage.setItem("teacher-lock-skipped", "1");
   if (sessionStorage.getItem("seeded")) return;
   sessionStorage.setItem("seeded", "1");
@@ -43,7 +43,7 @@ await page.addInitScript(([host, room]) => {
     rows.a[i] = { activity: "Math", service: "sped", staffId: "p1" };
   const days = ["mon", "tue", "wed", "thu", "fri"];
   localStorage.setItem("lesson-plan-app", JSON.stringify({ version: 24, state: {
-    syncConfig: { url: host, anonKey: "anon", roomId: room, pin: "1234" },
+    syncConfig: { url: host, anonKey: "anon", roomId: room, pin: "1234", ...keys },
     students: [kid("a", "Avery"), kid("b", "Bo")],
     staff: [
       { id: "t", name: "Teacher", color: "#d9c9a8", isTeacher: true, active: true },
@@ -55,7 +55,7 @@ await page.addInitScript(([host, room]) => {
     staffTime: Object.fromEntries(days.map((d) => [d, {}])),
     plans: [], buses: [],
   }}));
-}, [HOST, ROOM]);
+}, [HOST, ROOM, TEST_KEYS]);
 
 const stored = () =>
   page.evaluate(() =>

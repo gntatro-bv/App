@@ -12,6 +12,7 @@ import {
 } from "../lib/classData";
 import {
   decodeParaConfig,
+  type LinkConfig,
   fetchAttendance,
   fetchClassKey,
   fetchClassPhoto,
@@ -24,7 +25,7 @@ import { PhotoContext } from "./Face";
 import { MorningMeeting } from "./MorningMeeting";
 import { RotationBoard } from "./RotationBoard";
 
-type Cfg = { url: string; anonKey: string; roomId: string };
+type Cfg = LinkConfig;
 
 /** Faces are the expensive part of this page, so once they are open they
  *  stay open — a screen left up all day fetches them once. */
@@ -51,7 +52,10 @@ export function SharedClassroom({ viewOnly = false }: { viewOnly?: boolean }) {
   const [cfg] = useState<Cfg | null>(() => {
     if (DEMO) return { url: "demo", anonKey: "demo", roomId: "demo" };
     const m = window.location.hash.match(/[?&]c=([^&]+)/);
-    const decoded = m ? decodeParaConfig(m[1]) : null;
+    // These screens open the wall copy of the room, so the link has to
+    // carry the view key; one from before encryption carries nothing.
+    const parsed = m ? decodeParaConfig(m[1]) : null;
+    const decoded = parsed?.viewKey ? parsed : null;
     // Remember the link, so an installed icon comes back here rather
     // than to the teacher's app with the config stripped off the hash.
     if (decoded) rememberDeviceHome(window.location.hash);

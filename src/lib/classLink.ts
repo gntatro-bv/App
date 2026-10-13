@@ -12,7 +12,7 @@ import type { SyncConfig } from "./sync";
  * round, and one function is the only way to be sure it stays true.
  */
 export async function sendClassPhotos(
-  cfg: Pick<SyncConfig, "url" | "anonKey" | "roomId">,
+  cfg: SyncConfig,
   passcode: string,
   photos: Record<string, string>,
   studentIds: string[],
@@ -37,7 +37,7 @@ export async function sendClassPhotos(
 }
 
 export async function dropClassPhotos(
-  cfg: Pick<SyncConfig, "url" | "anonKey">,
+  cfg: SyncConfig,
   roomId: string,
   studentIds: string[],
 ): Promise<void> {

@@ -10,6 +10,7 @@ import { formatDate, sessionDays } from "../lib/scheduling";
 import {
   MIRROR_NAME,
   insertEntries,
+  isSealed,
 } from "../lib/sync";
 import { usePlanStore as store } from "../state/usePlanStore";
 import { SyncPanel } from "./SyncPanel";
@@ -203,7 +204,7 @@ function mirrorEntry(
   trials?: { c: number; a: number },
 ) {
   const { syncConfig } = store.getState();
-  if (!syncConfig) return;
+  if (!isSealed(syncConfig)) return;
   insertEntries(syncConfig, [
     {
       room_id: syncConfig.roomId,

@@ -3,9 +3,9 @@ import { usePlanStore } from "../state/usePlanStore";
 import { ClassLinkPanel } from "./ClassLinkPanel";
 import { dropClassPhotos, sendClassPhotos } from "../lib/classLink";
 import {
+  CLEANUP_SQL,
   MIRROR_NAME,
   SETUP_SQL,
-  UPGRADE_SQL,
   encodeBoardLink,
   encodeParaLink,
   fetchEntriesForDate,
@@ -13,10 +13,16 @@ import {
   type ParaEntry,
   fetchTeacherBackup,
   deleteRoom,
+  freshKeys,
+  isSealed,
   newRoomId,
   pushRoomState,
   pushTeacherBackup,
+  roundKeysOf,
+  type SyncConfig,
 } from "../lib/sync";
+import { newKeyString } from "../lib/lockbox";
+import { snapshotForExport } from "../lib/snapshot";
 import { fmtWhen, todayISO } from "../lib/days";
 import type { PersistedState } from "../state/usePlanStore";
 import { usePushRoom } from "../state/usePushRoom";
@@ -42,6 +48,8 @@ export function SyncPanel() {
   const staffRoster = usePlanStore((s) => s.staff);
   const setLastCloudBackupAt = usePlanStore((s) => s.setLastCloudBackupAt);
   const restoreBackup = usePlanStore((s) => s.restoreBackup);
+  const rubricRounds = usePlanStore((s) => s.rubricRounds);
+  const sealed = isSealed(syncConfig);
 
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState(syncConfig?.url ?? "");
@@ -53,7 +61,8 @@ export function SyncPanel() {
     date: string;
     rows: ParaEntry[];
   } | null>(null);
-  const { buildRoomState, pushPhotos, dropPhotos, blocked } = usePushRoom();
+  const { buildRoomState, buildSchedule, pushPhotos, dropPhotos, blocked } =
+    usePushRoom();
 
 
   const save = () => {
@@ -61,28 +70,93 @@ export function SyncPanel() {
       setStatus("Fill in the Supabase URL, anon key, and a PIN first.");
       return;
     }
-    setSyncConfig({
-      url: url.trim(),
-      anonKey: anonKey.trim(),
-      pin: pin.trim(),
-      roomId: syncConfig?.roomId ?? newRoomId(),
-      backupId: syncConfig?.backupId ?? newRoomId(),
-    });
+    const fields = { url: url.trim(), anonKey: anonKey.trim(), pin: pin.trim() };
+    if (syncConfig && !sealed) {
+      // Still the old kind: keep it as it is until the security update
+      // below replaces it, so nothing is sent from it in the meantime.
+      setSyncConfig({ ...syncConfig, ...fields });
+      setStatus("Saved. Now finish the security update below.");
+      return;
+    }
+    setSyncConfig(
+      syncConfig ? { ...syncConfig, ...fields } : { ...fields, ...freshKeys() },
+    );
     setStatus("Saved. Now push to make the room live.");
   };
 
-  const backupNow = async () => {
+  /**
+   * Move a room set up before encryption onto the sealed tables.
+   *
+   * It is a new room, with new keys, rather than the old one re-sealed:
+   * every link handed out so far carries the old room id and no key, and
+   * the old room's rows sit in tables that anyone with one of those links
+   * could read. So everything goes up again, sealed, under ids none of
+   * the old links know — and the old links simply stop working, which is
+   * the point.
+   */
+  const upgrade = async () => {
     if (!syncConfig) return;
-    // Older saved configs predate backups — mint the private id once.
-    const cfg = syncConfig.backupId
-      ? syncConfig
-      : { ...syncConfig, backupId: newRoomId() };
-    if (cfg !== syncConfig) setSyncConfig(cfg);
+    if (blocked === "test-schedule") {
+      setStatus("Switch back to the real schedule first — a test week must not be sent.");
+      return;
+    }
+    const next: SyncConfig = {
+      ...syncConfig,
+      ...freshKeys(),
+      sessionEpoch: (syncConfig.sessionEpoch ?? 0) + 1,
+    };
+    setStatus("Moving to encrypted sync…");
+    try {
+      await pushRoomState(next, {
+        ...buildRoomState(syncConfig.pin),
+        sessionEpoch: next.sessionEpoch,
+      });
+    } catch (err) {
+      setStatus(
+        `Nothing was changed: ${err instanceof Error ? err.message : "error"}. Run step 1 in Supabase, then try again.`,
+      );
+      return;
+    }
+    try {
+      await pushPhotos(next);
+      if (classLink)
+        await sendClassPhotos(
+          next,
+          classLink.passcode,
+          { ...studentPhotos, ...staffPhotos },
+          classroomFaces(),
+        );
+      const raw = localStorage.getItem("lesson-plan-app");
+      const payload = raw ? snapshotForExport(raw) : null;
+      if (payload) {
+        await pushTeacherBackup(next, payload);
+        setLastCloudBackupAt(new Date().toISOString());
+      }
+      setSyncConfig(next);
+      usePlanStore.getState().setScheduleSync(JSON.stringify(buildSchedule()));
+      setStatus(
+        "Encrypted sync is on. Every old link has stopped working — copy the new para and board links below and send them out." +
+          (rubricRounds.some((r) => r.sentAt)
+            ? " Rubric rounds need Send again before their links work."
+            : ""),
+      );
+    } catch (err) {
+      // The room is up; the rest is retried by the next push or backup.
+      setSyncConfig(next);
+      setStatus(
+        `Encrypted sync is on, but not everything went up yet (${err instanceof Error ? err.message : "error"}). Press Push to finish.`,
+      );
+    }
+  };
+
+  const backupNow = async () => {
+    if (!isSealed(syncConfig)) return;
     setStatus("Backing up…");
     try {
       const raw = localStorage.getItem("lesson-plan-app");
-      if (!raw) throw new Error("nothing to back up");
-      await pushTeacherBackup(cfg, cfg.backupId!, JSON.parse(raw));
+      const payload = raw ? snapshotForExport(raw) : null;
+      if (!payload) throw new Error("nothing to back up");
+      await pushTeacherBackup(syncConfig, payload);
       setLastCloudBackupAt(new Date().toISOString());
       setStatus("Backed up to the cloud. ✓");
     } catch (err) {
@@ -91,13 +165,13 @@ export function SyncPanel() {
   };
 
   const restoreFromCloud = async () => {
-    if (!syncConfig?.backupId) {
+    if (!isSealed(syncConfig)) {
       setStatus("No cloud backup exists yet — press Back up now first.");
       return;
     }
     setStatus("Checking for a backup…");
     try {
-      const backup = await fetchTeacherBackup(syncConfig, syncConfig.backupId);
+      const backup = await fetchTeacherBackup(syncConfig);
       if (!backup) {
         setStatus("No cloud backup found yet.");
         return;
@@ -142,11 +216,14 @@ export function SyncPanel() {
    * and merging is a second, deliberate press.
    */
   const lookAtDay = async (date: string) => {
-    if (!syncConfig) return;
+    if (!isSealed(syncConfig)) return;
     setStatus(`Looking for everything logged on ${date}…`);
     setPreview(null);
     try {
-      const rows = await fetchEntriesForDate(syncConfig, date);
+      const rows = await fetchEntriesForDate(
+        { ...syncConfig, roundKeys: roundKeysOf(rubricRounds) },
+        date,
+      );
       if (rows.length === 0) {
         setStatus(
           `Nothing in the cloud for ${date}. If scores were entered on a device that never got online, they never reached it.`,
@@ -181,7 +258,7 @@ export function SyncPanel() {
   };
 
   const push = async () => {
-    if (!syncConfig) return;
+    if (!isSealed(syncConfig)) return;
     if (blocked === "test-schedule") {
       setStatus(
         "Not while a test schedule is open — paras would get a day that isn't happening. Switch back to the real schedule first.",
@@ -201,10 +278,13 @@ export function SyncPanel() {
   };
 
   const pull = async () => {
-    if (!syncConfig) return;
+    if (!isSealed(syncConfig)) return;
     setStatus("Checking for new scores…");
     try {
-      const entries = await fetchEntriesSince(syncConfig, lastPulledAt);
+      const entries = await fetchEntriesSince(
+        { ...syncConfig, roundKeys: roundKeysOf(rubricRounds) },
+        lastPulledAt,
+      );
       // Only the teacher's own mirrored Data Tracker scores are skipped —
       // anything they logged from the para page has to merge back.
       const fromParas = entries.filter((e) => e.para_name !== MIRROR_NAME);
@@ -223,7 +303,7 @@ export function SyncPanel() {
    *  The link keeps working — this is the "someone shouldn't be in" case
    *  where re-issuing links to everyone would be overkill. */
   const signOutParas = async () => {
-    if (!syncConfig) return;
+    if (!isSealed(syncConfig)) return;
     if (
       !confirm(
         "Sign every para out?\n\nEach device re-enters the room PIN and picks their name again. The link they already have keeps working.",
@@ -247,7 +327,7 @@ export function SyncPanel() {
   /** Move to a brand-new room and delete the old one, so every link
    *  already handed out stops resolving. */
   const newParaLink = async () => {
-    if (!syncConfig) return;
+    if (!isSealed(syncConfig)) return;
     if (
       !confirm(
         "Issue a new para link?\n\nEvery link already sent out STOPS WORKING, including the schedule board link. You'll need to send the new one to each para.",
@@ -255,9 +335,13 @@ export function SyncPanel() {
     )
       return;
     const oldRoom = syncConfig.roomId;
+    // New keys as well as a new room: anyone who kept an old link also
+    // kept its keys, and those must open nothing new.
     const next = {
       ...syncConfig,
       roomId: newRoomId(),
+      roomKey: newKeyString(),
+      viewKey: newKeyString(),
       sessionEpoch: (syncConfig.sessionEpoch ?? 0) + 1,
     };
     setStatus("Issuing a new link…");
@@ -307,10 +391,10 @@ export function SyncPanel() {
     setStatus(`${label} copied.`);
   };
 
-  const boardLink = syncConfig
+  const boardLink = sealed
     ? encodeBoardLink(syncConfig, window.location.href.split("#")[0])
     : "";
-  const paraLink = syncConfig
+  const paraLink = sealed
     ? encodeParaLink(
         syncConfig,
         window.location.href.split("#")[0],
@@ -325,9 +409,16 @@ export function SyncPanel() {
       >
         <span className="text-sm font-semibold">
           🔗 Para sync{" "}
-          {syncConfig ? (
+          {sealed ? (
             <span className="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-700">
-              configured
+              🔒 encrypted
+            </span>
+          ) : syncConfig ? (
+            <span
+              data-needs-upgrade
+              className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-xs font-medium text-rose-700"
+            >
+              security update needed
             </span>
           ) : (
             <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-500">
@@ -346,36 +437,82 @@ export function SyncPanel() {
             </p>
           )}
 
-          <ol className="mb-3 list-inside list-decimal text-sm text-slate-600">
-            <li>
-              Create a free project at supabase.com, open the SQL editor, and{" "}
-              <button
-                onClick={() => copy(SETUP_SQL, "Setup SQL")}
-                className="text-indigo-600 underline"
-              >
-                copy this setup snippet
-              </button>{" "}
-              into it (run once).
-            </li>
-            <li>
-              Paste the project's URL and anon (public) key below, pick a
-              short PIN, and Save.
-            </li>
-            <li>Push, then send paras the link + tell them the PIN.</li>
-          </ol>
+          {syncConfig && !sealed ? (
+            <div
+              data-upgrade
+              className="mb-3 rounded border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900"
+            >
+              <p className="mb-2 font-semibold">
+                Para sync is paused until this security update is done.
+              </p>
+              <p className="mb-2">
+                The way sync was first set up, anyone holding one of your
+                links could read every record in the database — including
+                the daily backup of this whole app. Nothing is being sent
+                until you finish these two steps. Afterwards everything in
+                the cloud is encrypted, and each link only opens what its
+                own screen shows.
+              </p>
+              <ol className="mb-2 list-inside list-decimal space-y-1">
+                <li>
+                  In Supabase, open the SQL editor,{" "}
+                  <button
+                    onClick={() => copy(SETUP_SQL, "Setup script")}
+                    className="font-medium text-indigo-700 underline"
+                  >
+                    copy this setup script
+                  </button>
+                  , paste it in and press Run. It closes the old tables to
+                  everyone and sets up encrypted ones. It deletes nothing.
+                </li>
+                <li>
+                  <button
+                    data-upgrade-go
+                    onClick={upgrade}
+                    className="rounded bg-rose-700 px-3 py-1 font-medium text-white hover:bg-rose-800"
+                  >
+                    Switch to encrypted sync
+                  </button>{" "}
+                  — makes a new room and sends everything up sealed. Every
+                  link you've sent out stops working; send the new ones.
+                </li>
+              </ol>
+            </div>
+          ) : (
+            <ol className="mb-3 list-inside list-decimal text-sm text-slate-600">
+              <li>
+                Create a free project at supabase.com, open the SQL editor, and{" "}
+                <button
+                  onClick={() => copy(SETUP_SQL, "Setup script")}
+                  className="text-indigo-600 underline"
+                >
+                  copy this setup script
+                </button>{" "}
+                into it (run once).
+              </li>
+              <li>
+                Paste the project's URL and anon (public) key below, pick a
+                short PIN, and Save.
+              </li>
+              <li>Push, then send paras the link + tell them the PIN.</li>
+            </ol>
+          )}
 
-          {syncConfig && (
+          {sealed && (
             <p className="mb-3 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-600">
-              Set up before July 2026? Run{" "}
+              🔒 Everything sent to the cloud is encrypted on this laptop
+              first; the keys are in your links, never on the server. Set
+              up before the security update? Once the new links work,{" "}
               <button
-                onClick={() => copy(UPGRADE_SQL, "Upgrade SQL")}
+                data-cleanup-sql
+                onClick={() => copy(CLEANUP_SQL, "Clean-up script")}
                 className="text-indigo-600 underline"
               >
-                this one-line upgrade
+                copy this clean-up script
               </button>{" "}
-              once in the Supabase SQL editor so trial counts (2/3) and para
-              notes sync too. Until then scores still save — just without
-              those extras.
+              and run it in Supabase to delete the old unencrypted copies.
+              It cannot be undone — every score is already on this laptop
+              and in the encrypted backup.
             </p>
           )}
 
@@ -415,7 +552,7 @@ export function SyncPanel() {
             </button>
           </div>
 
-          {syncConfig && (
+          {sealed && (
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
               <button
                 onClick={push}
@@ -558,7 +695,7 @@ export function SyncPanel() {
                 ⟳ Auto-syncs every 2 min
                 {lastAutoSyncAt ? ` · last ${lastAutoSyncAt}` : ""}
               </span>
-              {syncConfig && <div className="w-full"><ClassLinkPanel cfg={syncConfig} /></div>}
+              <div className="w-full"><ClassLinkPanel cfg={syncConfig} /></div>
               <span className="w-full text-xs text-slate-500">
                 Scores pull in automatically while this app is open — no need
                 to click. Push again whenever you check/uncheck paras or

@@ -1,5 +1,5 @@
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
-import { fakeSupabase } from "./fakesupa.mjs";
+import { TEST_KEYS, fakeSupabase, linkParam } from "./fakesupa.mjs";
 const BASE = "http://localhost:4403/App/";
 const HOST = "https://fake.supabase.co";
 const ROOM = "11111111-2222-4333-8444-666666666666";
@@ -12,15 +12,15 @@ const db = fakeSupabase(ctx, { host: HOST });
 
 const teacher = await ctx.newPage();
 teacher.on("pageerror", (e) => console.log("PAGEERROR(teacher):", e.message));
-await teacher.addInitScript(([host, room]) => {
+await teacher.addInitScript(([host, room, keys]) => {
   sessionStorage.setItem("teacher-lock-skipped", "1");
   if (sessionStorage.getItem("seeded")) return;
   sessionStorage.setItem("seeded", "1");
   localStorage.setItem("lesson-plan-app", JSON.stringify({
     version: 18,
-    state: { syncConfig: { url: host, anonKey: "anon", roomId: room, pin: "1234" } },
+    state: { syncConfig: { url: host, anonKey: "anon", roomId: room, pin: "1234", ...keys } },
   }));
-}, [HOST, ROOM]);
+}, [HOST, ROOM, TEST_KEYS]);
 
 console.log("— A goal is given a rubric where the goal is set up —");
 await teacher.goto(`${BASE}#/students`);
@@ -135,6 +135,15 @@ ok(/Not sent yet/.test(await teacher.locator("[data-round-stale]").innerText()),
 
 await teacher.locator("[data-round-send]").click();
 await teacher.waitForTimeout(1200);
+// The round is sealed with a key of its own, made on this send. The fake
+// server is handed it so the checks below can read what went up.
+const roundKey = await teacher.evaluate(
+  () => JSON.parse(localStorage.getItem("lesson-plan-app")).state.rubricRounds[0].key ?? "",
+);
+ok(roundKey.length > 20 && roundKey !== TEST_KEYS.roomKey && roundKey !== TEST_KEYS.viewKey,
+   "the round gets its own key, not the room's");
+ok(db.count("rubric") === 0, "and nothing on the server opens with the room's keys");
+db.addKey(roundKey);
 ok(db.count("rubric") === 1, "sending puts it where the staff can reach it");
 ok(await teacher.locator("[data-round-stale]").count() === 0, "and the warning goes");
 const row = db.all().find((r) => r.state.kind === "rubric").state;
@@ -151,7 +160,7 @@ const link = await teacher.evaluate(() => {
   const s = JSON.parse(localStorage.getItem("lesson-plan-app")).state;
   const r = s.rubricRounds[0];
   const c = s.syncConfig;
-  return btoa(JSON.stringify({ u: c.url, k: c.anonKey, r: c.roomId, d: r.id }));
+  return btoa(JSON.stringify({ u: c.url, k: c.anonKey, r: c.roomId, d: r.id, q: r.key }));
 });
 const staff = await ctx.newPage();
 staff.on("pageerror", (e) => console.log("PAGEERROR(staff):", e.message));

@@ -11,6 +11,8 @@ import { ScheduleGrid } from "./ScheduleGrid";
 import { rememberDeviceHome } from "../lib/deviceHome";
 import {
   decodeParaConfig,
+  type LinkConfig,
+  usableParaConfig,
   fetchEntriesForDate,
   fetchGoalPhotos,
   fetchRoomState,
@@ -34,7 +36,7 @@ const OUTBOX_KEY = "para-entry-outbox";
 /** Personal PIN accepted on this device, keyed per para name. */
 const PPIN_KEY = (name: string) => `para-entry-ppin:${name}`;
 
-type Cfg = { url: string; anonKey: string; roomId: string };
+type Cfg = LinkConfig;
 
 function loadJSON<T>(key: string): T | null {
   try {
@@ -55,7 +57,9 @@ export function ParaEntry() {
     // Link param wins (lets the teacher re-issue links); else stored.
     const m = window.location.hash.match(/[?&]c=([^&]+)/);
     if (m) {
-      const decoded = decodeParaConfig(m[1]);
+      // A para link carries the room key. A link without one (from
+      // before encryption, or a board link pasted here) opens nothing.
+      const decoded = usableParaConfig(decodeParaConfig(m[1]));
       if (decoded) {
         localStorage.setItem(CFG_KEY, JSON.stringify(decoded));
         // An installed app opens at the manifest's start_url with no
@@ -65,7 +69,7 @@ export function ParaEntry() {
         return decoded;
       }
     }
-    const stored = loadJSON<Cfg>(CFG_KEY);
+    const stored = usableParaConfig(loadJSON<Cfg>(CFG_KEY));
     if (stored) rememberDeviceHome("#/para-entry");
     return stored;
   });

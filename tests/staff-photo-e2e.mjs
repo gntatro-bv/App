@@ -1,4 +1,5 @@
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
+import { TEST_KEYS, fakeSupabase } from "./fakesupa.mjs";
 const BASE = "http://localhost:4403/App/";
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ FAIL: " + m); } };
@@ -14,19 +15,17 @@ const ctx = await browser.newContext({ viewport: { width: 1300, height: 950 } })
 await ctx.clock.install({ time: new Date("2026-09-14T09:30:00") });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
-let pushed = [];
-await page.route("**/rest/v1/**", async (route) => {
-  if (route.request().method() === "POST") pushed.push(route.request().postData() ?? "");
-  await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
-});
-await page.addInitScript(() => {
+// Rows arrive sealed; the fake opens them with the test keys, so the
+// check below is on what a para phone or the board would actually read.
+const db = fakeSupabase(ctx, { host: "https://fake.supabase.co" });
+await page.addInitScript((keys) => {
   sessionStorage.setItem("teacher-lock-skipped", "1");
   if (sessionStorage.getItem("seeded")) return;
   sessionStorage.setItem("seeded", "1");
   localStorage.setItem("lesson-plan-app", JSON.stringify({ version: 20, state: {
-    syncConfig: { url: "https://fake.supabase.co", anonKey: "a", roomId: "r", pin: "1" },
+    syncConfig: { url: "https://fake.supabase.co", anonKey: "a", roomId: "r", pin: "1", ...keys },
   }}));
-});
+}, TEST_KEYS);
 
 const store = () => page.evaluate(() =>
   JSON.parse(localStorage.getItem("lesson-plan-app") ?? '{"state":{}}').state);
@@ -64,12 +63,13 @@ ok(!Object.keys(withPhoto.studentPhotos ?? {}).length, "the children's pictures 
 // so no group here has an adult to draw.
 
 console.log("— It never leaves the device —");
-pushed = [];
+db.raw.clear();
 await openStaff();
 await page.getByRole("button", { name: /Push schedule/ }).click();
 await page.waitForTimeout(1800);
+const pushed = db.all();
 const sent = JSON.stringify(pushed);
-ok(pushed.length > 0, `something was pushed (${pushed.length})`);
+ok(pushed.length > 0 && pushed.every((r) => r.state), `something was pushed, and it opens (${pushed.length})`);
 ok(!sent.includes("iVBORw0KGgo"), "no picture in anything sent to paras or the board");
 ok(!sent.includes("staffPhotos"), "and not even the field name");
 

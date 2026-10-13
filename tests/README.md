@@ -18,7 +18,13 @@ where those slots hold real people. One suite (the schedule check
 against a live export) is deliberately NOT in the repo, because its
 fixture is a real classroom's data.
 
-`fakesupa.mjs` is an in-memory stand-in for the one Supabase table the
-app uses, installed as a Playwright route. It intercepts at the HTTP
-layer on purpose: a test that mocked the app's own sync functions would
-prove nothing about whether the photographs actually go up sealed.
+`fakesupa.mjs` is an in-memory stand-in for the Supabase project,
+installed as a Playwright route. It answers only the five functions
+`SETUP_SQL` creates — there is no table to browse, as on the real server
+— and it stores what arrives, which is ciphertext. It intercepts at the
+HTTP layer on purpose: a test that mocked the app's own sync functions
+would prove nothing about whether anything actually goes up sealed.
+Suites seed configs with `TEST_KEYS` so the fake can open rows for their
+assertions; `raw` and `rawEntries` are what the server really holds.
+`sealedSync.test.mjs` drives the same fake through `fetch`, without a
+browser.

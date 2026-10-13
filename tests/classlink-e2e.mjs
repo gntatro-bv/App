@@ -1,5 +1,5 @@
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
-import { fakeSupabase } from "./fakesupa.mjs";
+import { TEST_KEYS, fakeSupabase, linkParam } from "./fakesupa.mjs";
 const BASE = "http://localhost:4403/App/";
 const HOST = "https://fake.supabase.co";
 const ROOM = "11111111-2222-4333-8444-555555555555";
@@ -22,7 +22,7 @@ await ctx.clock.install({ time: WHEN });
 
 const teacher = await ctx.newPage();
 teacher.on("pageerror", (e) => console.log("PAGEERROR(teacher):", e.message));
-await teacher.addInitScript(([host, room, face]) => {
+await teacher.addInitScript(([host, room, face, keys]) => {
   sessionStorage.setItem("teacher-lock-skipped", "1");
   // addInitScript runs on every navigation, so without this guard it
   // re-seeds the store out from under the page it is testing.
@@ -33,14 +33,14 @@ await teacher.addInitScript(([host, room, face]) => {
   localStorage.setItem("lesson-plan-app", JSON.stringify({
     version: 18,
     state: {
-      syncConfig: { url: host, anonKey: "anon", roomId: room, pin: "1234" },
+      syncConfig: { url: host, anonKey: "anon", roomId: room, pin: "1234", ...keys },
       studentPhotos: { avery: face, blake: face, casey: face },
       // One adult too: their face has to travel by the same sealed route
       // and be findable by their real id on the far side.
       staffPhotos: { teacher: face },
     },
   }));
-}, [HOST, ROOM, FACE]);
+}, [HOST, ROOM, FACE, TEST_KEYS]);
 
 console.log("— The teacher turns the classroom link on —");
 const openSync = async (pg) => {
@@ -85,7 +85,7 @@ ok(!JSON.stringify(roomRow?.state ?? {}).includes("data:image"), "and it carries
 
 console.log("— A room with no pictures in it needs no passcode —");
 {
-  const bare = Buffer.from(JSON.stringify({ u: HOST, k: "anon", r: "99999999-2222-4333-8444-555555555555" })).toString("base64");
+  const bare = linkParam({ url: HOST, anonKey: "anon", roomId: "99999999-2222-4333-8444-555555555555" }, "view");
   const plain = await ctx.newPage();
   await plain.goto(`${BASE}#/room?c=${bare}`);
   await plain.waitForTimeout(2000);
@@ -102,7 +102,7 @@ const link = await teacher.evaluate(() => {
 });
 ok(link, "the copy-link button appears once the pictures are up");
 
-const cfgParam = Buffer.from(JSON.stringify({ u: HOST, k: "anon", r: ROOM })).toString("base64");
+const cfgParam = linkParam({ url: HOST, anonKey: "anon", roomId: ROOM }, "view");
 const screen = await ctx.newPage();
 screen.on("pageerror", (e) => console.log("PAGEERROR(screen):", e.message));
 await screen.goto(`${BASE}#/room?c=${cfgParam}`);

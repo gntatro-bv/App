@@ -2,12 +2,11 @@
  * The passcode lock on the classroom link.
  *
  * Children's photographs are the one thing in this app that must not be
- * readable by whoever happens to hold a room link, and the row-level
- * policy on `rooms` is deliberately permissive so a para phone with only
- * the anon key can work. So the photos are sealed here before they are
- * uploaded and opened again on the classroom device: the passcode never
- * leaves either device, and a row read straight out of the database is
- * ciphertext.
+ * readable by whoever happens to hold a room link. Every row is already
+ * sealed with the link's own key (see sync.ts), but the board and
+ * view-only links hold that key too — so a face is sealed a second time,
+ * here, with a passcode the teacher says out loud once. It never leaves
+ * either device.
  *
  * PBKDF2 → AES-GCM, both from WebCrypto, which every browser this app
  * runs on already has. The salt is the room id: it is public and it does
@@ -108,4 +107,36 @@ export async function passesCheck(
   check: string,
 ): Promise<boolean> {
   return (await unseal(key, check)) === CHECK_PHRASE;
+}
+
+/**
+ * Random keys for the sync rows, as opposed to the passcode above.
+ *
+ * Everything the app puts in the cloud is sealed with one of these
+ * before it leaves the device (see sync.ts). They are 256 random bits,
+ * written as base64url so they sit in a link's `#` without escaping —
+ * the part of a URL a browser never sends to any server, so the key
+ * reaches the phone that opens the link and nowhere else.
+ */
+export function newKeyString(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return toB64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+const imported = new Map<string, Promise<CryptoKey>>();
+
+/** The CryptoKey for a key string, imported once per page. */
+export function keyFromString(key: string): Promise<CryptoKey> {
+  let k = imported.get(key);
+  if (!k) {
+    const b64 = key.replace(/-/g, "+").replace(/_/g, "/");
+    const raw = fromB64(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+    if (raw.length !== 32) throw new Error("That link's key is damaged.");
+    k = crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, [
+      "encrypt",
+      "decrypt",
+    ]);
+    imported.set(key, k);
+  }
+  return k;
 }

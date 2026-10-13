@@ -1,9 +1,9 @@
 import { chromium } from "/opt/node22/lib/node_modules/playwright/index.mjs";
-import { fakeSupabase } from "./fakesupa.mjs";
+import { TEST_KEYS, fakeSupabase, linkParam } from "./fakesupa.mjs";
 const BASE = "http://localhost:4403/App/";
 const HOST = "https://fake.supabase.co";
 const ROOM = "33333333-4444-4555-8666-777777777777";
-const CFG = Buffer.from(JSON.stringify({ u: HOST, k: "anon", r: ROOM })).toString("base64");
+const CFG = linkParam({ url: HOST, anonKey: "anon", roomId: ROOM });
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ FAIL: " + m); } };
 

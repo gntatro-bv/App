@@ -4,6 +4,7 @@ import type { SyncConfig } from "../lib/sync";
 import {
   deleteGoalPhotos,
   pushGoalPhotos,
+  isSealed,
   pushRoomState,
   type RoomScheduleBlock,
   type RoomState,
@@ -217,7 +218,7 @@ export function usePushRoom() {
     // `override` is for the moment a new room is minted: the config is
     // not in the store yet, but its photos still have to go up.
     const syncConfig = override ?? storedConfig;
-    if (!syncConfig) return;
+    if (!isSealed(syncConfig)) return;
     const seen = usePlanStore.getState().photoSync;
     const next = { ...seen };
     const owners: { id: string; photos: string[] }[] = [];
@@ -281,6 +282,10 @@ export function usePushRoom() {
         "You're in a test schedule — switch back to the real one before pushing.",
       );
     if (!storedConfig) throw new Error("no room configured");
+    if (!isSealed(storedConfig))
+      throw new Error(
+        "Sync needs its security update first — open Settings → Para sync.",
+      );
     await pushRoomState(storedConfig, buildRoomState());
     // Record what went up, so the automatic sender knows the room is
     // current and does not re-send it on the next page load.
@@ -291,9 +296,13 @@ export function usePushRoom() {
   }, [buildRoomState, buildSchedule, pushPhotos, storedConfig, testing]);
 
   return {
-    ready: !!storedConfig && !testing,
+    ready: isSealed(storedConfig) && !testing,
     /** Why pushing is unavailable, when it is. */
-    blocked: testing ? ("test-schedule" as const) : null,
+    blocked: testing
+      ? ("test-schedule" as const)
+      : storedConfig && !isSealed(storedConfig)
+        ? ("needs-upgrade" as const)
+        : null,
     push,
     pushPhotos,
     dropPhotos,

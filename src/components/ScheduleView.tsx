@@ -201,7 +201,9 @@ export function ScheduleView() {
       setPushMsg(
         pushBlocked === "test-schedule"
           ? "This is a test schedule — paras would get a day that isn't happening. Switch back to the real schedule to push."
-          : "No room is set up yet — open the Data Tracker → 🔗 Para sync and save one first.",
+          : pushBlocked === "needs-upgrade"
+            ? "Para sync needs its security update before anything is sent — open the Data Tracker → 🔗 Para sync."
+            : "No room is set up yet — open the Data Tracker → 🔗 Para sync and save one first.",
       );
       return;
     }
@@ -734,7 +736,9 @@ export function ScheduleView() {
                 ? "Send today's schedule to the paras' phones and the board"
                 : pushBlocked === "test-schedule"
                   ? "Not while a test schedule is open"
-                  : "Set up Para sync on the Data Tracker first"
+                  : pushBlocked === "needs-upgrade"
+                    ? "Para sync needs its security update first"
+                    : "Set up Para sync on the Data Tracker first"
             }
             className={`rounded px-3 py-1.5 text-sm font-medium ${
               pushState === "pushing"

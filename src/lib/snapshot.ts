@@ -9,6 +9,11 @@
  * `classLink` goes with them. It holds the passcode the classroom faces
  * were sealed with, and a backup sits in the same table as the sealed
  * rows — putting the key next to the lock would undo the point of it.
+ *
+ * The sync keys come out of `syncConfig` for the same reason. A file
+ * saved to a USB stick or emailed home should not also be a way into
+ * next month's scores. Restoring a copy without them keeps the keys this
+ * device already has (see `restoreBackup`).
  */
 export function snapshotForExport(raw: string): unknown | null {
   try {
@@ -23,6 +28,17 @@ export function snapshotForExport(raw: string): unknown | null {
         classLink: _key,
         ...rest
       } = parsed.state;
+      const cfg = rest.syncConfig as Record<string, unknown> | null | undefined;
+      if (cfg && typeof cfg === "object") {
+        const {
+          roomKey: _r,
+          viewKey: _v,
+          ownerKey: _o,
+          backupKey: _b,
+          ...plain
+        } = cfg;
+        rest.syncConfig = plain;
+      }
       return { ...parsed, state: rest };
     }
     return parsed;

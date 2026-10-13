@@ -1,12 +1,12 @@
 import { rememberDeviceHome } from "../lib/deviceHome";
 import { useCallback, useEffect, useState } from "react";
-import { decodeParaConfig, fetchRoomState, type RoomState } from "../lib/sync";
+import { decodeParaConfig, fetchRoomState, type LinkConfig, type RoomState } from "../lib/sync";
 import { fmtWhen, todayISO } from "../lib/days";
 import { formatDate } from "../lib/scheduling";
 import { ScheduleGrid } from "./ScheduleGrid";
 import { DEMO } from "../lib/demo";
 
-type Cfg = { url: string; anonKey: string; roomId: string };
+type Cfg = LinkConfig;
 
 /**
  * A no-login, view-only board of today's schedule — students as columns,
@@ -20,7 +20,10 @@ export function ScheduleBoard() {
     // from local storage, so any config will do to get past this gate.
     if (DEMO) return { url: "demo", anonKey: "demo", roomId: "demo" };
     const m = window.location.hash.match(/[?&]c=([^&]+)/);
-    const decoded = m ? decodeParaConfig(m[1]) : null;
+    // These screens open the wall copy of the room, so the link has to
+    // carry the view key; one from before encryption carries nothing.
+    const parsed = m ? decodeParaConfig(m[1]) : null;
+    const decoded = parsed?.viewKey ? parsed : null;
     // Remember the link, so an installed icon comes back here rather
     // than to the teacher's app with the config stripped off the hash.
     if (decoded) rememberDeviceHome(window.location.hash);

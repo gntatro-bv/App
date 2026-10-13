@@ -159,4 +159,24 @@ const cfgOut = file.state.syncConfig;
 ok(cfgOut.url === HOST && cfgOut.backupId === TEST_KEYS.backupId, "the file still says where the room is");
 ok(!cfgOut.roomKey && !cfgOut.viewKey && !cfgOut.ownerKey && !cfgOut.backupKey, "but none of the keys go with it");
 
+section("The off switch stops every request");
+let fetched = 0;
+const realFetch = globalThis.fetch;
+globalThis.fetch = (...a) => { fetched++; return realFetch(...a); };
+sync.setSyncPaused(true);
+const attempts = [
+  () => sync.pushRoomState(teacher, room),
+  () => sync.fetchEntriesSince(teacher, ""),
+  () => sync.pushTeacherBackup(teacher, {}),
+  () => sync.insertEntries(para, [{ room_id: ROOM, student_id: "s1", goal_id: "g1", date: "2026-10-13", value: 1, para_name: "x" }]),
+];
+let refusedAll = true;
+for (const f of attempts) {
+  try { await f(); refusedAll = false; } catch { /* refused, as it should be */ }
+}
+ok(refusedAll, "pushes, pulls, backups and scores are all refused while it is off");
+ok(fetched === 0, "and not one request was made");
+sync.setSyncPaused(false);
+ok((await sync.fetchEntriesSince(teacher, "")).length > 0 && fetched > 0, "turned back on, requests go through again");
+
 done();

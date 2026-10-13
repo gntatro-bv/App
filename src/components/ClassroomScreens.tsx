@@ -84,7 +84,8 @@ function useAttendanceMirror(
 ): void {
   // Attendance only goes up from an encrypted room.
   const stored = usePlanStore((s) => s.syncConfig);
-  const cfg = isSealed(stored) ? stored : null;
+  const paused = usePlanStore((s) => s.syncPaused);
+  const cfg = isSealed(stored) && !paused ? stored : null;
   const apply = usePlanStore((s) => s.applyAttendance);
   const lastLocal = useRef(0);
   const lastSent = useRef("");

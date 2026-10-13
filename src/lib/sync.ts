@@ -362,6 +362,16 @@ function rest(cfg: Pick<SyncConfig, "url">, path: string): string {
   return `${base}/rest/v1/${path}`;
 }
 
+/**
+ * The teacher's off switch. Every request goes through `rpc`, so this is
+ * the one place it has to be checked: while it is on, nothing leaves this
+ * device and nothing is fetched. The store sets it (see usePlanStore).
+ */
+let syncPaused = false;
+export function setSyncPaused(paused: boolean): void {
+  syncPaused = paused;
+}
+
 /** Call one of SETUP_SQL's functions. */
 async function rpc<T>(
   cfg: Pick<SyncConfig, "url" | "anonKey">,
@@ -369,6 +379,7 @@ async function rpc<T>(
   args: Record<string, unknown>,
   what: string,
 ): Promise<T> {
+  if (syncPaused) throw new Error("cloud sync is turned off on this laptop");
   const res = await fetch(rest(cfg, `rpc/${fn}`), {
     method: "POST",
     headers: headers(cfg),

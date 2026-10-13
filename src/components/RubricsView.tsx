@@ -44,7 +44,8 @@ export function RubricsView() {
   // Only an encrypted room can carry a round; a config from before the
   // security update sends nothing.
   const stored = usePlanStore((s) => s.syncConfig);
-  const cfg = isSealed(stored) ? stored : null;
+  const paused = usePlanStore((s) => s.syncPaused);
+  const cfg = isSealed(stored) && !paused ? stored : null;
   const addRound = usePlanStore((s) => s.addRubricRound);
   const today = todayISO();
   const [building, setBuilding] = useState(false);
@@ -107,7 +108,7 @@ export function RubricsView() {
         <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {DEMO
             ? "The demo has no classroom to send to, so Send does nothing here — the rounds below already have their answers in."
-            : "Set up para sync in Settings first (or finish its security update there) — a rubric link goes over the same room as the para page, and there is nowhere to send it until that exists."}
+            : "Set up para sync in Settings first (or finish its security update, or turn cloud sync back on) — a rubric link goes over the same room as the para page, and there is nowhere to send it until that exists."}
         </div>
       )}
 
@@ -169,7 +170,8 @@ function RoundCard({
   // Only an encrypted room can carry a round; a config from before the
   // security update sends nothing.
   const stored = usePlanStore((s) => s.syncConfig);
-  const cfg = isSealed(stored) ? stored : null;
+  const paused = usePlanStore((s) => s.syncPaused);
+  const cfg = isSealed(stored) && !paused ? stored : null;
   const teacherName = usePlanStore(
     (s) => s.staff.find((m) => m.isTeacher)?.name,
   );

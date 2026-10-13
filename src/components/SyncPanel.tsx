@@ -49,7 +49,22 @@ export function SyncPanel() {
   const setLastCloudBackupAt = usePlanStore((s) => s.setLastCloudBackupAt);
   const restoreBackup = usePlanStore((s) => s.restoreBackup);
   const rubricRounds = usePlanStore((s) => s.rubricRounds);
+  const syncPaused = usePlanStore((s) => s.syncPaused);
+  const setSyncPaused = usePlanStore((s) => s.setSyncPaused);
   const sealed = isSealed(syncConfig);
+
+  /** The off switch. Nothing is deleted: what is already up there stays
+   * encrypted, and turning it back on picks up where it left off. */
+  const turnOff = () => {
+    if (
+      !confirm(
+        "Turn cloud sync off?\n\nNothing will be sent from this laptop or fetched to it — no scores pulled, no pushes, no daily backup. Para phones and the board stop updating.\n\nWhat is already in the cloud stays there, encrypted. To remove it entirely, delete the project in Supabase.",
+      )
+    )
+      return;
+    setSyncPaused(true);
+    setStatus("Cloud sync is off. Everything stays on this laptop.");
+  };
 
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState(syncConfig?.url ?? "");
@@ -409,7 +424,14 @@ export function SyncPanel() {
       >
         <span className="text-sm font-semibold">
           🔗 Para sync{" "}
-          {sealed ? (
+          {sealed && syncPaused ? (
+            <span
+              data-sync-off-badge
+              className="ml-1 rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-700"
+            >
+              sync off
+            </span>
+          ) : sealed ? (
             <span className="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-700">
               🔒 encrypted
             </span>
@@ -552,7 +574,32 @@ export function SyncPanel() {
             </button>
           </div>
 
-          {sealed && (
+          {sealed && syncPaused && (
+            <div
+              data-sync-off
+              className="mt-3 rounded border border-slate-300 bg-slate-50 p-3 text-sm text-slate-700"
+            >
+              <p className="mb-2">
+                <b>Cloud sync is off.</b> Nothing is sent from this laptop or
+                fetched to it, and para phones and the board are not being
+                updated. Everything you do stays on this laptop. What was
+                sent before stays in the cloud, encrypted — delete the
+                Supabase project to remove it entirely.
+              </p>
+              <button
+                data-sync-on
+                onClick={() => {
+                  setSyncPaused(false);
+                  setStatus("Cloud sync is back on. Scores pull in and the board updates again.");
+                }}
+                className="rounded bg-slate-800 px-3 py-1.5 font-medium text-white hover:bg-slate-900"
+              >
+                Turn cloud sync back on
+              </button>
+            </div>
+          )}
+
+          {sealed && !syncPaused && (
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
               <button
                 onClick={push}
@@ -691,6 +738,14 @@ export function SyncPanel() {
                   </div>
                 )}
               </div>
+              <button
+                data-sync-off-button
+                onClick={turnOff}
+                title="Stop everything going to or from the cloud. Nothing is deleted."
+                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
+              >
+                ⏻ Turn cloud sync off
+              </button>
               <span className="flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">
                 ⟳ Auto-syncs every 2 min
                 {lastAutoSyncAt ? ` · last ${lastAutoSyncAt}` : ""}

@@ -3,8 +3,6 @@ import { DAYS } from "../types";
 import { seedCalendar } from "./calendarSeed";
 import { seedMasterSchedule, seedStudents } from "./morseSeed";
 import type {
-  AttendanceRow,
-  ClassKeyRow,
   ParaEntry,
   RoomState,
   RubricRow,
@@ -509,47 +507,6 @@ function demoBreakLog() {
 }
 
 /** Everything the store should start from in demo mode. */
-/**
- * Invented faces for the classroom screens — drawn, not photographed.
- *
- * The morning meeting is built around children's pictures, so a demo
- * with none of them shows the fallback and not the feature. These are
- * simple SVG portraits: no real child, and small enough to sit in the
- * fixture. Only some students get one, so the initials fallback is
- * visible in the same screenshot.
- */
-const svgFace = (skin: string, hair: string, shirt: string): string =>
-  "data:image/svg+xml;utf8," +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">` +
-      `<rect width="120" height="120" fill="#e2e8f0"/>` +
-      `<path d="M20 120c0-22 18-34 40-34s40 12 40 34z" fill="${shirt}"/>` +
-      `<circle cx="60" cy="54" r="28" fill="${skin}"/>` +
-      `<path d="M32 48a28 28 0 0 1 56 0c0-18-12-26-28-26S32 30 32 48z" fill="${hair}"/>` +
-      `<circle cx="50" cy="54" r="3.5" fill="#1e293b"/>` +
-      `<circle cx="70" cy="54" r="3.5" fill="#1e293b"/>` +
-      `<path d="M50 66q10 8 20 0" stroke="#1e293b" stroke-width="3" fill="none" stroke-linecap="round"/>` +
-      `</svg>`,
-  );
-
-/** A face for some of the demo class, so both paths are on screen. */
-/** Two of the adults, so the rotation card shows both a photographed
- *  group leader and one falling back to initials. */
-export const demoStaffPhotos = (): Record<string, string> => ({
-  teacher: svgFace("#e8b98a", "#4a2c17", "#818cf8"),
-  "para-dana": svgFace("#6b4423", "#141414", "#f59e0b"),
-  "para-marco": svgFace("#ffdbac", "#7c2d12", "#22d3ee"),
-});
-
-export const demoPhotos = (): Record<string, string> => ({
-  avery: svgFace("#f2d3b3", "#3b2417", "#60a5fa"),
-  blake: svgFace("#8d5524", "#1c1917", "#34d399"),
-  casey: svgFace("#ffdbac", "#b45309", "#f472b6"),
-  devon: svgFace("#c68642", "#292524", "#a78bfa"),
-  emery: svgFace("#f1c27d", "#78350f", "#fbbf24"),
-  finley: svgFace("#e0ac69", "#0f172a", "#fb7185"),
-});
-
 export function demoState() {
   const today = new Date();
   seedN = 20260817; // same numbers on every load
@@ -559,8 +516,6 @@ export function demoState() {
     students,
     rubricRounds: rubrics.rubricRounds,
     rubricResponses: rubrics.rubricResponses,
-    studentPhotos: demoPhotos(),
-    staffPhotos: demoStaffPhotos(),
     masterSchedule: demoSchedule(),
     scheduleOverrides: {},
     // Today's exceptions. Notes are per date, so a demo with none on
@@ -731,36 +686,6 @@ export const demoEntriesForDate = (date: string, since = ""): ParaEntry[] =>
   readJSON<ParaEntry[]>(DEMO_ENTRIES_KEY, []).filter(
     (e) => e.date === date && (!since || (e.created_at ?? "") > since),
   );
-
-const DEMO_ATTEND_KEY = "sped-demo-attendance";
-
-/**
- * The classroom link, with no server behind it.
- *
- * The demo has no room and no passcode, so the key row is served with a
- * check the gate is told to skip; the faces come back unsealed straight
- * from the demo roster, and attendance round-trips through local storage
- * so tapping a face on the demo classroom screen behaves exactly as it
- * does against Supabase.
- */
-export const demoClassKey = (): ClassKeyRow => ({
-  kind: "classroom",
-  check: "demo",
-  count: Object.keys(demoPhotos()).length,
-  sentAt: new Date().toISOString(),
-});
-
-export const demoClassPhoto = (studentId: string): string | null =>
-  demoPhotos()[studentId] ?? null;
-
-export const demoGetAttendance = (date: string): AttendanceRow | null => {
-  const row = readJSON<AttendanceRow | null>(DEMO_ATTEND_KEY, null);
-  return row && row.date === date ? row : null;
-};
-
-export function demoPutAttendance(row: AttendanceRow): void {
-  localStorage.setItem(DEMO_ATTEND_KEY, JSON.stringify(row));
-}
 
 const DEMO_RUBRIC_KEY = "sped-demo-rubrics";
 
@@ -942,7 +867,6 @@ export function demoRubricRounds(students: Student[]): {
 export function resetDemo(): void {
   localStorage.removeItem(DEMO_STORE_KEY);
   localStorage.removeItem(DEMO_ENTRIES_KEY);
-  localStorage.removeItem(DEMO_ATTEND_KEY);
   localStorage.removeItem(DEMO_RUBRIC_KEY);
   localStorage.setItem(DEMO_ROOM_KEY, JSON.stringify(buildDemoRoom()));
 }

@@ -24,11 +24,10 @@ export function absentMapFromPlans(
 
 /**
  * Who is out on a date, from both places it can be recorded: the weekly
- * plan's absence chips, and the morning-meeting attendance screen.
+ * plan's absence chips, and the absent-today switch on the Data Tracker.
  *
- * Attendance is keyed by date rather than by plan because the screen has
- * to work on a morning when no plan exists for the week — which is most
- * mornings. The two are unioned rather than one winning, so marking a
+ * The switch is keyed by date rather than by plan because it has to work
+ * on a morning when no plan exists for the week — which is most mornings. The two are unioned rather than one winning, so marking a
  * child out in either place is enough.
  */
 export function absentIdsOn(

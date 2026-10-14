@@ -2,7 +2,6 @@ import { Fragment, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { RubricEditor } from "./RubricEditor";
 import { newRubric } from "../lib/rubrics";
-import { Face } from "./Face";
 import type { GoalDef, PtItem, Student, TherapyKey } from "../types";
 import { SERVICES, THERAPIES, therapyOf, therapyPatch } from "../types";
 import { uid } from "../lib/defaults";
@@ -102,52 +101,6 @@ export function StudentsView() {
 }
 
 
-/**
- * The child's face for the classroom screens.
- *
- * Kept small (a 240px thumbnail) and kept HERE: it is never pushed to a
- * para phone, never in the board link, and stripped from the export and
- * the cloud backup. The screens that want it are the ones running in the
- * room on this machine.
- */
-function StudentPhoto({ student }: { student: Student }) {
-  const photo = usePlanStore((s) => s.studentPhotos[student.id]);
-  const setStudentPhoto = usePlanStore((s) => s.setStudentPhoto);
-
-  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      setStudentPhoto(student.id, await downscaleToDataUrl(file, 240, 0.75));
-    } catch {
-      alert("Couldn't read that image — try a different photo.");
-    }
-  };
-
-  return (
-    <span className="flex items-center gap-1.5">
-      <Face personId={student.id} name={student.name} size="sm" />
-      <label
-        title="Shown on the morning meeting and rotation screens. Stays on this device."
-        className="cursor-pointer rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100"
-      >
-        {photo ? "Change" : "Add photo"}
-        <input type="file" accept="image/*" onChange={pick} className="hidden" />
-      </label>
-      {photo && (
-        <button
-          onClick={() => setStudentPhoto(student.id, null)}
-          title="Remove the photo"
-          className="px-1 text-xs text-rose-600"
-        >
-          ×
-        </button>
-      )}
-    </span>
-  );
-}
-
 function StudentCard({ student }: { student: Student }) {
   const updateStudent = usePlanStore((s) => s.updateStudent);
   const calendar = usePlanStore((s) => s.calendar);
@@ -234,7 +187,6 @@ function StudentCard({ student }: { student: Student }) {
             }
             className="w-48 rounded border border-transparent px-1 text-xs text-slate-500 hover:border-slate-300 focus:border-slate-300 focus:outline-none"
           />
-          <StudentPhoto student={student} />
           <label className="flex items-center gap-1 text-xs text-slate-500">
             Teacher:
             <input

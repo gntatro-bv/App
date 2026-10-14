@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import { ClassLinkPanel } from "./ClassLinkPanel";
-import { dropClassPhotos, sendClassPhotos } from "../lib/classLink";
 import {
   CLEANUP_SQL,
   MIRROR_NAME,
@@ -41,11 +39,7 @@ export function SyncPanel() {
   const setParaHideScored = usePlanStore((s) => s.setParaHideScored);
   const lastAutoSyncAt = usePlanStore((s) => s.lastAutoSyncAt);
   const lastCloudBackupAt = usePlanStore((s) => s.lastCloudBackupAt);
-  const classLink = usePlanStore((s) => s.classLink);
-  const studentPhotos = usePlanStore((s) => s.studentPhotos);
-  const staffPhotos = usePlanStore((s) => s.staffPhotos);
   const students = usePlanStore((s) => s.students);
-  const staffRoster = usePlanStore((s) => s.staff);
   const setLastCloudBackupAt = usePlanStore((s) => s.setLastCloudBackupAt);
   const restoreBackup = usePlanStore((s) => s.restoreBackup);
   const rubricRounds = usePlanStore((s) => s.rubricRounds);
@@ -76,7 +70,7 @@ export function SyncPanel() {
     date: string;
     rows: ParaEntry[];
   } | null>(null);
-  const { buildRoomState, buildSchedule, pushPhotos, dropPhotos, blocked } =
+  const { buildRoomState, syncLine, pushPhotos, dropPhotos, blocked } =
     usePushRoom();
 
 
@@ -134,13 +128,6 @@ export function SyncPanel() {
     }
     try {
       await pushPhotos(next);
-      if (classLink)
-        await sendClassPhotos(
-          next,
-          classLink.passcode,
-          { ...studentPhotos, ...staffPhotos },
-          classroomFaces(),
-        );
       const raw = localStorage.getItem("lesson-plan-app");
       const payload = raw ? snapshotForExport(raw) : null;
       if (payload) {
@@ -148,7 +135,7 @@ export function SyncPanel() {
         setLastCloudBackupAt(new Date().toISOString());
       }
       setSyncConfig(next);
-      usePlanStore.getState().setScheduleSync(JSON.stringify(buildSchedule()));
+      usePlanStore.getState().setScheduleSync(syncLine());
       setStatus(
         "Encrypted sync is on. Every old link has stopped working — copy the new para and board links below and send them out." +
           (rubricRounds.some((r) => r.sentAt)
@@ -368,21 +355,10 @@ export function SyncPanel() {
       // The photo rows are keyed by room id, so a new room has none of
       // them yet — re-upload before telling anyone the link is ready.
       await pushPhotos(next);
-      // Classroom faces are keyed by room id AND sealed with it, so they
-      // have to be re-sealed as well as re-sent, or the new screen would
-      // quietly fall back to initials.
-      if (classLink)
-        await sendClassPhotos(
-          next,
-          classLink.passcode,
-          { ...studentPhotos, ...staffPhotos },
-          classroomFaces(),
-        );
       setSyncConfig(next);
       // Best effort: the new room already works even if this fails.
       try {
         await dropPhotos(next, oldRoom);
-        if (classLink) await dropClassPhotos(next, oldRoom, classroomFaces());
         await deleteRoom(next, oldRoom);
         setStatus("New link issued and the old one deleted — copy it below and send it out.");
       } catch {
@@ -394,12 +370,6 @@ export function SyncPanel() {
       setStatus(`Couldn't issue a link: ${err instanceof Error ? err.message : "error"}`);
     }
   };
-
-  /** Everyone the classroom screen could draw a face for. */
-  const classroomFaces = () => [
-    ...students.filter((s) => !s.archived).map((s) => s.id),
-    ...staffRoster.map((s) => s.id),
-  ];
 
   const copy = async (text: string, label: string) => {
     await navigator.clipboard.writeText(text);
@@ -750,7 +720,6 @@ export function SyncPanel() {
                 ⟳ Auto-syncs every 2 min
                 {lastAutoSyncAt ? ` · last ${lastAutoSyncAt}` : ""}
               </span>
-              <div className="w-full"><ClassLinkPanel cfg={syncConfig} /></div>
               <span className="w-full text-xs text-slate-500">
                 Scores pull in automatically while this app is open — no need
                 to click. Push again whenever you check/uncheck paras or

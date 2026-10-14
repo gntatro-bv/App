@@ -23,8 +23,6 @@ const KEY = "sped-device-home";
 const SHARED = [
   "#/para-entry",
   "#/board",
-  "#/room-view",
-  "#/room",
   "#/rubric?",
 ];
 
@@ -68,6 +66,12 @@ export function goToDeviceHome(): void {
   if (hash && hash !== "#" && hash !== "#/") return;
   const home = deviceHome();
   if (!home) return;
+  // A home remembered for a page that no longer exists (the classroom
+  // screens were removed) is forgotten rather than followed.
+  if (!SHARED.some((r) => home.startsWith(r))) {
+    forgetDeviceHome();
+    return;
+  }
   try {
     const raw = localStorage.getItem("lesson-plan-app");
     if (raw && JSON.parse(raw)?.state?.syncConfig) return;

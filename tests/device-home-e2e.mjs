@@ -24,8 +24,6 @@ const launchBare = async (ctx) => {
 for (const [label, link, expect] of [
   ["the para page", `#/para-entry?c=${CFG}`, "#/para-entry"],
   ["the schedule board", `#/board?c=${CFG}`, "#/board"],
-  ["the classroom screen", `#/room?c=${CFG}`, "#/room"],
-  ["the view-only screen", `#/room-view?c=${CFG}`, "#/room-view"],
 ]) {
   console.log(`— A device opened on ${label} comes back to it —`);
   const ctx = await browser.newContext();

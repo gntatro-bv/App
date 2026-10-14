@@ -1,45 +1,10 @@
 /**
- * The passcode lock on the classroom link.
+ * Encryption for everything the app sends to the cloud (see sync.ts).
  *
- * Children's photographs are the one thing in this app that must not be
- * readable by whoever happens to hold a room link. Every row is already
- * sealed with the link's own key (see sync.ts), but the board and
- * view-only links hold that key too — so a face is sealed a second time,
- * here, with a passcode the teacher says out loud once. It never leaves
- * either device.
- *
- * PBKDF2 → AES-GCM, both from WebCrypto, which every browser this app
- * runs on already has. The salt is the room id: it is public and it does
- * not need to be secret, only unique per room, and it is already on both
- * ends without extra plumbing.
+ * AES-GCM from WebCrypto, which every browser this app runs on already
+ * has. Keys are 256 random bits made on the teacher's laptop and carried
+ * in the share links; nothing here ever sends one anywhere.
  */
-
-const ITERATIONS = 200_000;
-
-export async function deriveKey(
-  passcode: string,
-  salt: string,
-): Promise<CryptoKey> {
-  const material = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(passcode),
-    "PBKDF2",
-    false,
-    ["deriveKey"],
-  );
-  return crypto.subtle.deriveKey(
-    {
-      name: "PBKDF2",
-      salt: new TextEncoder().encode(`sped-classroom:${salt}`),
-      iterations: ITERATIONS,
-      hash: "SHA-256",
-    },
-    material,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
-}
 
 function toB64(bytes: Uint8Array): string {
   let s = "";
@@ -73,7 +38,7 @@ export async function seal(key: CryptoKey, text: string): Promise<string> {
   return toB64(joined);
 }
 
-/** Open a sealed blob, or null if the passcode is wrong or it is corrupt. */
+/** Open a sealed blob, or null if the key is wrong or it is corrupt. */
 export async function unseal(
   key: CryptoKey,
   blob: string,
@@ -87,30 +52,14 @@ export async function unseal(
     );
     return new TextDecoder().decode(plain);
   } catch {
-    // AES-GCM authenticates, so a wrong passcode fails here rather than
-    // handing back plausible rubbish. That is what makes the check row
-    // below a real test of the passcode.
+    // AES-GCM authenticates, so a wrong key fails here rather than
+    // handing back plausible rubbish.
     return null;
   }
 }
 
-/** Known plaintext stored sealed, so a wrong passcode is rejected at the
- *  keypad instead of showing a screen full of broken pictures. */
-export const CHECK_PHRASE = "classroom-ok";
-
-export async function makeCheck(key: CryptoKey): Promise<string> {
-  return seal(key, CHECK_PHRASE);
-}
-
-export async function passesCheck(
-  key: CryptoKey,
-  check: string,
-): Promise<boolean> {
-  return (await unseal(key, check)) === CHECK_PHRASE;
-}
-
 /**
- * Random keys for the sync rows, as opposed to the passcode above.
+ * Random keys for the sync rows.
  *
  * Everything the app puts in the cloud is sealed with one of these
  * before it leaves the device (see sync.ts). They are 256 random bits,

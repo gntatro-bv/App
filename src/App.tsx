@@ -7,8 +7,6 @@ import { PrintView } from "./components/PrintView";
 import { PrepList } from "./components/PrepList";
 import { ScheduleView } from "./components/ScheduleView";
 import { ScheduleCheck } from "./components/ScheduleCheck";
-import { ClassroomPage, RotationsPage } from "./components/ClassroomScreens";
-import { SharedClassroom } from "./components/SharedClassroom";
 import { LiteracyView } from "./components/LiteracyView";
 import { AssessmentReport } from "./components/AssessmentReport";
 import { RubricsView } from "./components/RubricsView";
@@ -114,10 +112,7 @@ export default function App() {
     // round's own code is its gate — "/rubrics" (the teacher's list of
     // them) is NOT this route and stays behind the passcode.
     route.startsWith("/rubric?") ||
-    route === "/rubric" ||
-    // The classroom screen has a passcode of its own, which is a
-    // stronger gate than the teacher's — it also decrypts the faces.
-    route.startsWith("/room");
+    route === "/rubric";
   return DEMO ? (
     <>
       <DemoBanner />
@@ -142,8 +137,6 @@ export default function App() {
   if (route === "/schedule") return <ScheduleView />;
   if (route === "/schedule/check") return <ScheduleCheck />;
   if (route.startsWith("/literacy")) return <LiteracyView />;
-  if (route === "/classroom") return <ClassroomPage />;
-  if (route === "/rotations") return <RotationsPage />;
   if (route === "/students") return <StudentsView />;
   const weekMatch = route.match(/^\/student-week(?:\/([^/]+))?$/);
   if (weekMatch) return <StudentWeek studentId={weekMatch[1]} />;
@@ -161,9 +154,6 @@ export default function App() {
   if (route.startsWith("/rubric")) return <RubricForm />;
   if (route.startsWith("/para-entry")) return <ParaEntry />;
   if (route.startsWith("/board")) return <ScheduleBoard />;
-  if (route.startsWith("/room-view"))
-    return <SharedClassroom viewOnly />;
-  if (route.startsWith("/room")) return <SharedClassroom />;
   if (route === "/breaks") return <BreakLog />;
   if (route === "/reports") return <AllReports />;
   const reportMatch = route.match(/^\/report\/([^/]+)$/);

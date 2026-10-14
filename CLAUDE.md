@@ -51,9 +51,12 @@ involves remembering to press Push, so nothing about it does:
   a change made while the app was shut is still noticed next time it
   opens. `push()` records it too, so the button and the automatic sender
   do not fight.
-- The `class-settings` row carries the room's `pushedAt`, so a screen
-  holding an older one refetches on its next minute instead of waiting
-  out the five-minute room poll.
+- The fingerprint is `syncLine()`: today's schedule **and today's
+  absences**. Ticking a child absent on the Data Tracker is a change the
+  board has to show, so it goes up the same way. (`buildRoomState` must
+  list `absentByDate` in its deps, or the push sends yesterday's list —
+  it did, unnoticed, while the classroom screens sent absences another
+  way.)
 - A test schedule is never sent, automatically or otherwise —
   `usePushRoom` refuses while `activeScenarioId` is set, and the
   automatic sender goes through it.
@@ -747,7 +750,7 @@ Two traps that have each cost a debugging session:
 
 ## This repo
 
-- Vite + React + TypeScript + Zustand (`persist`, currently version 24)
+- Vite + React + TypeScript + Zustand (`persist`, currently version 25)
   + Tailwind. Deploys to GitHub Pages on push.
 - Student day is 8:40–3:45: **28 slots**, the first worth 20 minutes and
   the rest 15 (`slotMinutes`), totalling 425.
@@ -764,8 +767,9 @@ being asked for a link they had already been given.
 
 So `deviceHome.ts` remembers the share link a device was opened with and
 `goToDeviceHome()` (called in `main.tsx`, before React, so there is no
-flash) returns to it on a bare launch. It only ever remembers the four
-no-login routes, it leaves `?demo=1` alone, and it leaves a teacher's own
+flash) returns to it on a bare launch. It only ever remembers the
+no-login routes (`SHARED`), forgets a remembered home that is no longer
+one (the removed `#/room` pages), it leaves `?demo=1` alone, and it leaves a teacher's own
 laptop alone by checking for a `syncConfig` in the store — which no para
 device ever has. A new share link still wins, because the hash is read
 first.
@@ -790,13 +794,12 @@ Now:
   are the only way in, and each needs the id of what it touches.
 - **An owner secret** (`ownerKey`, hashed server-side) guards every row
   the teacher writes: a link can read the room but not replace or delete
-  it. Attendance is the one ownerless row, because the screen by the
-  door must be able to write it.
+  it.
 - **Keys live after the `#`**, which browsers never send to a server.
-  The para link carries `roomKey` + `viewKey`; the board and classroom
-  links only `viewKey`, which opens a cut-down copy of the room
-  (`viewOfRoom`: first names and today's schedule, no goals, PINs or
-  para names) plus the classroom rows; a rubric link only its round's
+  The para link carries `roomKey` + `viewKey`; the board link only
+  `viewKey`, which opens a cut-down copy of the room (`viewOfRoom`:
+  first names and today's schedule, no goals, PINs or para names); a
+  rubric link only its round's
   own `key`. A round-sealed entry is only accepted for that round's own
   `rubric:` ids, so a rubric link cannot slip in a score.
 - **The backup has its own key and id**, in no link.
@@ -816,150 +819,34 @@ a third larger than the JSON it replaces — but the board now polls the
 cut-down view row instead of the whole room, so the all-day poll is
 smaller, not larger.
 
-## Photographs travel in exactly one direction, sealed
+## No classroom screens, no faces
 
-Faces — children's in `studentPhotos`, the adults' in `staffPhotos` —
-never leave the laptop by any route except the classroom link, and down
-that one they are encrypted. Both maps obey every rule here alike; they
-are separate only so "how many pictures are there" can be answered per
-group. Keep all of it true:
+The morning meeting, rotation board and classroom links (`#/classroom`,
+`#/rotations`, `#/room`, `#/room-view`) were removed at the teacher's
+request, and face photos (`studentPhotos`, `staffPhotos`) with them —
+their only job was those screens. Do not bring any of it back without
+being asked.
 
-- `usePushRoom` never reads either map, so nothing reaches a para
-  phone or the board — `Face` falls back to initials there, which is why
-  it renders a tint rather than failing.
-- `snapshotForExport` strips both maps **and `classLink`** from
-  both the downloaded backup and the automatic cloud one. The passcode
-  must not sit in the same table as the rows it unlocks.
-- `restoreBackup` keeps `current.studentPhotos`, `current.staffPhotos`
-  and `current.classLink`, because a file that carries none of them
-  would otherwise wipe all three.
-- The classroom link (`ClassLinkPanel` → `sendClassPhotos`) is the only
-  uploader, it only runs when the teacher presses the button, and every
-  face is sealed by `lockbox.ts` first.
-
-**The room id is the salt.** Anything that moves the room — today that
-is "New para link" — must re-seal and re-send every face and delete the
-old rows, which is why both callers go through `sendClassPhotos` /
-`dropClassPhotos` rather than rolling their own loop.
-
-(Goal photos are a different thing — evidence of a skill, deliberately
-synced, in their own rows. See the egress note above.)
+- **The v25 migration** deletes `studentPhotos`, `staffPhotos`,
+  `classLink`, `presentByDate`, `meetingPanels` and `awayRules` from a
+  stored store (`migrate` spreads `...state`, so leaving them out of the
+  defaults is not enough), and lists the sealed rows those screens kept
+  in the cloud in `classroomCleanup`.
+- **`useAutoSync` deletes them** on the next sync (`clearClassroomRows`),
+  crossing each off as it goes. Attendance rows were ownerless and cannot
+  be deleted by `sp_del`; they are sealed and hold only student ids.
+- **Absence** is now one switch per child on the Data Tracker
+  (`AbsentToday` → `setAbsent`), unioned with the weekly plan's chips in
+  `absentIdsOn`. The children's sign-in taps went with the screens.
+- `snapshotForExport` still strips the old photo and passcode fields, in
+  case a store read before the migration ever passes through.
+- `tests/classroom-removed-e2e.mjs` seeds a v24 store with all of it and
+  checks the migration, the cloud cleanup and that no screen is left.
 
 ## The demo spread goes last
 
 In `usePlanStore`'s initial state, `...(DEMO ? demoState() : {})` must
 stay **below** every plain default. A default written after it silently
-overwrites the fixture — that is how the demo children lost their faces:
-`studentPhotos: {}` sat one line too low and discarded `demoPhotos()`.
-
-## Classroom screens
-
-The morning meeting and the rotation board are pointed at the class
-rather than at an adult, so they are dark, large and touchable. They run
-in two places and **there is only one copy of each**: `MorningMeeting`
-and `RotationBoard` are presentational and take a `ClassData`.
-`ClassroomScreens.tsx` builds that from the store (`#/classroom`,
-`#/rotations`); `SharedClassroom.tsx` builds it from a pushed room
-(`#/room?c=…`). A change to either screen belongs in the component, like
-`ScheduleGrid`.
-
-- **A tap means present, never absent.** Signing in is not a toggle — a
-  second tap, or a neighbour's finger, must not send a child home.
-  Marking someone away is the adult's small corner button, and
-  `signInOnly` takes that button away on a screen that is not the
-  teacher's. It must never disable the sign-in itself: a screen by the
-  door exists so children can tap themselves in.
-- **Three states, and the third is not absence.** `presentByDate` is who
-  signed in; `absentByDate` is who is out. Everyone else is "not in yet",
-  and nothing downstream may read that as absent, or the board would
-  black out the whole class every morning until they tapped.
-- Rotation groups are **derived**, never stored: whoever shares an adult
-  and an activity at this minute is a part, and the countdown reads the
-  block's own end from `slotRange`, not the slot's. A schedule edit moves
-  the screen; there is nothing to keep in step.
-- **One adult is one card.** An adult running two things at once is one
-  box split into parts, not two boxes — on a wall you look for the person
-  first, and two cards under the same name read as two groups that do not
-  exist. Each part keeps its own end time; the card's countdown follows
-  the FIRST part to finish, because that is when something changes. The
-  per-part time is printed only when the parts actually differ.
-- Card colour is `scheduleCellColor`'s precedence: **speech, OT and PT
-  are `RELATED_SERVICE_COLOR` wherever they appear**, ahead of whoever is
-  covering; everything else is the adult's own colour, and slate when
-  nobody is on it. The colour is part of the card key, so a speech
-  pull-out is never folded into an adult's other work and loses its
-  orange.
-- **The time back is unconditional.** It is printed above the children on
-  an away card, not below them, because as the last line it was the first
-  thing to go when a card was squeezed — and a wall cannot be scrolled to
-  find it. The away column flows into two or three columns as more of the
-  class goes out, and takes more of the width to do it, rather than
-  running off the bottom.
-- The board is laid out **to the viewport**, not to its contents: it is
-  the whole of a wall, so the cards divide the height between them rather
-  than stacking at the top with two thirds of a SMART board left black.
-  The away column only takes its width when it has something in it, and
-  face size is decided by the card (parts × members), because a card
-  split in two cannot give both halves full-size faces without one
-  falling off the bottom.
-- The countdown is only a countdown when the clock is in the block.
-  While previewing another one it shows that block's start and end and
-  its length instead — counting down from now reported the time until a
-  lesson that had not started ("127 min").
-- **In the room or out of it is `awayRules`, not a hard-coded list.** A
-  service tag cannot decide it on its own: in a real week `genEd` covers
-  both Specials, which is down the corridor, and Morning Meeting, which
-  is not. So the tag sets the rule and the activity's own name overrides
-  it — `inWords` beats `outWords` beats the tag. Set in Settings, pushed
-  with the room so a linked screen splits the day the same way.
-  `DEFAULT_AWAY_RULES` reproduces what used to be hard-coded, so an
-  existing store's board is unchanged.
-- Names match **whole words**, both punctuation-stripped ("P.E." = "PE")
-  and punctuation-split ("RR/Lunch" contains "Lunch"), and multi-word
-  entries match as phrases. The old regex was a substring test, which
-  had "Speech" counting as out of the room because it contains "pe" —
-  it happened to give the right answer for the wrong reason, and it hid
-  the fact that pushed blocks carry a service LABEL where the rules want
-  the key. `roomToSchedule` reads it back through `serviceLabel`.
-- A linked screen has no store, so `roomToSchedule` unrolls the pushed
-  blocks back into a day grid and `rotationAt` groups it unchanged. That
-  is what keeps the two screens identical — see `tests/classData.test.mjs`.
-- Faces come from `PhotoContext`, not the store, because the two sides
-  get them from different places. Children and adults go into the one
-  map — ids are unique across the rosters — so a card's group leader and
-  its children are drawn by the same component. An empty map means
-  initials, which is a working screen, not a broken one.
-- **Staff pictures are set in the Program Schedule's staff panel**, next
-  to the name and colour, not in Settings. An adult's face is found by
-  their real id, but blocks are pushed carrying staff NAMES, so
-  `schedule.staffIds` maps one to the other. Without it a linked screen
-  keys the adult by name, finds no row and silently shows initials — the
-  seeded week assigns nobody to any block, so only the demo catches this.
-
-### The classroom link
-
-`#/room?c=…` is the only link that carries photographs, so it is the
-only one with a passcode, and the passcode is real rather than a screen
-to click past: faces are AES-GCM sealed with a PBKDF2 key derived from
-it before upload, so a row read straight out of `rooms` is ciphertext.
-The passcode is never uploaded. A room with no faces in it opens with no
-passcode at all — there is nothing to protect that the board does not
-already show.
-
-There are two links, and the difference is photographs:
-
-- `#/room?c=…` carries them, so it has the passcode.
-- `#/room-view?c=…` does not fetch a single one, so it needs no passcode
-  and no login of any kind — hand it to the office, an RSP or a sub the
-  way the schedule board link is handed out. Children can still tap
-  themselves in on it, because that is what a screen by the door is for;
-  only the away button is missing. Everyone shows as initials.
-
-A view-only screen must therefore still WRITE the attendance row. Only
-`setAway` is a no-op on it — do not make `write` itself conditional.
-
-Attendance is the one thing on these screens that travels **both** ways,
-in a small row of its own polled every 60s rather than in the room state
-(which is pushed by hand, and a sign-in cannot wait for that). Conflicts
-go to whichever device wrote last; with one screen and one laptop that
-is the honest answer, and merging could resurrect a child just sent home.
+overwrites the fixture — that is how the demo children once lost their
+faces, back when the app had photos: `studentPhotos: {}` sat one line too
+low and discarded `demoPhotos()`.

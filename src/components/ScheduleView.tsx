@@ -3,9 +3,7 @@ import { usePlanStore } from "../state/usePlanStore";
 import { usePushRoom } from "../state/usePushRoom";
 import { uid } from "../lib/defaults";
 import { fmtTime } from "../lib/board";
-import { slotRange } from "../lib/rotations";
-import { downscaleToDataUrl } from "../lib/images";
-import { Face, PhotoContext } from "./Face";
+import { slotRange } from "../lib/slots";
 import { ScheduleTestBar } from "./ScheduleTestBar";
 import { runChecks } from "../lib/scheduleCheck";
 import type {
@@ -1926,54 +1924,6 @@ function DayCopyChips({
   );
 }
 
-/**
- * The adult's own picture, beside their name and colour — the classroom
- * screens draw one for whoever is running a group, and this is where it
- * comes from. Same rules as a child's: it stays on this device unless
- * the classroom link is switched on, and then it travels sealed.
- */
-function StaffPhoto({ id, name }: { id: string; name: string }) {
-  const photo = usePlanStore((s) => s.staffPhotos[id]);
-  const setStaffPhoto = usePlanStore((s) => s.setStaffPhoto);
-
-  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      setStaffPhoto(id, await downscaleToDataUrl(file, 240, 0.75));
-    } catch {
-      alert("Couldn't read that image — try a different photo.");
-    }
-  };
-
-  return (
-    <span className="flex items-center gap-1">
-      <PhotoContext.Provider value={photo ? { [id]: photo } : {}}>
-        <Face personId={id} name={name} size="sm" />
-      </PhotoContext.Provider>
-      <label
-        data-staff-photo={name}
-        title="Shown on the rotation screen for whoever is running the group. Stays on this device."
-        className="cursor-pointer rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-100"
-      >
-        {photo ? "Change" : "Add photo"}
-        <input type="file" accept="image/*" onChange={pick} className="hidden" />
-      </label>
-      {photo && (
-        <button
-          data-staff-photo-remove={name}
-          onClick={() => setStaffPhoto(id, null)}
-          title="Remove the photo"
-          className="px-1 text-xs text-rose-600"
-        >
-          ×
-        </button>
-      )}
-    </span>
-  );
-}
-
 /** Roster of who covers blocks: teacher + up to 6 paras with hex colors. */
 function StaffPanel() {
   const staff = usePlanStore((s) => s.staff);
@@ -2009,7 +1959,6 @@ function StaffPanel() {
               onChange={(e) => updateStaff(s.id, { name: e.target.value })}
               className="w-36 rounded border border-slate-200 px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
             />
-            <StaffPhoto id={s.id} name={s.name} />
             <input
               type="color"
               value={s.color}

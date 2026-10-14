@@ -1,15 +1,10 @@
 import type { GoalDef, PtItem } from "../types";
 import type { GoalOrder } from "./goalOrder";
-import type { AwayRules } from "./rotations";
 import {
   DEMO,
-  demoClassKey,
-  demoClassPhoto,
   demoEntriesForDate,
-  demoGetAttendance,
   demoGoalPhotos,
   demoInsertEntries,
-  demoPutAttendance,
   demoRoomState,
   demoGetRubric,
   demoPutRubric,
@@ -51,9 +46,8 @@ export interface SyncConfig {
   /** Opens the whole room: names, goals, scores, goal photos. Carried by
    * the para link only. */
   roomKey?: string;
-  /** Opens what a wall screen draws: first names, today's schedule,
-   * attendance, the classroom rows. Carried by the board and classroom
-   * links (and the para link). */
+  /** Opens what the schedule board draws: first names and today's
+   * schedule. Carried by the board link (and the para link). */
   viewKey?: string;
   /** Lets this laptop overwrite or delete the rows it wrote. In no link. */
   ownerKey?: string;
@@ -132,15 +126,6 @@ export interface RoomState {
   /** Student ids marked absent on the day this state was pushed. The
    * para page only honors this when pushedAt is from today. */
   absentToday?: string[];
-  /** Today's Specials rotation letter, for the morning meeting's date
-   * panel. A single character — the schedule itself is already here. */
-  specialsDay?: string;
-  /** Which morning-meeting panels the teacher has switched on, so the
-   * classroom screen shows the same ones as the laptop. */
-  meetingPanels?: Record<string, boolean>;
-  /** What the rotation screen counts as out of the room, so a linked
-   * screen splits the groups exactly as the laptop does. */
-  awayRules?: AwayRules;
   /** Today's program schedule for paras (honors per-date overrides), with
    * names already resolved. Tagged with the date it was built for so a
    * stale push isn't shown as "today". staffColors tints the board's
@@ -149,12 +134,6 @@ export interface RoomState {
     date: string;
     blocks: RoomScheduleBlock[];
     staffColors?: Record<string, string>;
-    /** Staff name → their real id. Blocks carry names because that is
-     * what the para page prints, but the classroom screen needs the id
-     * to find an adult's sealed photograph. Absent on rooms pushed
-     * before staff had faces, in which case the name serves as the id
-     * and everyone falls back to initials. */
-    staffIds?: Record<string, string>;
     /** The day's exceptions — a meeting, a visitor. Short text only,
      * and only today's, so this adds bytes in the tens rather than the
      * thousands to a row that is polled all day. */
@@ -462,11 +441,10 @@ function ownerOf(cfg: Partial<Pick<SyncConfig, "ownerKey">>): string {
 /* ---------- the room ---------- */
 
 /**
- * What a wall screen gets: the room with everything it never draws taken
- * out — goals, routines, PINs, para names. The board, the classroom
- * screens and the view-only link hold only the key to THIS copy, so the
- * office, a sub or a specialist handed a board link cannot open a goal or
- * a score, however they go about it.
+ * What the schedule board gets: the room with everything it never draws
+ * taken out — goals, routines, PINs, para names. The board link holds
+ * only the key to THIS copy, so the office, a sub or a specialist handed
+ * it cannot open a goal or a score, however they go about it.
  */
 export function viewOfRoom(state: RoomState): RoomState {
   return {
@@ -482,15 +460,12 @@ export function viewOfRoom(state: RoomState): RoomState {
     teacherName: state.teacherName,
     sessionEpoch: state.sessionEpoch,
     absentToday: state.absentToday,
-    specialsDay: state.specialsDay,
-    meetingPanels: state.meetingPanels,
-    awayRules: state.awayRules,
     schedule: state.schedule,
   };
 }
 
 /** The room in two rows: the whole of it under the para key, and the
- * wall screens' cut-down copy under the view key. */
+ * board's cut-down copy under the view key. */
 export async function pushRoomState(
   cfg: SyncConfig,
   state: RoomState,
@@ -508,7 +483,7 @@ export async function pushRoomState(
 }
 
 /** The room as this link is allowed to see it: the whole room for a para
- * link, the wall screens' copy for a board or classroom link. */
+ * link, the board's copy for a board link. */
 export async function fetchRoomState(cfg: LinkConfig): Promise<RoomState | null> {
   if (DEMO) return demoRoomState();
   if (cfg.roomKey) return getRow<RoomState>(cfg, cfg.roomId, cfg.roomKey);
@@ -721,180 +696,19 @@ export async function fetchGoalPhotos(
 }
 
 /**
- * The classroom link's own rows.
- *
- * All of them are sealed with the view key, which the board and classroom
- * links carry. A child's photograph is sealed a second time, inside that,
- * with the passcode the teacher says out loud once (see lockbox.ts), so
- * a view-only link that never asks for the passcode still cannot show a
- * face. Each child gets a row of their own for the same reason goal
- * photos do: the room state is polled all day by the board and by every
- * para phone, and none of them draw a face.
+ * Rows keyed off the room id under their own namespace: the board's view
+ * copy of the room and each rubric round. The namespace also held the
+ * removed classroom screens' rows, which `deleteClassRow` clears out.
  */
 const CLASS_NS = "sped-planner-classroom";
-
-export interface ClassKeyRow {
-  kind: "classroom";
-  /** Sealed known plaintext — the passcode test. */
-  check: string;
-  /** How many faces are up there, so the teacher's panel can say. */
-  count: number;
-  sentAt: string;
-}
-
-export interface ClassPhotoRow {
-  kind: "class-photo";
-  /** Sealed data URL. */
-  blob: string;
-}
-
-/** Who has signed themselves in, and who is out. Written by whichever
- *  device the tap happened on and merged by the others. */
-export interface AttendanceRow {
-  kind: "attendance";
-  date: string;
-  present: string[];
-  away: string[];
-  updatedAt: string;
-}
 
 async function classRowId(roomId: string, what: string): Promise<string> {
   return photoRowId(roomId, what, CLASS_NS);
 }
 
-export async function pushClassKey(cfg: SyncConfig, row: ClassKeyRow): Promise<void> {
-  await putRow(
-    cfg,
-    await classRowId(cfg.roomId, "key"),
-    cfg.viewKey,
-    row,
-    ownerOf(cfg),
-    "Passcode",
-  );
-}
-
-export async function fetchClassKey(cfg: LinkConfig): Promise<ClassKeyRow | null> {
-  if (DEMO) return demoClassKey();
-  return getRow<ClassKeyRow>(
-    cfg,
-    await classRowId(cfg.roomId, "key"),
-    cfg.viewKey,
-    "classroom",
-  );
-}
-
-export async function pushClassPhoto(
-  cfg: SyncConfig,
-  studentId: string,
-  blob: string,
-): Promise<void> {
-  const row: ClassPhotoRow = { kind: "class-photo", blob };
-  await putRow(
-    cfg,
-    await classRowId(cfg.roomId, `face:${studentId}`),
-    cfg.viewKey,
-    row,
-    ownerOf(cfg),
-    "Picture upload",
-  );
-}
-
-export async function fetchClassPhoto(
-  cfg: LinkConfig,
-  studentId: string,
-): Promise<string | null> {
-  if (DEMO) return demoClassPhoto(studentId);
-  const row = await getRow<ClassPhotoRow>(
-    cfg,
-    await classRowId(cfg.roomId, `face:${studentId}`),
-    cfg.viewKey,
-    "class-photo",
-  );
-  return row?.blob ?? null;
-}
-
-/** Take a face back down. Used when a picture is removed and when the
- *  teacher switches the classroom link off altogether. */
+/** Delete one of this room's namespaced rows the teacher wrote. */
 export async function deleteClassRow(cfg: SyncConfig, what: string): Promise<void> {
   await delRow(cfg, await classRowId(cfg.roomId, what), ownerOf(cfg), "Removal");
-}
-
-/**
- * The classroom screens' own settings, in a row of their own.
- *
- * These also ride along in the room state, but that is pushed by hand a
- * few times a day — so a teacher who changes what counts as "in the
- * room" would watch the board go on splitting the day the old way until
- * they remembered to Push. This row is written the moment the setting
- * changes and read on the poll the screen already runs for attendance,
- * so the two stop disagreeing on their own.
- */
-export interface ClassSettingsRow {
-  kind: "class-settings";
-  awayRules?: AwayRules;
-  meetingPanels?: Record<string, boolean>;
-  specialsDay?: string;
-  /** `pushedAt` of the newest room. A screen that is holding an older
-   * one refetches instead of waiting out its five-minute poll. */
-  roomPushedAt?: string;
-  updatedAt: string;
-}
-
-export async function pushClassSettings(
-  cfg: SyncConfig,
-  row: ClassSettingsRow,
-): Promise<void> {
-  if (DEMO) return;
-  await putRow(
-    cfg,
-    await classRowId(cfg.roomId, "settings"),
-    cfg.viewKey,
-    row,
-    ownerOf(cfg),
-    "Classroom settings",
-  );
-}
-
-export async function fetchClassSettings(
-  cfg: LinkConfig,
-): Promise<ClassSettingsRow | null> {
-  if (DEMO) return null;
-  return getRow<ClassSettingsRow>(
-    cfg,
-    await classRowId(cfg.roomId, "settings"),
-    cfg.viewKey,
-    "class-settings",
-  );
-}
-
-/** Attendance is the one row a link writes, so it carries no owner:
- * the screen by the door has to be able to sign a child in. */
-export async function pushAttendance(
-  cfg: LinkConfig,
-  row: AttendanceRow,
-): Promise<void> {
-  if (DEMO) return demoPutAttendance(row);
-  await putRow(
-    cfg,
-    await classRowId(cfg.roomId, `attendance:${row.date}`),
-    cfg.viewKey,
-    row,
-    null,
-    "Attendance",
-  );
-}
-
-export async function fetchAttendance(
-  cfg: LinkConfig,
-  date: string,
-): Promise<AttendanceRow | null> {
-  if (DEMO) return demoGetAttendance(date);
-  return getRow<AttendanceRow>(
-    cfg,
-    await classRowId(cfg.roomId, `attendance:${date}`),
-    cfg.viewKey,
-    "attendance",
-  );
 }
 
 /* ---------- links ---------- */
@@ -906,32 +720,13 @@ export async function fetchAttendance(
  * key for what its page shows:
  *
  *   para link       room key + view key  (goals, scores, photos, the board)
- *   board/classroom view key only         (first names, today's schedule)
+ *   board link      view key only         (first names, today's schedule)
  *   rubric link     that round's key only (the questions in that round)
  *
  * The owner secret and the backup key are in none of them.
  */
 function encodeLink(page: string, payload: Record<string, string | undefined>, appUrl: string): string {
   return `${appUrl}#/${page}?c=${btoa(JSON.stringify(payload))}`;
-}
-
-/** The classroom screens on a link: the same two screens as on the
- *  laptop, but they ask for the passcode before they show a face. */
-export function encodeClassLink(cfg: SyncConfig, appUrl: string): string {
-  return encodeLink("room", { u: cfg.url, k: cfg.anonKey, r: cfg.roomId, v: cfg.viewKey }, appUrl);
-}
-
-/**
- * The same two screens to look at and not touch — for the office, an
- * RSP, a sub, anyone who wants to see where the class is right now.
- *
- * It carries no photographs, which is why it needs no passcode: there
- * is nothing on it the schedule board link does not already show, and
- * that keeps the classroom passcode out of a link handed round the
- * building. Nobody can sign a child in or out from it.
- */
-export function encodeClassViewLink(cfg: SyncConfig, appUrl: string): string {
-  return encodeLink("room-view", { u: cfg.url, k: cfg.anonKey, r: cfg.roomId, v: cfg.viewKey }, appUrl);
 }
 
 /** The para link carries everything except the PIN. */

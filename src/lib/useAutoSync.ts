@@ -1,17 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import { syncFromStorage } from "./crossTab";
 import {
   MIRROR_NAME,
+  deleteClassRow,
   fetchEntriesSince,
-  pushClassSettings,
   pushRoomState,
   pushTeacherBackup,
   isSealed,
   roundKeysOf,
 } from "./sync";
 import { usePushRoom } from "../state/usePushRoom";
-import { todayISO } from "./days";
 import { snapshotForExport } from "./snapshot";
 
 const INTERVAL_MS = 120_000; // every 2 minutes
@@ -38,6 +37,25 @@ async function maybeBackup() {
 }
 
 /**
+ * Delete what the removed classroom screens left in the cloud: the
+ * settings row, and with the classroom link the passcode check and each
+ * sealed face. The v25 migration listed them; each one is crossed off as
+ * it goes, so a failure part-way through picks up where it stopped.
+ * (Attendance rows were written without an owner, so they cannot be
+ * deleted from here; they are sealed and hold only student ids.)
+ */
+async function clearClassroomRows() {
+  const s = usePlanStore.getState();
+  if (!isSealed(s.syncConfig) || s.classroomCleanup.length === 0) return;
+  const left = [...s.classroomCleanup];
+  while (left.length) {
+    await deleteClassRow(s.syncConfig, left[0]);
+    left.shift();
+    usePlanStore.getState().setClassroomCleanup([...left]);
+  }
+}
+
+/**
  * Auto-pull para scores app-wide whenever sync is configured (teacher
  * device only — a para device never has syncConfig in the store). Runs
  * on mount, every 2 minutes, and whenever the window regains focus, so
@@ -47,11 +65,13 @@ async function maybeBackup() {
 export function useAutoSync() {
   // Nothing syncs on a config from before encryption — the Sync panel
   // asks for the upgrade instead.
-  const configured =
-    isSealed(usePlanStore((s) => s.syncConfig)) &&
-    !usePlanStore((s) => s.syncPaused);
-  const pushedAt = useTodayScheduleSync(configured);
-  useClassSettingsSync(configured, pushedAt);
+  // Both store reads run on every render: written as `a && b`, the second
+  // hook was skipped while the config was unsealed, and React crashed the
+  // moment the security update sealed it.
+  const syncConfig = usePlanStore((s) => s.syncConfig);
+  const syncPaused = usePlanStore((s) => s.syncPaused);
+  const configured = isSealed(syncConfig) && !syncPaused;
+  useTodayScheduleSync(configured);
 
   useEffect(() => {
     if (!configured) return;
@@ -82,6 +102,7 @@ export function useAutoSync() {
           }),
         );
         await maybeBackup();
+        await clearClassroomRows();
       } catch {
         /* transient network hiccups are fine; next tick retries */
       }
@@ -114,15 +135,11 @@ export function useAutoSync() {
  * one upload rather than thirty. A test schedule is never sent, the same
  * rule the Push button follows.
  *
- * Returns the time of the last successful push, which the settings row
- * carries so a screen knows to come back for the new one rather than
- * waiting out its five-minute poll.
  */
-function useTodayScheduleSync(configured: boolean): string {
-  const { ready, buildRoomState, buildSchedule } = usePushRoom();
+function useTodayScheduleSync(configured: boolean): void {
+  const { ready, buildRoomState, syncLine } = usePushRoom();
   const scheduleSync = usePlanStore((s) => s.scheduleSync);
-  const line = JSON.stringify(buildSchedule());
-  const [pushedAt, setPushedAt] = useState("");
+  const line = syncLine();
 
   useEffect(() => {
     // What is up there is recorded, rather than assumed from the first
@@ -136,7 +153,6 @@ function useTodayScheduleSync(configured: boolean): string {
       pushRoomState(cfg, state)
         .then(() => {
           usePlanStore.getState().setScheduleSync(line);
-          setPushedAt(state.pushedAt);
         })
         .catch(() => {
           /* left unrecorded, so the next tick tries again */
@@ -144,50 +160,4 @@ function useTodayScheduleSync(configured: boolean): string {
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [configured, ready, line, scheduleSync, buildRoomState]);
-
-  return pushedAt;
-}
-
-/**
- * Keep a linked classroom screen's settings in step with this laptop.
- *
- * They travel in the room state too, but that only moves on Push — so
- * changing what counts as "in the room" left the board splitting the day
- * the old way with nothing to say so. This writes the tiny settings row
- * as soon as anything changes, and the screen picks it up on the poll it
- * already runs.
- */
-function useClassSettingsSync(configured: boolean, roomPushedAt: string): void {
-  const awayRules = usePlanStore((s) => s.awayRules);
-  const meetingPanels = usePlanStore((s) => s.meetingPanels);
-  const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
-  const specialsDay = specialsDayByDate[todayISO()] || undefined;
-  const line = JSON.stringify({
-    awayRules,
-    meetingPanels,
-    specialsDay,
-    roomPushedAt,
-  });
-  const sent = useRef("");
-
-  useEffect(() => {
-    if (!configured || sent.current === line) return;
-    const cfg = usePlanStore.getState().syncConfig;
-    if (!isSealed(cfg)) return;
-    // A test schedule must not reach a classroom screen any more than it
-    // may reach a para phone.
-    if (usePlanStore.getState().activeScenarioId) return;
-    sent.current = line;
-    void pushClassSettings(cfg, {
-      kind: "class-settings",
-      awayRules,
-      meetingPanels,
-      specialsDay,
-      roomPushedAt,
-      updatedAt: new Date().toISOString(),
-    }).catch(() => {
-      // Let the next change try again rather than going quiet for good.
-      sent.current = "";
-    });
-  }, [configured, line, awayRules, meetingPanels, specialsDay, roomPushedAt]);
 }

@@ -146,7 +146,7 @@ const bk = db.raw.get(TEST_KEYS.backupId);
 ok(!!bk && !bk.data.includes("Quartermain"), "the backup row is ciphertext");
 ok(openWith(TEST_KEYS.roomKey, bk.data) === null && openWith(TEST_KEYS.viewKey, bk.data) === null,
   "neither link key opens it");
-const linkText = [sync.encodeParaLink, sync.encodeBoardLink, sync.encodeClassLink, sync.encodeClassViewLink]
+const linkText = [sync.encodeParaLink, sync.encodeBoardLink]
   .map((f) => atob(f(teacher, "https://app/").split("c=")[1])).join(" ");
 ok(!linkText.includes(TEST_KEYS.backupKey) && !linkText.includes(TEST_KEYS.ownerKey) && !linkText.includes(TEST_KEYS.backupId),
   "no link carries the backup key, its id, or the owner key");

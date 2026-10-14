@@ -17,7 +17,7 @@ import { recentSamples } from "../lib/goalOrder";
 import { MORSE_SEED } from "../lib/morseSeed";
 import { entriesFor, specialsLabels } from "../lib/specials";
 import { fmtTime } from "../lib/board";
-import { slotRange } from "../lib/rotations";
+import { slotRange } from "../lib/slots";
 
 /**
  * A cheap fingerprint of one owner's photos. Only used to notice a
@@ -68,8 +68,6 @@ export function usePushRoom() {
   const scheduleOverrides = usePlanStore((s) => s.scheduleOverrides);
   const specialsGrid = usePlanStore((s) => s.specialsGrid);
   const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
-  const meetingPanels = usePlanStore((s) => s.meetingPanels);
-  const awayRules = usePlanStore((s) => s.awayRules);
   const scheduleNotes = usePlanStore((s) => s.scheduleNotes);
 
   /** Today's schedule (its per-date override if one exists, else the
@@ -107,7 +105,6 @@ export function usePushRoom() {
     }
     blocks.sort((a, b) => a.startSlot - b.startSlot);
     const staffColors = Object.fromEntries(staff.map((s) => [s.name, s.color]));
-    const staffIds = Object.fromEntries(staff.map((s) => [s.name, s.id]));
     // Only today's. A note is per date, and a board showing next
     // Thursday's meeting all week is worse than showing none.
     const notes = (scheduleNotes[date] ?? []).map((n) => ({
@@ -119,7 +116,6 @@ export function usePushRoom() {
       date,
       blocks: blocks.map(({ startSlot: _s, ...rest }) => rest),
       staffColors,
-      staffIds,
       ...(notes.length ? { notes } : {}),
     };
   }, [masterSchedule, scheduleNotes, scheduleOverrides, specialsDayByDate, specialsGrid, staff, students]);
@@ -185,28 +181,34 @@ export function usePushRoom() {
         hideScored: paraHideScored,
         goalOrder: paraGoalOrder,
         absentToday: absentIdsOn(todayISO(), plans, absentByDate),
-        // Two small strings for the classroom screen's date panel and
-        // its panel switches. Photographs are deliberately NOT here —
-        // they travel sealed, in rows of their own, and only when the
-        // teacher turns the classroom link on.
-        specialsDay: specialsDayByDate[todayISO()] || undefined,
-        meetingPanels,
-        awayRules,
         schedule: buildSchedule(),
       };
     },
     [
-      awayRules,
+      absentByDate,
       buildSchedule,
-      meetingPanels,
       paraGoalOrder,
       paraHideScored,
       plans,
-      specialsDayByDate,
       staff,
       students,
       storedConfig,
     ],
+  );
+
+  /**
+   * A fingerprint of what the board shows that can change during the
+   * day: today's schedule and who is absent today. The automatic sender
+   * pushes whenever it differs from what was last sent, so ticking a child
+   * absent reaches the board without anyone pressing Push.
+   */
+  const syncLine = useCallback(
+    () =>
+      JSON.stringify({
+        schedule: buildSchedule(),
+        absent: absentIdsOn(todayISO(), plans, absentByDate).sort(),
+      }),
+    [absentByDate, buildSchedule, plans],
   );
 
   /**
@@ -292,11 +294,11 @@ export function usePushRoom() {
     await pushRoomState(storedConfig, buildRoomState());
     // Record what went up, so the automatic sender knows the room is
     // current and does not re-send it on the next page load.
-    usePlanStore.getState().setScheduleSync(JSON.stringify(buildSchedule()));
+    usePlanStore.getState().setScheduleSync(syncLine());
     // After the room state, never before: paras get a working page even
     // if the pictures are still going up.
     await pushPhotos();
-  }, [buildRoomState, buildSchedule, paused, pushPhotos, storedConfig, testing]);
+  }, [buildRoomState, paused, pushPhotos, storedConfig, syncLine, testing]);
 
   return {
     ready: isSealed(storedConfig) && !testing && !paused,
@@ -313,5 +315,6 @@ export function usePushRoom() {
     dropPhotos,
     buildRoomState,
     buildSchedule,
+    syncLine,
   };
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
 import type { GoalDef, MissedServiceKey, Student, TherapyKey } from "../types";
 import { MISSED_SERVICES, THERAPIES, therapyOf } from "../types";
-import { absentMapFromPlans } from "../lib/absences";
+import { absentMapAll, absentMapFromPlans } from "../lib/absences";
 import { clockLabel, fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
 import { recentSamples, sortGoals } from "../lib/goalOrder";
 import { rubricPoints, type RubricPoint } from "../lib/rubrics";
@@ -607,17 +607,70 @@ function RoutinePanel({
   );
 }
 
+/**
+ * Today's absence, set right here. The board and para phones black an
+ * absent child out; a change goes up on its own a few seconds later
+ * (see `syncLine` in usePushRoom). A child marked out on this week's
+ * plan is shown as absent and the switch is left alone, since the plan
+ * is where that was decided.
+ */
+function AbsentToday({
+  student,
+  today,
+  onPlan,
+}: {
+  student: Student;
+  today: string;
+  onPlan: boolean;
+}) {
+  const marked = usePlanStore(
+    (s) => !!s.absentByDate[today]?.includes(student.id),
+  );
+  const setAbsent = usePlanStore((s) => s.setAbsent);
+  const out = marked || onPlan;
+  return (
+    <label
+      data-absent-today={student.id}
+      className={`mb-3 flex flex-wrap items-center gap-2 rounded border px-3 py-2 text-sm ${
+        out
+          ? "border-amber-300 bg-amber-50 text-amber-900"
+          : "border-slate-200 bg-white text-slate-700"
+      }`}
+    >
+      <input
+        type="checkbox"
+        checked={out}
+        disabled={onPlan}
+        onChange={(e) => setAbsent(today, student.id, e.target.checked)}
+        className="h-4 w-4 accent-amber-600"
+      />
+      <span className="font-medium">🚌 {student.name} is absent today</span>
+      <span className="text-xs text-slate-500">
+        {onPlan
+          ? "Marked on this week's plan — change it there."
+          : "The board and para phones show them as out."}
+      </span>
+    </label>
+  );
+}
+
 function StudentData({ student }: { student: Student }) {
   const calendar = usePlanStore((s) => s.calendar);
   const setGoalValue = usePlanStore((s) => s.setGoalValue);
   const setGoalNote = usePlanStore((s) => s.setGoalNote);
   const plans = usePlanStore((s) => s.plans);
+  const absentByDate = usePlanStore((s) => s.absentByDate);
   const today = todayISO();
   const rounds = usePlanStore((st) => st.rubricRounds);
   const rubricAnswers = usePlanStore((st) => st.rubricResponses);
 
-  /** dateISO → absent student ids, from the weekly plans' absence chips. */
-  const absentMap = useMemo(() => absentMapFromPlans(plans), [plans]);
+  /** dateISO → absent student ids: the weekly plans' absence chips and
+   * the absent-today switch together. */
+  const absentMap = useMemo(
+    () => absentMapAll(plans, absentByDate),
+    [plans, absentByDate],
+  );
+  const onPlan = !!absentMapFromPlans(plans)[today]?.includes(student.id);
 
   // School days up to today (newest first), and always today itself so
   // the grid is never empty — e.g. before the term starts, or on a
@@ -631,6 +684,7 @@ function StudentData({ student }: { student: Student }) {
   if (student.goals.length === 0) {
     return (
       <>
+        <AbsentToday student={student} today={today} onPlan={onPlan} />
         <PtPanel student={student} today={today} />
         <MissedServices student={student} today={today} />
         <p className="rounded border border-slate-200 bg-white p-6 text-center text-slate-500">
@@ -646,12 +700,7 @@ function StudentData({ student }: { student: Student }) {
 
   return (
     <>
-      {absentMap[today]?.includes(student.id) && (
-        <p className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
-          🚌 {student.name} is marked absent today (from the daily plan's
-          absence chips).
-        </p>
-      )}
+      <AbsentToday student={student} today={today} onPlan={onPlan} />
 
       <TodayEntry student={student} today={today} />
 

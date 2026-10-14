@@ -16,7 +16,6 @@ type LitSettingKey =
   | "litVowelFocus"
   | "litVowelCap"
   | "litPresentation";
-import { DEFAULT_AWAY_RULES, type AwayRules } from "../lib/rotations";
 import { parseRubricGoalId } from "../lib/rubrics";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -162,37 +161,12 @@ export interface PersistedState extends LitState {
   serviceProviders: Partial<Record<Service, string>>;
   /** When true, paras see already-scored goals in a separate section. */
   paraHideScored: boolean;
-  /**
-   * Child photographs for the classroom screens, keyed by student id.
-   *
-   * These stay on this device. They are excluded from the export, from
-   * the cloud backup, and from everything pushed to para phones or the
-   * board — a face is the most identifying thing the app holds, and the
-   * screens that need it are the ones running in the room.
-   */
-  studentPhotos: Record<string, string>;
-  /** The same, for the adults. Kept apart from the children's only so
-   * that "how many faces are there" can be answered per group; every
-   * rule about where they may travel applies to both alike. */
-  staffPhotos: Record<string, string>;
-  /** dateISO → ids marked out on the attendance screen. */
+  /** dateISO → ids marked absent that day, from the switch on the Data
+   * Tracker. The board and para phones black those children out. */
   absentByDate: Record<string, string[]>;
-  /** dateISO → ids who signed themselves in at morning meeting. Being
-   * absent from this list is "not in yet", NOT absence — only
-   * absentByDate means away, and only that reaches the rest of the app. */
-  presentByDate: Record<string, string[]>;
-  /** The classroom link, once the teacher has switched it on. The
-   * passcode is kept so pushing more pictures does not re-ask for it; it
-   * is stripped from every export and backup along with the photos. */
-  classLink: {
-    passcode: string;
-    sentAt: string;
-    count: number;
-  } | null;
-  /** Which morning-meeting panels are switched on. */
-  meetingPanels: Record<string, boolean>;
-  /** What the rotation screen treats as being out of the room. */
-  awayRules: AwayRules;
+  /** Encrypted classroom-screen records still in the cloud, waiting to be
+   * deleted (the screens were removed). Emptied once they are gone. */
+  classroomCleanup: string[];
   /** Today's schedule as it was last sent to the room — the same trick
    * photoSync uses, so the app can tell after a reload whether what is
    * up there is still current without fetching it back. */
@@ -570,18 +544,8 @@ interface PlanStore extends PersistedState {
   setSpecialsCell: (day: string, studentId: string, entries: string[]) => void;
   setSpecialsDayForDate: (date: string, day: string | null) => void;
   setParaHideScored: (on: boolean) => void;
-  setStudentPhoto: (studentId: string, dataUrl: string | null) => void;
-  setStaffPhoto: (staffId: string, dataUrl: string | null) => void;
-  setAttendance: (date: string, studentId: string, out: boolean) => void;
-  signIn: (date: string, studentId: string) => void;
-  /** Adopt a whole day's attendance, as pulled from the classroom link. */
-  applyAttendance: (
-    date: string,
-    rows: { present: string[]; away: string[] },
-  ) => void;
-  setClassLink: (v: PlanStore["classLink"]) => void;
-  setMeetingPanel: (key: string, on: boolean) => void;
-  setAwayRules: (v: AwayRules) => void;
+  setAbsent: (date: string, studentId: string, absent: boolean) => void;
+  setClassroomCleanup: (rows: string[]) => void;
   setScheduleSync: (v: string) => void;
   addLitWord: (text: string) => void;
   updateLitWord: (id: string, word: LitWord) => void;
@@ -821,13 +785,8 @@ export const usePlanStore = create<PlanStore>()(
       breakLog: {},
       ...seedRoomInfo(),
       serviceProviders: {},
-      studentPhotos: {},
-      staffPhotos: {},
       absentByDate: {},
-      presentByDate: {},
-      classLink: null,
-      meetingPanels: { attendance: true, today: true },
-      awayRules: DEFAULT_AWAY_RULES,
+      classroomCleanup: [],
       scheduleSync: "",
       checkDismissals: {},
       rubricRounds: [],
@@ -1906,17 +1865,10 @@ export const usePlanStore = create<PlanStore>()(
           specialsDayByDate: data.specialsDayByDate ?? {},
           serviceProviders: data.serviceProviders ?? {},
           paraHideScored: data.paraHideScored ?? true,
-          // Photos are never in an export or a backup, so a restore keeps
-          // whatever faces this device already had rather than wiping
-          // them — and the classroom passcode goes with them, since the
-          // faces already uploaded were sealed with it.
-          studentPhotos: current.studentPhotos,
-          staffPhotos: current.staffPhotos,
-          classLink: current.classLink,
           absentByDate: data.absentByDate ?? {},
-          presentByDate: data.presentByDate ?? {},
-          meetingPanels: data.meetingPanels ?? { attendance: true, today: true },
-          awayRules: data.awayRules ?? DEFAULT_AWAY_RULES,
+          // What still has to be deleted from the cloud is this device's
+          // business, not the file's.
+          classroomCleanup: current.classroomCleanup,
           // A restored backup's room is whatever is up there now, which
           // this device has no claim to know — so it re-sends once.
           scheduleSync: "",
@@ -2263,77 +2215,19 @@ export const usePlanStore = create<PlanStore>()(
         }),
       setParaHideScored: (on) => set({ paraHideScored: on }),
 
-      setStudentPhoto: (studentId, dataUrl) =>
-        set((state) => {
-          const next = { ...state.studentPhotos };
-          if (dataUrl) next[studentId] = dataUrl;
-          else delete next[studentId];
-          return { studentPhotos: next };
-        }),
-
-      setStaffPhoto: (staffId, dataUrl) =>
-        set((state) => {
-          const next = { ...state.staffPhotos };
-          if (dataUrl) next[staffId] = dataUrl;
-          else delete next[staffId];
-          return { staffPhotos: next };
-        }),
-
-      setAttendance: (date, studentId, out) =>
+      setAbsent: (date, studentId, absent) =>
         set((state) => {
           const day = new Set(state.absentByDate[date] ?? []);
-          if (out) day.add(studentId);
+          if (absent) day.add(studentId);
           else day.delete(studentId);
           const next = { ...state.absentByDate };
           if (day.size) next[date] = [...day];
           else delete next[date];
-          // Marking someone away retracts their sign-in, so a card can
-          // never read as both here and gone.
-          const inYet = new Set(state.presentByDate[date] ?? []);
-          if (out) inYet.delete(studentId);
-          const present = { ...state.presentByDate };
-          if (inYet.size) present[date] = [...inYet];
-          else delete present[date];
-          return { absentByDate: next, presentByDate: present };
+          return { absentByDate: next };
         }),
 
-      signIn: (date, studentId) =>
-        set((state) => {
-          // A tap means "I am here" and nothing else: it is not a toggle,
-          // so a second tap is harmless, and it clears an away mark
-          // because a child who is standing at the screen has arrived.
-          const inYet = new Set(state.presentByDate[date] ?? []);
-          inYet.add(studentId);
-          const away = new Set(state.absentByDate[date] ?? []);
-          away.delete(studentId);
-          const nextAbsent = { ...state.absentByDate };
-          if (away.size) nextAbsent[date] = [...away];
-          else delete nextAbsent[date];
-          return {
-            presentByDate: { ...state.presentByDate, [date]: [...inYet] },
-            absentByDate: nextAbsent,
-          };
-        }),
+      setClassroomCleanup: (rows) => set({ classroomCleanup: rows }),
 
-      applyAttendance: (date, rows) =>
-        set((state) => {
-          const nextAbsent = { ...state.absentByDate };
-          if (rows.away.length) nextAbsent[date] = rows.away;
-          else delete nextAbsent[date];
-          const nextPresent = { ...state.presentByDate };
-          if (rows.present.length) nextPresent[date] = rows.present;
-          else delete nextPresent[date];
-          return { absentByDate: nextAbsent, presentByDate: nextPresent };
-        }),
-
-      setClassLink: (v) => set({ classLink: v }),
-
-      setMeetingPanel: (key, on) =>
-        set((state) => ({
-          meetingPanels: { ...state.meetingPanels, [key]: on },
-        })),
-
-      setAwayRules: (v) => set({ awayRules: v }),
       setScheduleSync: (v) => set({ scheduleSync: v }),
 
       addLitWord: (text) =>
@@ -2565,7 +2459,7 @@ export const usePlanStore = create<PlanStore>()(
     }),
     {
       name: DEMO ? DEMO_STORE_KEY : "lesson-plan-app",
-      version: 24,
+      version: 25,
       partialize: (state) => ({
         plans: state.plans,
         students: state.students,
@@ -2593,13 +2487,8 @@ export const usePlanStore = create<PlanStore>()(
         specialsDayByDate: state.specialsDayByDate,
         serviceProviders: state.serviceProviders,
         paraHideScored: state.paraHideScored,
-        studentPhotos: state.studentPhotos,
-        staffPhotos: state.staffPhotos,
         absentByDate: state.absentByDate,
-        presentByDate: state.presentByDate,
-        classLink: state.classLink,
-        meetingPanels: state.meetingPanels,
-        awayRules: state.awayRules,
+        classroomCleanup: state.classroomCleanup,
         scheduleSync: state.scheduleSync,
         checkDismissals: state.checkDismissals,
         rubricRounds: state.rubricRounds,
@@ -2635,6 +2524,29 @@ export const usePlanStore = create<PlanStore>()(
         // intact and the new fields blank.
         if (version < 15 && state.students)
           state.students = foldMissedServices(state.students);
+        // v25: the morning meeting, rotation and classroom-link screens
+        // were removed, and face photos with them. Their fields go, and
+        // the encrypted records those screens kept in the cloud are listed
+        // so the next sync deletes them (see useAutoSync).
+        if (version < 25) {
+          const old = state as Record<string, unknown>;
+          const faces = [
+            ...Object.keys((old.studentPhotos as object | undefined) ?? {}),
+            ...Object.keys((old.staffPhotos as object | undefined) ?? {}),
+          ];
+          state.classroomCleanup = state.syncConfig
+            ? ["settings", ...(old.classLink ? ["key", ...faces.map((id) => `face:${id}`)] : [])]
+            : [];
+          for (const k of [
+            "studentPhotos",
+            "staffPhotos",
+            "classLink",
+            "presentByDate",
+            "meetingPanels",
+            "awayRules",
+          ])
+            delete old[k];
+        }
         // v10: the student day became 8:40–3:45 (28 slots). Older grids
         // stored 30 slots (8:30–4:00); drop the first and last rows so
         // painted schedules stay aligned.
@@ -2742,19 +2654,8 @@ export const usePlanStore = create<PlanStore>()(
           specialsDayByDate: state.specialsDayByDate ?? {},
           serviceProviders: state.serviceProviders ?? {},
           paraHideScored: state.paraHideScored ?? true,
-          // v18: classroom screens.
-          studentPhotos: state.studentPhotos ?? {},
-          // v21: the adults get faces too.
-          staffPhotos: state.staffPhotos ?? {},
           absentByDate: state.absentByDate ?? {},
-          // v19: sign-ins, and the classroom link.
-          presentByDate: state.presentByDate ?? {},
-          classLink: state.classLink ?? null,
-          meetingPanels: state.meetingPanels ?? { attendance: true, today: true },
-          // v20: what the rotation screen counts as out of the room. The
-          // default reproduces the rule that used to be hard-coded, so an
-          // existing store's board looks exactly as it did.
-          awayRules: state.awayRules ?? DEFAULT_AWAY_RULES,
+          classroomCleanup: state.classroomCleanup ?? [],
           scheduleSync: state.scheduleSync ?? "",
           // v22: ticks on the Schedule check page.
           checkDismissals: state.checkDismissals ?? {},

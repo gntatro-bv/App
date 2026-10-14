@@ -1,16 +1,13 @@
 /**
  * The persisted snapshot, with what must never leave the device removed.
  *
- * Photographs of children and of staff (`studentPhotos`, `staffPhotos`)
- * are for the screens running in the room. They are stripped from anything that travels: the
- * export file, and the cloud backup that shares a table with the para
- * links. One function, so there is a single place to check.
+ * Face photos and the classroom passcode (`studentPhotos`,
+ * `staffPhotos`, `classLink`) belonged to classroom screens that have
+ * been removed; the v25 migration drops them, and they are still
+ * stripped here in case a store read before that migration ever passes
+ * through. They must not travel.
  *
- * `classLink` goes with them. It holds the passcode the classroom faces
- * were sealed with, and a backup sits in the same table as the sealed
- * rows — putting the key next to the lock would undo the point of it.
- *
- * The sync keys come out of `syncConfig` for the same reason. A file
+ * The sync keys come out of `syncConfig`. A file
  * saved to a USB stick or emailed home should not also be a way into
  * next month's scores. Restoring a copy without them keeps the keys this
  * device already has (see `restoreBackup`).

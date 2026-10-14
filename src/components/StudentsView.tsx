@@ -112,6 +112,8 @@ function StudentCard({ student }: { student: Student }) {
   const clipboard = usePlanStore((s) => s.goalClipboard);
   const copyGoal = usePlanStore((s) => s.copyGoal);
   const pasteGoal = usePlanStore((s) => s.pasteGoal);
+  const routineClip = usePlanStore((s) => s.routineClipboard);
+  const copyRoutineItem = usePlanStore((s) => s.copyRoutineItem);
 
   const setGoal = (goalId: string, patch: Partial<GoalDef>) =>
     updateStudent(student.id, {
@@ -122,6 +124,29 @@ function StudentCard({ student }: { student: Student }) {
 
   const setRoutineItems = (therapy: TherapyKey, items: PtItem[]) =>
     updateStudent(student.id, therapyPatch(therapy, { items }));
+
+  /**
+   * Add a copy of the task on the clipboard to this child's list of the
+   * same kind, as pasting a goal does: the directions, video and photos
+   * come with it, the check-off history does not (a new id), and the list
+   * is switched on if it was not.
+   */
+  const pasteRoutineItem = (therapy: TherapyKey) => {
+    if (!routineClip || routineClip.therapy !== therapy) return;
+    const items = therapyOf(student, therapy).items ?? [];
+    const { label } = routineClip.item;
+    const clash = items.some((x) => x.label === label);
+    updateStudent(
+      student.id,
+      therapyPatch(therapy, {
+        enabled: true,
+        items: [
+          ...items,
+          { ...routineClip.item, id: uid(), label: clash ? `${label} (copy)` : label },
+        ],
+      }),
+    );
+  };
 
   const setRoutineItem = (
     therapy: TherapyKey,
@@ -634,6 +659,16 @@ function StudentCard({ student }: { student: Student }) {
               />
               {icon} {label} routine — paras check tasks off on their page
             </label>
+            {routineClip?.therapy === key && (
+              <button
+                onClick={() => pasteRoutineItem(key)}
+                data-paste-routine={key}
+                title={`Add a copy of the ${label} task on the clipboard — its directions, video and photos come too, its check-offs do not`}
+                className="self-start rounded bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-200"
+              >
+                📋 Paste "{routineClip.item.label}"
+              </button>
+            )}
             {enabled && (
               <div className="mt-1 flex flex-col gap-1">
                 {items.map((p) => (
@@ -674,6 +709,18 @@ function StudentCard({ student }: { student: Student }) {
                         }`}
                       >
                         ⓘ
+                      </button>
+                      <button
+                        onClick={() => copyRoutineItem(key, p)}
+                        data-copy-routine={p.label}
+                        title={`Copy this ${label} task — paste it onto another child's ${label} list`}
+                        className={`px-1 font-bold ${
+                          routineClip?.item.id === p.id
+                            ? "text-emerald-600"
+                            : "text-slate-300 hover:text-slate-600"
+                        }`}
+                      >
+                        {routineClip?.item.id === p.id ? "✓" : "⧉"}
                       </button>
                       <button
                         onClick={() =>

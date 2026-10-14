@@ -258,6 +258,18 @@ function demoStudents(): Student[] {
       out.missedLog = missed;
     }
 
+    // Intervention lines on two of the class, so the Data Tracker's graphs
+    // show the dashed line and its label rather than an empty feature.
+    if (idx === 0)
+      out.interventions = [
+        { id: `${out.id}-iv1`, date: days[Math.floor(days.length * 0.4)], note: "Moved to smaller reading group" },
+        { id: `${out.id}-iv2`, date: days[Math.floor(days.length * 0.75)], note: "Visual schedule added" },
+      ];
+    if (idx === 1)
+      out.interventions = [
+        { id: `${out.id}-iv1`, date: days[Math.floor(days.length * 0.5)], note: "New seat near the board" },
+      ];
+
     return out;
   });
 }

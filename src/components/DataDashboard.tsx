@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePlanStore } from "../state/usePlanStore";
-import type { GoalDef, MissedServiceKey, Student, TherapyKey } from "../types";
+import type { GoalDef, Intervention, MissedServiceKey, Student, TherapyKey } from "../types";
 import { MISSED_SERVICES, THERAPIES, therapyOf } from "../types";
 import { absentMapAll, absentMapFromPlans } from "../lib/absences";
 import { clockLabel, fmtWhen, schoolWeekOf, todayISO } from "../lib/days";
@@ -710,6 +710,8 @@ function StudentData({ student }: { student: Student }) {
 
       <RecentNotes student={student} />
 
+      <InterventionLines student={student} today={today} />
+
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {student.goals.map((g) => (
           <GoalSummary
@@ -717,6 +719,7 @@ function StudentData({ student }: { student: Student }) {
             goal={g}
             data={student.data?.[g.id] ?? {}}
             rubric={rubricPoints(rounds, rubricAnswers, student, g, today)}
+            interventions={student.interventions ?? []}
           />
         ))}
       </div>
@@ -1439,13 +1442,145 @@ function ValueCell({
   );
 }
 
+/**
+ * Intervention lines: a dated note of what changed for this child — a new
+ * group, new meds — drawn as a dashed line on every goal graph below.
+ * One entry covers all of the child's goals, because a change like that
+ * reaches all of them. Laptop only: nothing here is pushed.
+ */
+function InterventionLines({ student, today }: { student: Student; today: string }) {
+  const add = usePlanStore((s) => s.addIntervention);
+  const update = usePlanStore((s) => s.updateIntervention);
+  const remove = usePlanStore((s) => s.removeIntervention);
+  const lines = student.interventions ?? [];
+  const [editing, setEditing] = useState<string | null>(null);
+  const [date, setDate] = useState(today);
+  const [note, setNote] = useState("");
+
+  const open = (iv?: Intervention) => {
+    setEditing(iv ? iv.id : "new");
+    setDate(iv ? iv.date : today);
+    setNote(iv ? iv.note : "");
+  };
+  const save = () => {
+    if (!date || !note.trim()) return;
+    if (editing === "new") add(student.id, date, note);
+    else if (editing) update(student.id, editing, { date, note });
+    setEditing(null);
+  };
+
+  return (
+    <section
+      data-interventions
+      className="mb-3 rounded border border-slate-200 bg-white px-3 py-2"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-slate-800">
+          📍 Intervention lines
+        </span>
+        <span className="text-xs text-slate-500">
+          Shown on all of {student.name}'s graphs below. Kept on this laptop
+          only.
+        </span>
+        {editing === null && (
+          <button
+            data-intervention-add
+            onClick={() => open()}
+            className="ml-auto rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50"
+          >
+            + Add line
+          </button>
+        )}
+      </div>
+
+      {editing !== null && (
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <label className="flex flex-col text-xs text-slate-600">
+            Date
+            <input
+              type="date"
+              data-intervention-date
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="rounded border border-slate-300 px-2 py-1 text-sm"
+            />
+          </label>
+          <label className="flex min-w-[14rem] flex-1 flex-col text-xs text-slate-600">
+            What changed
+            <input
+              data-intervention-note
+              value={note}
+              maxLength={120}
+              onChange={(e) => setNote(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && save()}
+              placeholder="e.g. changed group, new meds"
+              className="rounded border border-slate-300 px-2 py-1 text-sm"
+            />
+          </label>
+          <button
+            data-intervention-save
+            onClick={save}
+            disabled={!date || !note.trim()}
+            className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-40"
+          >
+            Save
+          </button>
+          <button
+            onClick={() => setEditing(null)}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {lines.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-1">
+          {lines.map((iv) => (
+            <li
+              key={iv.id}
+              data-intervention={iv.id}
+              className="flex items-center gap-2 text-sm"
+            >
+              <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-slate-500">
+                {formatDate(iv.date)}
+              </span>
+              <span className="text-slate-800">{iv.note}</span>
+              <button
+                onClick={() => open(iv)}
+                title="Change this line"
+                className="ml-auto px-1 text-xs text-slate-500 hover:text-slate-800"
+              >
+                ✎
+              </button>
+              <button
+                data-intervention-remove={iv.id}
+                onClick={() => {
+                  if (confirm(`Remove the line on ${formatDate(iv.date)}: "${iv.note}"?`))
+                    remove(student.id, iv.id);
+                }}
+                title="Remove this line"
+                className="px-1 text-xs text-rose-600"
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function GoalSummary({
   goal,
   data,
   rubric = [],
+  interventions = [],
 }: {
   goal: GoalDef;
   data: Record<string, number>;
+  interventions?: Intervention[];
   /** Closed rubric rounds for this goal. They are drawn beside the
    * goal's own data and never counted with it — see `rubricPoints`. */
   rubric?: RubricPoint[];
@@ -1486,13 +1621,14 @@ function GoalSummary({
             Number of Samples
           </div>
         </div>
-        <Sparkline
-          points={points}
-          max={goal.max}
-          unit={unit}
-          rubric={rubric}
-        />
       </div>
+      <Sparkline
+        points={points}
+        max={goal.max}
+        unit={unit}
+        rubric={rubric}
+        interventions={interventions}
+      />
       {rubric.length > 0 && (
         <div
           data-goal-rubric
@@ -1517,46 +1653,40 @@ function GoalSummary({
   );
 }
 
-/** Single-series trend, 0..max domain, emphasized endpoint. */
+/**
+ * A goal's trend across the width of its card, 0..max, the latest score
+ * emphasised. Intervention lines are dashed verticals with a short label
+ * in a strip above the plot; hovering shows the whole note, and a tap
+ * prints it under the graph (a phone or a touch screen has no hover).
+ */
 function Sparkline({
   points,
   max,
   unit,
   rubric = [],
+  interventions = [],
 }: {
   points: [string, number][];
   max: number;
   unit: string;
   rubric?: RubricPoint[];
+  interventions?: Intervention[];
 }) {
-  const W = 130;
-  const H = 40;
-  const PAD = 4;
-  if (points.length === 0) {
-    return (
-      <svg width={W} height={H} aria-hidden="true">
-        <line
-          x1={PAD}
-          y1={H - PAD}
-          x2={W - PAD}
-          y2={H - PAD}
-          stroke="#e2e8f0"
-          strokeWidth="1"
-        />
-      </svg>
-    );
-  }
+  const [picked, setPicked] = useState<string | null>(null);
+  const W = 300;
+  const LABELS = interventions.length ? 16 : 0;
+  const H = 56 + LABELS;
+  const PAD = 5;
+  const top = LABELS + PAD;
   const x = (i: number) =>
     points.length === 1
       ? W / 2
       : PAD + (i * (W - PAD * 2)) / (points.length - 1);
-  const y = (v: number) => H - PAD - (Math.min(v, max) / max) * (H - PAD * 2);
-  const path = points.map(([, v], i) => `${x(i)},${y(v)}`).join(" ");
-  const [lastDate, lastVal] = points[points.length - 1];
+  const y = (v: number) => H - PAD - (Math.min(v, max) / max) * (H - PAD - top);
 
-  // A rubric round sits on the date it was collected, which is almost
-  // never one of the dates a score was taken — so it is placed between
-  // the two scores it fell between rather than given a slot of its own.
+  // Rubric rounds and interventions sit on their own dates, which are
+  // almost never dates a score was taken — so each is placed between the
+  // two scores it fell between rather than given a slot of its own.
   // Giving it a slot would move every score's position, which is the
   // chart telling a small lie about when the data was taken.
   const at = (d: string) => Date.parse(`${d}T12:00:00`);
@@ -1570,57 +1700,122 @@ function Sparkline({
     return x(k - 1) + f * (x(k) - x(k - 1));
   };
 
+  // A change before the first score has nothing on the graph to explain,
+  // so it is left off; one after the last sits at the right-hand edge,
+  // which is where the next scores will arrive.
+  const shown = points.length
+    ? interventions.filter((iv) => iv.date >= points[0][0])
+    : [];
+  const marks = shown.map((iv) => ({ iv, lx: xOfDate(iv.date) }));
+  const pickedIv = interventions.find((iv) => iv.id === picked);
+
+  if (points.length === 0) {
+    return (
+      <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 h-auto w-full" aria-hidden="true">
+        <line x1={PAD} y1={H - PAD} x2={W - PAD} y2={H - PAD} stroke="#e2e8f0" strokeWidth="1" />
+      </svg>
+    );
+  }
+  const path = points.map(([, v], i) => `${x(i)},${y(v)}`).join(" ");
+  const [lastDate, lastVal] = points[points.length - 1];
+
   return (
-    <svg
-      width={W}
-      height={H}
-      role="img"
-      aria-label={`Trend, latest ${lastVal}${unit} on ${lastDate}`}
-    >
-      <line
-        x1={PAD}
-        y1={H - PAD}
-        x2={W - PAD}
-        y2={H - PAD}
-        stroke="#e2e8f0"
-        strokeWidth="1"
-      />
-      {points.length > 1 && (
-        <polyline
-          points={path}
-          fill="none"
-          stroke={LINE}
-          strokeWidth="2"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        />
-      )}
-      {points.map(([d, v], i) => (
-        <circle key={d} cx={x(i)} cy={y(v)} r={i === points.length - 1 ? 3.5 : 2}
-          fill={i === points.length - 1 ? LINE : "#ffffff"}
-          stroke={LINE}
-          strokeWidth="1.5"
-        >
-          <title>{`${formatDate(d)}: ${v}${unit}`}</title>
-        </circle>
-      ))}
-      {rubric.map((r) => {
-        const cx = xOfDate(r.date);
-        const cy = y(r.value);
-        const s = 4;
-        return (
-          <polygon
-            key={r.roundId}
-            data-rubric-mark={r.roundId}
-            points={`${cx},${cy - s} ${cx + s},${cy} ${cx},${cy + s} ${cx - s},${cy}`}
-            fill="#ffffff"
-            stroke={RUBRIC}
+    <div className="mt-2">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="h-auto w-full"
+        role="img"
+        aria-label={`Trend, latest ${lastVal}${unit} on ${lastDate}`}
+      >
+        <line x1={PAD} y1={H - PAD} x2={W - PAD} y2={H - PAD} stroke="#e2e8f0" strokeWidth="1" />
+        {marks.map(({ iv, lx }, i) => {
+          // The label runs right of its line until the next line (or the
+          // edge); at about 5.6 units a character that sets how much of
+          // the note fits.
+          const room = (i + 1 < marks.length ? marks[i + 1].lx : W) - lx - 6;
+          const fit = Math.max(0, Math.floor(room / 5.6));
+          const words =
+            iv.note.length <= fit ? iv.note : fit > 2 ? `${iv.note.slice(0, fit - 1)}…` : "";
+          const nearEnd = lx > W - 40;
+          return (
+            <g
+              key={iv.id}
+              data-intervention-line={iv.id}
+              onClick={() => setPicked(picked === iv.id ? null : iv.id)}
+              className="cursor-pointer"
+            >
+              <title>{`${formatDate(iv.date)}: ${iv.note}`}</title>
+              <line
+                x1={lx}
+                y1={LABELS - 2}
+                x2={lx}
+                y2={H - PAD}
+                stroke="#b45309"
+                strokeWidth="1.5"
+                strokeDasharray="4 3"
+              />
+              {/* A wide transparent strip, so the line is easy to tap. */}
+              <rect x={lx - 6} y={0} width={12} height={H} fill="transparent" />
+              {words && (
+                <text
+                  x={nearEnd ? lx - 3 : lx + 3}
+                  y={11}
+                  textAnchor={nearEnd ? "end" : "start"}
+                  fontSize="10"
+                  fill="#92400e"
+                >
+                  {words}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {points.length > 1 && (
+          <polyline
+            points={path}
+            fill="none"
+            stroke={LINE}
             strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        )}
+        {points.map(([d, v], i) => (
+          <circle
+            key={d}
+            cx={x(i)}
+            cy={y(v)}
+            r={i === points.length - 1 ? 3.5 : 2}
+            fill={i === points.length - 1 ? LINE : "#ffffff"}
+            stroke={LINE}
+            strokeWidth="1.5"
           >
-            <title>{`${r.roundName}: ${r.avg} of ${r.levels} (${r.pct}% of the scale) from ${r.raters} staff — a rubric, not a score`}</title>
-          </polygon>
-        );
-      })}
-    </svg>
+            <title>{`${formatDate(d)}: ${v}${unit}`}</title>
+          </circle>
+        ))}
+        {rubric.map((r) => {
+          const cx = xOfDate(r.date);
+          const cy = y(r.value);
+          const s = 4;
+          return (
+            <polygon
+              key={r.roundId}
+              data-rubric-mark={r.roundId}
+              points={`${cx},${cy - s} ${cx + s},${cy} ${cx},${cy + s} ${cx - s},${cy}`}
+              fill="#ffffff"
+              stroke={RUBRIC}
+              strokeWidth="2"
+            >
+              <title>{`${r.roundName}: ${r.avg} of ${r.levels} (${r.pct}% of the scale) from ${r.raters} staff — a rubric, not a score`}</title>
+            </polygon>
+          );
+        })}
+      </svg>
+      {pickedIv && (
+        <p data-intervention-picked className="mt-0.5 text-[11px] text-amber-900">
+          📍 {formatDate(pickedIv.date)} — {pickedIv.note}
+        </p>
+      )}
+    </div>
   );
 }

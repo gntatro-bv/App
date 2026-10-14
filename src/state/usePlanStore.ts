@@ -26,6 +26,7 @@ import type {
   BusRoute,
   Course,
   GoalDef,
+  PtItem,
   CourseItem,
   DayCell,
   DaySchedule,
@@ -267,6 +268,9 @@ interface PlanStore extends PersistedState {
   /** A goal copied from one child, waiting to be pasted onto another.
    * Transient like the undo stack — a clipboard is a session thing. */
   goalClipboard: GoalDef | null;
+  /** A PT / OT / SLP task copied from one child, waiting to be pasted into
+   * the same kind of list on another. Transient, like goalClipboard. */
+  routineClipboard: { therapy: TherapyKey; item: PtItem } | null;
   /** Snapshots for Year Planner undo (transient — not persisted). */
   courseHistory: Course[][];
   /** Wall-clock time of the last successful auto-pull (transient). */
@@ -309,6 +313,7 @@ interface PlanStore extends PersistedState {
   beginScheduleStroke: () => void;
   undoSchedule: () => void;
   copyGoal: (goal: GoalDef) => void;
+  copyRoutineItem: (therapy: TherapyKey, item: PtItem) => void;
   /** Paste the copied goal onto a child, definition and all, minus the
    * scores — a new id means the old child's data cannot follow it. */
   pasteGoal: (studentId: string) => void;
@@ -819,6 +824,7 @@ export const usePlanStore = create<PlanStore>()(
       scheduleHistory: [],
       courseHistory: [],
       goalClipboard: null,
+      routineClipboard: null,
 
       createPlan: (weekOf, useSample) => {
         let id = "";
@@ -1005,6 +1011,8 @@ export const usePlanStore = create<PlanStore>()(
         })),
 
       copyGoal: (goal) => set({ goalClipboard: { ...goal } }),
+      copyRoutineItem: (therapy, item) =>
+        set({ routineClipboard: { therapy, item: { ...item } } }),
 
       pasteGoal: (studentId) =>
         set((state) => {

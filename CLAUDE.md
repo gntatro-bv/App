@@ -481,6 +481,33 @@ beside the boxes in a card that is half of a two-column grid it showed
 readable. The e2e asserts the input is not narrower than its own
 `scrollWidth`.
 
+## Intervention lines are the teacher's own notes
+
+`Student.interventions` — a date and a few words ("changed group", "new
+meds") — is drawn as a dashed line with a short label across EVERY goal
+graph of that child on the Data Tracker. One entry covers all the
+child's goals, because a change like that reaches all of them.
+
+- **Laptop only.** It can name medication, so it must never travel:
+  `buildRoomState` builds students field by field and does not include
+  it, and the parent report does not draw it. The e2e pushes and checks
+  the note is in no row.
+- **Placed like a rubric diamond**, between the two scores either side
+  of its date (the goal-card graph spaces scores evenly). One before the
+  first score is kept in the list but not drawn — it has nothing on the
+  graph to explain.
+- The goal-card graph is the card's full width so a label can be read;
+  the label is cut to the room before the next line, and a tap prints
+  the whole note under the graph, since a touch screen has no hover.
+
+## PT / OT / SLP tasks copy like goals
+
+`routineClipboard` (transient, like `goalClipboard`) holds one task and
+its kind. ⧉ beside a task copies it; "📋 Paste" appears only in lists of
+the SAME kind, carries directions, video and photos, mints a new id so
+no check-offs follow, switches the list on, and adds "(copy)" on a name
+clash.
+
 ## Deleting a goal asks, and hands you the file first
 
 It is the one irreversible thing on the Students page — `removeGoal`

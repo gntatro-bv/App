@@ -416,6 +416,13 @@ interface PlanStore extends PersistedState {
    * still the thing to restore a mistake from.
    */
   removeGoal: (studentId: string, goalId: string) => void;
+  addIntervention: (studentId: string, date: string, note: string) => void;
+  updateIntervention: (
+    studentId: string,
+    id: string,
+    patch: { date?: string; note?: string },
+  ) => void;
+  removeIntervention: (studentId: string, id: string) => void;
   setStudentArchived: (id: string, archived: boolean) => void;
   /** Move a student one place earlier (-1) or later (+1). The order runs
    * through the roster cards, the schedule columns, and the para page. */
@@ -1646,6 +1653,55 @@ export const usePlanStore = create<PlanStore>()(
           }
           return { scheduleNotes: { ...state.scheduleNotes, [date]: next } };
         }),
+
+      addIntervention: (studentId, date, note) =>
+        set((state) => ({
+          students: state.students.map((st) =>
+            st.id !== studentId
+              ? st
+              : {
+                  ...st,
+                  interventions: [
+                    ...(st.interventions ?? []),
+                    { id: uid(), date, note: note.trim() },
+                  ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
+                },
+          ),
+        })),
+
+      updateIntervention: (studentId, id, patch) =>
+        set((state) => ({
+          students: state.students.map((st) =>
+            st.id !== studentId
+              ? st
+              : {
+                  ...st,
+                  interventions: (st.interventions ?? [])
+                    .map((iv) =>
+                      iv.id === id
+                        ? {
+                            ...iv,
+                            ...(patch.date ? { date: patch.date } : {}),
+                            ...(patch.note !== undefined ? { note: patch.note.trim() } : {}),
+                          }
+                        : iv,
+                    )
+                    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
+                },
+          ),
+        })),
+
+      removeIntervention: (studentId, id) =>
+        set((state) => ({
+          students: state.students.map((st) =>
+            st.id !== studentId
+              ? st
+              : {
+                  ...st,
+                  interventions: (st.interventions ?? []).filter((iv) => iv.id !== id),
+                },
+          ),
+        })),
 
       removeGoal: (studentId, goalId) =>
         set((state) => ({

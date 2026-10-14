@@ -304,6 +304,21 @@ export interface Scenario {
   staffTime: StaffTime;
 }
 
+/**
+ * A dated change in what a child gets — a new group, new meds, a new seat —
+ * drawn as a dashed line across every one of their goal graphs on the Data
+ * Tracker, so a jump or a dip can be read against what changed. It is the
+ * teacher's own note: it never goes to a para phone, the board or a parent
+ * report.
+ */
+export interface Intervention {
+  id: string;
+  /** ISO date the change took effect. */
+  date: string;
+  /** What changed, in a few words. */
+  note: string;
+}
+
 export interface Student {
   id: string;
   /** Short display name used in schedule columns (e.g. "Emery"). */
@@ -317,6 +332,8 @@ export interface Student {
   iepDate?: string;
   /** Hidden from the active roster, schedule, and para page; data kept. */
   archived?: boolean;
+  /** Intervention lines on this child's goal graphs, oldest first. */
+  interventions?: Intervention[];
   /** Required IEP service minutes per week. */
   targets: Record<Service, number>;
   /** IEP goal definitions — used by data logging. */

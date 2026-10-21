@@ -159,6 +159,8 @@ export interface RoomScheduleBlock {
   staff?: string;
   /** Short service label (INT-R, Speech…), if set. */
   service?: string;
+  /** The child is marked absent for this block. */
+  absent?: boolean;
 }
 
 /**

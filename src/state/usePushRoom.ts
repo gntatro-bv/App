@@ -92,14 +92,17 @@ export function usePushRoom() {
               entriesFor(specialsGrid, rotation, st.id),
               rotation === "",
             );
-      for (const b of mergeStudentDay(slots, st.id, MORSE_SEED.slotTimes)) {
+      for (const b of mergeStudentDay(slots, st.id, MORSE_SEED.slotTimes, {
+        keepAbsent: true,
+      })) {
         blocks.push({
           time: b.time,
           startSlot: b.startSlot,
           student: st.name,
-          activity: swap[b.startSlot] ?? b.activity,
+          activity: b.absent ? b.activity : (swap[b.startSlot] ?? b.activity),
           staff: nameOfStaff(b.staffId),
           service: b.service ? serviceLabel[b.service] : undefined,
+          ...(b.absent ? { absent: true } : {}),
         });
       }
     }

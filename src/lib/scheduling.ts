@@ -22,6 +22,8 @@ export interface ScheduleBlock {
   staffId?: string;
   studentId: string;
   needsPlan?: boolean;
+  /** Only set when merged with `keepAbsent`: the child is out for this run. */
+  absent?: boolean;
 }
 
 /**
@@ -42,11 +44,16 @@ export function isLockOnly(cell: ScheduleCell | null | undefined): boolean {
 }
 
 /** Merge a student's day of 15-min slots into contiguous blocks, joined
- * when the activity + staff + service (+ plan flag) match end to end. */
+ * when the activity + staff + service (+ plan flag) match end to end.
+ *
+ * Absent slots are skipped unless `keepAbsent` is set. Counting and
+ * planning want them gone; the board wants them drawn, blacked out, so a
+ * child who is out reads as out rather than as an empty square. */
 export function mergeStudentDay(
   slots: (ScheduleCell | null)[],
   studentId: string,
   slotTimes: string[],
+  { keepAbsent = false }: { keepAbsent?: boolean } = {},
 ): ScheduleBlock[] {
   const key = (c: ScheduleCell) =>
     `${c.activity}|${c.staffId ?? ""}|${c.service}|${c.absent ? "A" : ""}|${
@@ -57,7 +64,7 @@ export function mergeStudentDay(
     null;
   slots.forEach((c, i) => {
     // Skip empty and absent slots — neither is a real assignment to show.
-    if (!c || c.absent || !c.activity.trim()) {
+    if (!c || (c.absent && !keepAbsent) || (!c.absent && !c.activity.trim())) {
       if (run) runs.push(run);
       run = null;
       return;
@@ -75,11 +82,14 @@ export function mergeStudentDay(
       slotTimes[r.end].split("-")[1]
     }`,
     startSlot: r.start,
-    activity: r.cell.activity,
+    activity: r.cell.absent
+      ? r.cell.activity.trim() || "Absent"
+      : r.cell.activity,
     service: r.cell.service,
     staffId: r.cell.staffId,
     studentId,
     needsPlan: r.cell.needsPlan,
+    ...(r.cell.absent ? { absent: true } : {}),
   }));
 }
 

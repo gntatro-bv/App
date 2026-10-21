@@ -1,5 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ABSENT_COLOR, textOn } from "../lib/colors";
+import {
+  ABSENT_COLOR,
+  RELATED,
+  RELATED_SERVICE_COLOR,
+  serviceLabel,
+  textOn,
+} from "../lib/colors";
 import { fmtTime, layoutBoard, slotLadder } from "../lib/board";
 import { MORSE_SEED } from "../lib/morseSeed";
 
@@ -114,7 +120,14 @@ export interface GridBlock {
   activity: string;
   staff?: string;
   service?: string;
+  absent?: boolean;
 }
+
+/** The pushed blocks carry the service's label, not its key, so speech,
+ * OT and PT are recognised by what they are called. */
+const RELATED_LABELS = new Set(
+  [...RELATED].map((k) => serviceLabel[k as keyof typeof serviceLabel]),
+);
 
 /** A note beside the day: a meeting, a visitor — the exceptions, which
  * belong to nobody's column. */
@@ -493,11 +506,18 @@ export function ScheduleGrid({
                           // A child who is out is blacked out across the
                           // day: what they were down for is not what is
                           // happening, and the square should say so.
+                          // A single absent block is blacked out the same
+                          // way, and related services are always orange,
+                          // as they are on the teacher's own schedule.
                           const bg = out
                             ? undefined
-                            : b.staff
-                              ? colors[b.staff]
-                              : undefined;
+                            : b.absent
+                              ? ABSENT_COLOR
+                              : b.service && RELATED_LABELS.has(b.service)
+                                ? RELATED_SERVICE_COLOR
+                                : b.staff
+                                  ? colors[b.staff]
+                                  : undefined;
                           return (
                             <div
                               key={i}
@@ -517,7 +537,7 @@ export function ScheduleGrid({
                               >
                                 {fitting ? breakable(b.activity) : b.activity}
                               </div>
-                              {(b.staff || b.service) && !out && showSub && (
+                              {(b.staff || b.service) && !out && !b.absent && showSub && (
                                 <div
                                   className={
                                     fitting

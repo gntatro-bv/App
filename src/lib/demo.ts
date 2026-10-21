@@ -645,6 +645,8 @@ function buildDemoRoom(): RoomState {
         { time: "10:00–10:30", student: "Caleb", activity: "Writing", staff: "Dana", service: "INT-R" },
         { time: "10:00–10:30", student: "Nate", activity: "OT", staff: "Priya", service: "OT" },
         { time: "12:00–12:30", student: "Ellis", activity: "Lunch bunch", staff: "Robin", service: "Extracurricular" },
+        // Out for one block, so the board's blacked-out absent look shows.
+        { time: "9:45–10:30", student: "Miles", activity: "Absent", absent: true },
       ],
       staffColors: Object.fromEntries(
         DEMO_STAFF.filter((s) => !s.isTeacher).map((s) => [s.name, s.color]),

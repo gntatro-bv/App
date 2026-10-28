@@ -481,6 +481,28 @@ beside the boxes in a card that is half of a two-column grid it showed
 readable. The e2e asserts the input is not narrower than its own
 `scrollWidth`.
 
+## The teacher sets the order of a child's goals
+
+`moveGoal` swaps a goal with its neighbour, ▲▼ on each row. The array
+order IS the "order I entered them" mode, so this is how that mode
+stops meaning "the order they happened to be typed in" — which is
+nobody's working order after the first term — and starts meaning the
+order the teacher wants to work down.
+
+Buttons rather than a drag: this list is worked on a laptop trackpad
+and on a tablet alike, and a drag that needs a steady hand is a drag
+that drops a goal somewhere nobody meant. The ends are disabled rather
+than wrapping, so one press is always one place.
+
+**The page says when the order is not being used.** `goalOrder` has
+three modes and only "entered" reads the array; on the other two the
+Data Tracker sorts by staleness or by sample count instead. A teacher
+moving goals about and watching nothing change on the page they were
+doing it for would conclude the buttons are broken, so an amber line
+names the mode that is winning and says where to change it. The
+handles stay either way — the order is still worth setting for when
+the mode goes back.
+
 ## Deleting a goal asks, and hands you the file first
 
 It is the one irreversible thing on the Students page — `removeGoal`

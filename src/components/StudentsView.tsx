@@ -108,6 +108,8 @@ function StudentCard({ student }: { student: Student }) {
   const removeGoal = usePlanStore((s) => s.removeGoal);
   const setStudentArchived = usePlanStore((s) => s.setStudentArchived);
   const moveStudent = usePlanStore((s) => s.moveStudent);
+  const moveGoal = usePlanStore((s) => s.moveGoal);
+  const goalOrder = usePlanStore((s) => s.goalOrder);
   const [showGoals, setShowGoals] = useState(false);
   const clipboard = usePlanStore((s) => s.goalClipboard);
   const copyGoal = usePlanStore((s) => s.copyGoal);
@@ -307,7 +309,25 @@ function StudentCard({ student }: { student: Student }) {
       </button>
       {showGoals && (
         <div className="mt-1 flex flex-col gap-1">
-          {student.goals.map((g) => (
+          {/* Reordering is only visible downstream while the Data
+              Tracker is on "the order I entered them". Saying so beats
+              a teacher moving goals about and watching nothing change
+              on the page they were doing it for. */}
+          {goalOrder !== "entered" && student.goals.length > 1 && (
+            <p
+              data-order-overridden
+              className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-900"
+            >
+              ▲▼ sets your own order, but the Data Tracker is sorting by{" "}
+              <b>
+                {goalOrder === "leastRecent"
+                  ? "least recently scored"
+                  : "fewest samples"}
+              </b>{" "}
+              — change that in Settings to see this order there.
+            </p>
+          )}
+          {student.goals.map((g, gi) => (
             <Fragment key={g.id}>
 <div className="rounded border border-slate-200 bg-slate-50/60 p-1">
               {/* The name gets its own line. Squeezed beside six boxes
@@ -315,6 +335,38 @@ function StudentCard({ student }: { student: Student }) {
                   name of is the one thing on this row that has to be
                   readable. */}
               <div className="flex items-center gap-1 text-xs">
+                {/* The handle. Buttons rather than a drag: this list is
+                    worked on a laptop trackpad and a tablet alike, and
+                    a drag that needs a steady hand is a drag that drops
+                    a goal somewhere nobody meant. */}
+                <div className="flex shrink-0 flex-col leading-none">
+                  <button
+                    data-goal-up={g.id}
+                    disabled={gi === 0}
+                    onClick={() => moveGoal(student.id, g.id, -1)}
+                    title="Move this goal up"
+                    className={`px-1 text-[10px] ${
+                      gi === 0
+                        ? "cursor-not-allowed text-slate-200"
+                        : "text-slate-400 hover:text-indigo-600"
+                    }`}
+                  >
+                    ▲
+                  </button>
+                  <button
+                    data-goal-down={g.id}
+                    disabled={gi === student.goals.length - 1}
+                    onClick={() => moveGoal(student.id, g.id, 1)}
+                    title="Move this goal down"
+                    className={`px-1 text-[10px] ${
+                      gi === student.goals.length - 1
+                        ? "cursor-not-allowed text-slate-200"
+                        : "text-slate-400 hover:text-indigo-600"
+                    }`}
+                  >
+                    ▼
+                  </button>
+                </div>
                 <input
                   value={g.label}
                   onChange={(e) => setGoal(g.id, { label: e.target.value })}

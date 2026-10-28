@@ -1215,7 +1215,10 @@ function TodayInput({
   };
 
   return (
-    <div className="flex flex-col rounded border border-slate-200 bg-white p-2">
+    <div
+      data-today-goal={goal.id}
+      className="flex flex-col rounded border border-slate-200 bg-white p-2"
+    >
       <label className="flex items-center gap-2">
       <span className="min-w-0 flex-1 truncate text-sm font-medium">
         {goal.label}

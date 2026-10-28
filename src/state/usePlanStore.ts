@@ -400,6 +400,14 @@ interface PlanStore extends PersistedState {
   ) => void;
   updateStudent: (id: string, patch: Partial<Omit<Student, "id">>) => void;
   addStudent: (name: string) => void;
+  /**
+   * Move one goal up (-1) or down (+1) its child's list.
+   *
+   * The array order IS the "order I entered them" mode, so this is how
+   * that mode stops meaning "the order they happened to be typed in"
+   * and starts meaning the order the teacher wants to work down.
+   */
+  moveGoal: (studentId: string, goalId: string, dir: -1 | 1) => void;
   /** Write a note onto a date — a new one, or a changed one by id. An
    * empty text removes it, because a note with nothing left in it is
    * the teacher saying they are finished with it. */
@@ -1619,6 +1627,19 @@ export const usePlanStore = create<PlanStore>()(
               : {}),
           };
         }),
+
+      moveGoal: (studentId, goalId, dir) =>
+        set((state) => ({
+          students: state.students.map((st) => {
+            if (st.id !== studentId) return st;
+            const goals = [...st.goals];
+            const from = goals.findIndex((g) => g.id === goalId);
+            const to = from + dir;
+            if (from < 0 || to < 0 || to >= goals.length) return st;
+            [goals[from], goals[to]] = [goals[to], goals[from]];
+            return { ...st, goals };
+          }),
+        })),
 
       saveScheduleNote: (date, note) =>
         set((state) => {

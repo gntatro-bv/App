@@ -31,6 +31,7 @@ import type {
   DaySchedule,
   DayKey,
   LockSkip,
+  OnTaskSession,
   ScheduleNote,
   DefaultWeek,
   Lesson,
@@ -408,6 +409,16 @@ interface PlanStore extends PersistedState {
    * and starts meaning the order the teacher wants to work down.
    */
   moveGoal: (studentId: string, goalId: string, dir: -1 | 1) => void;
+  /** File a finished on-task observation against a child. */
+  addOnTaskSession: (studentId: string, session: OnTaskSession) => void;
+  /** Change what a saved observation says — its activity or its note.
+   * The clocks themselves are not editable: they were measured. */
+  updateOnTaskSession: (
+    studentId: string,
+    id: string,
+    patch: Partial<Pick<OnTaskSession, "activity" | "note">>,
+  ) => void;
+  removeOnTaskSession: (studentId: string, id: string) => void;
   /** Write a note onto a date — a new one, or a changed one by id. An
    * empty text removes it, because a note with nothing left in it is
    * the teacher saying they are finished with it. */
@@ -1627,6 +1638,38 @@ export const usePlanStore = create<PlanStore>()(
               : {}),
           };
         }),
+
+      addOnTaskSession: (studentId, session) =>
+        set((state) => ({
+          students: state.students.map((st) =>
+            st.id === studentId
+              ? { ...st, onTask: [...(st.onTask ?? []), session] }
+              : st,
+          ),
+        })),
+
+      updateOnTaskSession: (studentId, id, patch) =>
+        set((state) => ({
+          students: state.students.map((st) =>
+            st.id === studentId
+              ? {
+                  ...st,
+                  onTask: (st.onTask ?? []).map((o) =>
+                    o.id === id ? { ...o, ...patch } : o,
+                  ),
+                }
+              : st,
+          ),
+        })),
+
+      removeOnTaskSession: (studentId, id) =>
+        set((state) => ({
+          students: state.students.map((st) =>
+            st.id === studentId
+              ? { ...st, onTask: (st.onTask ?? []).filter((o) => o.id !== id) }
+              : st,
+          ),
+        })),
 
       moveGoal: (studentId, goalId, dir) =>
         set((state) => ({

@@ -8,6 +8,17 @@ import { recentSamples, sortGoals } from "../lib/goalOrder";
 import { rubricPoints, type RubricPoint } from "../lib/rubrics";
 import { formatDate, sessionDays } from "../lib/scheduling";
 import {
+  asMinutes,
+  elapsed,
+  emptyRun,
+  fmtClock,
+  pctOnTask,
+  remaining,
+  switchTo,
+  type OnTaskRun,
+} from "../lib/onTask";
+import { uid } from "../lib/defaults";
+import {
   MIRROR_NAME,
   insertEntries,
   isSealed,
@@ -103,6 +114,7 @@ export function DataDashboard() {
         {students.map((st) => (
           <button
             key={st.id}
+            data-student-tab={st.id}
             onClick={() => setStudentId(st.id)}
             className={`rounded-full border px-3 py-1.5 text-sm font-medium ${
               st.id === studentId
@@ -704,6 +716,10 @@ function StudentData({ student }: { student: Student }) {
 
       <TodayEntry student={student} today={today} />
 
+      {student.onTaskEnabled && (
+        <OnTaskPanel student={student} today={today} />
+      )}
+
       <PtPanel student={student} today={today} />
 
       <MissedServices student={student} today={today} />
@@ -779,6 +795,295 @@ function StudentData({ student }: { student: Student }) {
         the term hasn't started yet, only today shows.)
       </p>
     </>
+  );
+}
+
+/**
+ * The on-task timer: a chess clock for one child, on one activity.
+ *
+ * Two big buttons and only one of them runs. Tapping "Off task" hands
+ * the time over the way a chess clock hands over the move, Pause stops
+ * both, and 📣 counts a prompt as it happens. It is its own record
+ * rather than a goal: a percentage of a ten-minute window is not the
+ * same kind of number as a percentage of trials, and pretending it is
+ * would put it on a parent report under a criterion nobody wrote.
+ *
+ * The buttons are the size they are on purpose. This is used while
+ * watching a child, not while looking at the screen, and a target you
+ * have to aim at is a target that gets missed on the tap that mattered.
+ */
+function OnTaskPanel({ student, today }: { student: Student; today: string }) {
+  const addOnTaskSession = usePlanStore((s) => s.addOnTaskSession);
+  const removeOnTaskSession = usePlanStore((s) => s.removeOnTaskSession);
+  const [run, setRun] = useState<OnTaskRun>(emptyRun);
+  const [prompts, setPrompts] = useState(0);
+  const [activity, setActivity] = useState("");
+  const [note, setNote] = useState("");
+  /** Minutes in the box; "" is the open-ended run. */
+  const [windowMin, setWindowMin] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const [rang, setRang] = useState(false);
+
+  const started = run.running !== null || run.on > 0 || run.off > 0;
+  const targetSec = windowMin.trim() ? Math.max(1, Number(windowMin) || 0) * 60 : null;
+  const live = elapsed(run, now);
+  const left = remaining(run, targetSec, now);
+  const pct = pctOnTask(live.on, live.off);
+
+  // Half-second ticks while something runs. The reading is always now
+  // minus the start, so a throttled tab loses nothing but smoothness.
+  useEffect(() => {
+    if (run.running === null) return;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [run.running]);
+
+  // A set window stops itself and says so out loud, because the whole
+  // point of setting one is that you are watching the child.
+  useEffect(() => {
+    if (left !== 0 || !started || rang) return;
+    setRun((r) => switchTo(r, null, Date.now()));
+    setRang(true);
+    try {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.4);
+    } catch {
+      /* a browser that will not make a sound still stops the clock */
+    }
+  }, [left, started, rang]);
+
+  const hand = (side: "on" | "off" | null) => {
+    const t = Date.now();
+    setRun((r) => switchTo(r, side, t));
+    setNow(t);
+  };
+
+  const reset = () => {
+    setRun(emptyRun());
+    setPrompts(0);
+    setActivity("");
+    setNote("");
+    setRang(false);
+  };
+
+  const finish = () => {
+    const end = switchTo(run, null, Date.now());
+    if (end.on + end.off <= 0) return reset();
+    addOnTaskSession(student.id, {
+      id: uid(),
+      date: today,
+      at: new Date().toISOString(),
+      on: end.on,
+      off: end.off,
+      prompts,
+      ...(targetSec ? { target: targetSec } : {}),
+      ...(activity.trim() ? { activity: activity.trim() } : {}),
+      ...(note.trim() ? { note: note.trim() } : {}),
+    });
+    reset();
+  };
+
+  const sessions = [...(student.onTask ?? [])].reverse();
+
+  return (
+    <section
+      data-ontask-panel
+      className="mb-4 rounded-lg border border-teal-200 bg-teal-50/50 p-3"
+    >
+      <h2 className="mb-2 text-sm font-bold text-slate-800">
+        ⏱ Time on task — {student.name}
+      </h2>
+
+      {/* What was set before it starts; what it is measuring after. */}
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+        <input
+          data-ontask-activity
+          value={activity}
+          onChange={(e) => setActivity(e.target.value)}
+          placeholder="What they were doing (optional)"
+          className="w-52 rounded border border-slate-300 px-2 py-1.5"
+        />
+        <label className="flex items-center gap-1 font-medium text-slate-700">
+          Run for
+          <input
+            data-ontask-minutes
+            type="number"
+            min={1}
+            value={windowMin}
+            disabled={started}
+            onChange={(e) => setWindowMin(e.target.value)}
+            placeholder="—"
+            className="w-16 rounded border border-slate-300 px-1 py-1.5 text-right tabular-nums disabled:bg-slate-100"
+          />
+          min
+        </label>
+        <span className="text-slate-500">
+          {/* An empty box is the open-ended run, and says so rather than
+              leaving the teacher to find out by pressing something. */}
+          {targetSec
+            ? "it stops itself and beeps"
+            : "leave empty to run until you stop it"}
+        </span>
+      </div>
+
+      {/* The two clocks. Whichever is running is the lit one. */}
+      <div className="grid grid-cols-2 gap-2">
+        {(
+          [
+            ["on", "On task", "emerald"],
+            ["off", "Off task", "amber"],
+          ] as const
+        ).map(([side, label, tone]) => {
+          const hot = run.running === side;
+          return (
+            <button
+              key={side}
+              data-ontask-side={side}
+              onClick={() => hand(side)}
+              className={`rounded-lg border-2 p-3 text-center transition ${
+                hot
+                  ? tone === "emerald"
+                    ? "border-emerald-600 bg-emerald-500 text-white shadow-lg"
+                    : "border-amber-600 bg-amber-500 text-white shadow-lg"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <span className="block text-xs font-semibold uppercase tracking-wide">
+                {label}
+              </span>
+              <span
+                data-ontask-clock={side}
+                className="block text-3xl font-bold tabular-nums"
+              >
+                {fmtClock(side === "on" ? live.on : live.off)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button
+          data-ontask-pause
+          onClick={() => hand(null)}
+          disabled={run.running === null}
+          className={`rounded border px-3 py-2 text-sm font-medium ${
+            run.running === null
+              ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+              : "border-slate-400 bg-white text-slate-700 hover:bg-slate-100"
+          }`}
+        >
+          ⏸ Pause
+        </button>
+        <button
+          data-ontask-prompt
+          onClick={() => setPrompts((n) => n + 1)}
+          className="rounded border-2 border-indigo-400 bg-white px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50"
+        >
+          📣 Prompt <span data-ontask-prompts className="tabular-nums">{prompts}</span>
+        </button>
+        {prompts > 0 && (
+          <button
+            data-ontask-unprompt
+            onClick={() => setPrompts((n) => Math.max(0, n - 1))}
+            title="One too many"
+            className="rounded border border-slate-300 bg-white px-2 py-2 text-xs text-slate-600 hover:bg-slate-100"
+          >
+            ↶
+          </button>
+        )}
+
+        <span className="ml-auto flex items-center gap-3 text-sm">
+          {left !== null && (
+            <span data-ontask-left className="font-semibold tabular-nums text-slate-700">
+              {left === 0 ? "time" : `${fmtClock(left)} left`}
+            </span>
+          )}
+          <span data-ontask-pct className="text-base font-bold text-teal-800">
+            {pct === null ? "—" : `${pct}% on task`}
+          </span>
+        </span>
+      </div>
+
+      {started && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            data-ontask-note
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Note (optional)"
+            className="w-64 rounded border border-slate-300 px-2 py-1.5 text-xs"
+          />
+          <button
+            data-ontask-save
+            onClick={finish}
+            className="rounded bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800"
+          >
+            Save this observation
+          </button>
+          <button
+            data-ontask-discard
+            onClick={() => {
+              if (confirm("Throw this observation away?")) reset();
+            }}
+            className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+          >
+            Discard
+          </button>
+        </div>
+      )}
+
+      {sessions.length > 0 && (
+        <div className="mt-3 border-t border-teal-200 pt-2">
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Earlier observations
+          </div>
+          <div className="flex flex-col gap-1">
+            {sessions.slice(0, 8).map((o) => (
+              <div
+                key={o.id}
+                data-ontask-row={o.id}
+                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded border border-slate-200 bg-white px-2 py-1 text-xs"
+              >
+                <span className="font-semibold tabular-nums text-teal-800">
+                  {pctOnTask(o.on, o.off) ?? 0}%
+                </span>
+                <span className="font-medium">{formatDate(o.date)}</span>
+                {o.activity && <span className="text-slate-600">{o.activity}</span>}
+                <span className="text-slate-500 tabular-nums">
+                  {asMinutes(o.on)} on · {asMinutes(o.off)} off
+                  {o.prompts > 0 ? ` · ${o.prompts} prompt${o.prompts === 1 ? "" : "s"}` : ""}
+                </span>
+                {o.note && <span className="italic text-slate-500">“{o.note}”</span>}
+                <button
+                  data-ontask-remove={o.id}
+                  onClick={() => {
+                    if (confirm(`Remove this observation from ${formatDate(o.date)}?`))
+                      removeOnTaskSession(student.id, o.id);
+                  }}
+                  className="ml-auto px-1 font-bold text-rose-500 hover:text-rose-700"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          {sessions.length > 8 && (
+            <p className="mt-1 text-[11px] text-slate-500">
+              Showing the last 8 of {sessions.length}.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

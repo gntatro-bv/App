@@ -1,4 +1,4 @@
-import type { DayKey, MasterSchedule, MissedService, Student } from "../types";
+import type { DayKey, MasterSchedule, MissedService, OnTaskSession, Student } from "../types";
 import { DAYS } from "../types";
 import { seedCalendar } from "./calendarSeed";
 import { seedMasterSchedule, seedStudents } from "./morseSeed";
@@ -176,6 +176,14 @@ function demoStudents(): Student[] {
       fullName: name,
       teacher: GEN_ED[st.id],
       iepDate: iso(addDays(today, -120 - idx * 9)),
+      // Two of the invented children are watched for attention, with a
+      // fortnight of observations behind them — a panel with an empty
+      // history demonstrates a stopwatch, not the tool.
+      onTaskEnabled: idx === 1 || idx === 4,
+      onTask:
+        idx === 1 || idx === 4
+          ? demoOnTask(st.id, today, idx)
+          : undefined,
       data: {},
       dataTrials: {},
       dataNotes: {},
@@ -397,6 +405,37 @@ function withRoutines(students: Student[]): Student[] {
 }
 
 /** The seeded grid, plus a few pull-out blocks so related services show. */
+/**
+ * A fortnight of on-task observations, climbing a little, with the
+ * prompts coming down as they do — which is the shape a teacher is
+ * watching for and the reason to keep the two on one record.
+ */
+function demoOnTask(id: string, today: Date, seed: number): OnTaskSession[] {
+  const out: OnTaskSession[] = [];
+  const days = weekdaysBetween(addDays(today, -13), today);
+  days.forEach((d, i) => {
+    // Not every day: an observation is a thing the teacher sat down to
+    // do, and a solid run of them reads as a log, not a caseload.
+    if ((i + seed) % 3 === 1) return;
+    const base = 52 + i * 2.2 + ((i * 7 + seed * 13) % 11) - 5;
+    const pct = Math.max(25, Math.min(95, Math.round(base)));
+    const total = 600;
+    const on = Math.round((total * pct) / 100);
+    out.push({
+      id: `${id}-ot-${i}`,
+      date: d,
+      at: `${d}T10:${String(10 + (i % 40)).padStart(2, "0")}:00.000Z`,
+      on,
+      off: total - on,
+      prompts: Math.max(0, 6 - Math.floor(i / 2) + ((i + seed) % 2)),
+      target: total,
+      activity: ["Independent math", "Writing", "Silent reading"][i % 3],
+      ...(i === 4 ? { note: "Moved seats halfway — settled after." } : {}),
+    });
+  });
+  return out;
+}
+
 function demoSchedule(): MasterSchedule {
   const grid = seedMasterSchedule();
   const put = (

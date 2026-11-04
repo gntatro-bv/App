@@ -668,6 +668,22 @@ function StudentCard({ student }: { student: Student }) {
         </div>
       )}
 
+      {/* Off by default. It is a tool for the children being watched
+          for attention, and a timer on every card is a timer nobody
+          reads. */}
+      <label className="mt-2 flex items-center gap-2 text-xs font-medium">
+        <input
+          type="checkbox"
+          data-ontask-enable={student.id}
+          checked={!!student.onTaskEnabled}
+          onChange={(e) =>
+            updateStudent(student.id, { onTaskEnabled: e.target.checked })
+          }
+          className="h-4 w-4 accent-teal-600"
+        />
+        ⏱ Time on task — a timer on my Data Tracker for this child
+      </label>
+
       {THERAPIES.map(({ key, label, icon }) => {
         const { enabled, items = [] } = therapyOf(student, key);
         return (

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node tests/scheduleCheck.test.mjs && node tests/literacyQueue.test.mjs && node tests/literacyWords.test.mjs && node tests/assessmentCoverage.test.mjs && node tests/rubrics.test.mjs && node tests/goalExport.test.mjs && node tests/schoolDaysPdf.test.mjs && node tests/sealedSync.test.mjs",
+    "test": "node tests/scheduleCheck.test.mjs && node tests/literacyQueue.test.mjs && node tests/literacyWords.test.mjs && node tests/assessmentCoverage.test.mjs && node tests/rubrics.test.mjs && node tests/goalExport.test.mjs && node tests/schoolDaysPdf.test.mjs && node tests/sealedSync.test.mjs && node tests/onTask.test.mjs",
     "e2e": "for f in tests/*-e2e.mjs; do echo \"== $f\"; node \"$f\" || exit 1; done"
   },
   "dependencies": {

@@ -117,6 +117,33 @@ export interface ScheduleNote {
   staffIds?: string[];
 }
 
+/**
+ * One finished run of the on-task timer.
+ *
+ * Deliberately NOT a goal: it is its own record with its own history,
+ * so it does not need a criterion, does not land on the parent report,
+ * and does not have to pretend a percentage of a ten-minute window is
+ * the same kind of number as a percentage of trials.
+ */
+export interface OnTaskSession {
+  id: string;
+  /** The school day it was run on. */
+  date: string;
+  /** ISO timestamp it was saved, so two runs on one day keep order. */
+  at: string;
+  /** Seconds on task and off task. Paused time is in neither, so these
+   * two are the whole of what was watched. */
+  on: number;
+  off: number;
+  /** Times the child had to be prompted during it. */
+  prompts: number;
+  /** The window that was set, in seconds; absent when it ran open. */
+  target?: number;
+  /** What was happening — "independent math", "carpet time". */
+  activity?: string;
+  note?: string;
+}
+
 /** One row of a rubric — the thing a rater gives a level to. */
 export interface RubricCategory {
   id: string;
@@ -317,6 +344,12 @@ export interface Student {
   iepDate?: string;
   /** Hidden from the active roster, schedule, and para page; data kept. */
   archived?: boolean;
+  /** Show the on-task timer on this child's Data Tracker. Off by
+   * default: it is a tool for the children being watched for it, and a
+   * panel on every card is a panel nobody reads. */
+  onTaskEnabled?: boolean;
+  /** Finished on-task observations, newest last. */
+  onTask?: OnTaskSession[];
   /** Required IEP service minutes per week. */
   targets: Record<Service, number>;
   /** IEP goal definitions — used by data logging. */

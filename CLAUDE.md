@@ -606,6 +606,46 @@ Merging is a second press. The panel says in bold that it reads one
 date only, cannot change another day, and never removes anything —
 because that was the fear, and the fear was the bug.
 
+## The on-task timer is a chess clock
+
+Two big buttons and only one of them runs: tap "Off task" and the time
+is handed over the way a chess clock hands over the move. Pause stops
+both. `src/lib/onTask.ts` holds the whole of the arithmetic, which is
+why it can be unit-tested without a browser.
+
+- **Paused time counts as NEITHER.** A fire drill in the middle of an
+  observation is not off task, and letting it land in either column
+  would quietly change the one number the tool exists to report. The
+  percentage is on over on-plus-off, so a pause cannot move it.
+- **The reading is `now` minus the start, never a tick count.** A
+  counter adding a second per tick loses time the moment the tab is
+  backgrounded — browsers throttle that interval to once a minute or
+  stop it — and an observation that quietly under-reports is worse
+  than one that will not run. Banked seconds and the running clock's
+  start time are kept apart for the same reason.
+- **Tapping the side already running is a no-op, not a stop.** These
+  are pressed while watching a child, not the screen; a double-tap
+  must not silently end the observation.
+- **A set window counts the WHOLE observation down** — on plus off —
+  because what was set is "watch this child for ten minutes", not
+  "collect ten minutes of work". It stops itself and beeps, since the
+  point of setting one is that you are not looking at the screen. The
+  minutes box locks once it is running, or the window could move under
+  the observation.
+- **It is its own record, not a goal.** A percentage of a ten-minute
+  window is not the same kind of number as a percentage of trials, and
+  making it a goal would put it on a parent report under a criterion
+  nobody wrote. `OnTaskSession` lives on the student, with the prompt
+  count on the SAME record as the percentage, because the two are read
+  together — prompts coming down as the percentage goes up is the
+  shape a teacher is watching for.
+- **Off by default** (`onTaskEnabled`, ticked on the Students card). It
+  is a tool for the children being watched for attention; a timer on
+  every card is a timer nobody reads.
+- The demo gives two children a fortnight of observations, climbing
+  with the prompts falling, and deliberately skips days — a panel with
+  an empty history demonstrates a stopwatch, not the tool.
+
 ## Notes are written on both sides now
 
 A para has always been able to put a line beside a score — "refused

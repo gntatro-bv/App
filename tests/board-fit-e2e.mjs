@@ -40,7 +40,7 @@ const bigRoom = {
   },
 };
 
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const browser = await chromium.launch();
 
 /** Open the board, optionally replacing the demo room first. */
 async function openBoard(width, height, room) {

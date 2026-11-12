@@ -107,9 +107,14 @@ export interface PersistedState extends LitState {
   templates: LessonTemplate[];
   staff: StaffMember[];
   scheduleOverrides: ScheduleOverrides;
-  /** Notes beside the day, per date: dateISO → notes. Dates only — a
-   * note is the exception to the week, not part of it. */
+  /** Notes beside the day, per date: dateISO → notes. The exceptions
+   * — this Thursday, not every Thursday. */
   scheduleNotes: Record<string, ScheduleNote[]>;
+  /** Notes that happen EVERY week, per weekday. The standing ones: a
+   * Wednesday staff meeting, Friday assembly. They show on their
+   * weekday in the default week and on every real date that falls on
+   * it. */
+  weekNotes: Partial<Record<DayKey, ScheduleNote[]>>;
   /** Saved test schedules ("what if" copies of the week). */
   scenarios: Scenario[];
   /** Which test schedule is being edited, or null for the real one. */
@@ -424,6 +429,9 @@ interface PlanStore extends PersistedState {
    * the teacher saying they are finished with it. */
   saveScheduleNote: (date: string, note: ScheduleNote) => void;
   removeScheduleNote: (date: string, id: string) => void;
+  /** The same, for a note that happens every week on that weekday. */
+  saveWeekNote: (day: DayKey, note: ScheduleNote) => void;
+  removeWeekNote: (day: DayKey, id: string) => void;
   removeStudent: (id: string) => void;
   /**
    * Delete a goal and the scores under it.
@@ -790,6 +798,7 @@ export const usePlanStore = create<PlanStore>()(
       staff: seedStaff(),
       scheduleOverrides: {},
       scheduleNotes: {},
+      weekNotes: {},
       scenarios: [],
       activeScenarioId: null,
       parkedSchedule: null,
@@ -1699,6 +1708,31 @@ export const usePlanStore = create<PlanStore>()(
           return { scheduleNotes: { ...state.scheduleNotes, [date]: next } };
         }),
 
+      saveWeekNote: (day, note) =>
+        set((state) => {
+          const list = state.weekNotes[day] ?? [];
+          const text = note.text.trim();
+          const kept = list.filter((n) => n.id !== note.id);
+          const next = text
+            ? [...kept, { ...note, text }].sort((a, b) => a.from - b.from)
+            : kept;
+          if (!next.length) {
+            const { [day]: _gone, ...rest } = state.weekNotes;
+            return { weekNotes: rest };
+          }
+          return { weekNotes: { ...state.weekNotes, [day]: next } };
+        }),
+
+      removeWeekNote: (day, id) =>
+        set((state) => {
+          const next = (state.weekNotes[day] ?? []).filter((n) => n.id !== id);
+          if (!next.length) {
+            const { [day]: _gone, ...rest } = state.weekNotes;
+            return { weekNotes: rest };
+          }
+          return { weekNotes: { ...state.weekNotes, [day]: next } };
+        }),
+
       removeScheduleNote: (date, id) =>
         set((state) => {
           const next = (state.scheduleNotes[date] ?? []).filter(
@@ -2535,6 +2569,7 @@ export const usePlanStore = create<PlanStore>()(
         staff: state.staff,
         scheduleOverrides: state.scheduleOverrides,
         scheduleNotes: state.scheduleNotes,
+        weekNotes: state.weekNotes,
         scenarios: state.scenarios,
         activeScenarioId: state.activeScenarioId,
         parkedSchedule: state.parkedSchedule,

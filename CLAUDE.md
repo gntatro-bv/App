@@ -171,39 +171,61 @@ Two props separate the wall from the phone:
   header taller than the schedule beneath it. It never goes below the
   body text, whatever the arithmetic says.
 
-## The Notes column is the day's exceptions
+## The Notes column: what always happens, and what happened once
 
 A meeting is not a child's lesson and does not belong in anybody's
 column, so it gets one of its own: last on the Program Schedule, and
 on the board between the last child and the right-hand clock.
 
-- **A note is on a DATE, never on the default week.** An IEP meeting
-  next Thursday must not come back every Thursday after that; a
-  standing commitment is a block on somebody's column. The default
-  week's Notes column is therefore one merged cell saying so, rather
-  than 28 cells that could not be saved anywhere.
-- **A note is a RANGE, not a slot.** `ScheduleNote` carries `from`/`to`
-  and draws as one merged cell, because a meeting is three quarters of
-  an hour and typing the same words into four cells is not a thing
-  anybody does twice. The editor asks "until", not "how long" — the
-  teacher knows it ends at eleven, not that it is three slots.
+**Two kinds, and the weekday joins them.** A note on the DEFAULT WEEK
+(`weekNotes`, keyed by `DayKey`) happens every week on that weekday —
+the Wednesday staff meeting, the Friday assembly. A note on a DATE
+(`scheduleNotes`) is the exception: this Thursday, not every Thursday.
+A real Wednesday shows both, the standing one in blue with a ↻ and the
+date's own in amber.
+
+- **Where they overlap, the DATE wins.** A note written on one
+  Wednesday is the teacher saying what happens *instead* this week, and
+  drawing the standing one over the top would hide the very thing that
+  was worth writing down. `noteAt` lays the standing ones first and the
+  dated ones second, then re-marks each note's first surviving slot —
+  without that a half-covered standing note still claims its old
+  rowspan and draws over the exception.
+- **The marker is not colour alone.** On a real Wednesday the two sit
+  in the same column and "is this every week?" is the question being
+  asked, so a standing note carries ↻ as well as its own colour.
+- **The editor asks "when" only where there are two answers.** On the
+  default week every note is standing by definition, so it says so
+  rather than offering a choice with one option.
+- **Switching a note between the two MOVES it** (`saveNote`). Saving it
+  into the other list without taking it out of the first would show it
+  twice on the day it was changed, and removing one would leave the
+  other behind.
+- **A note is a RANGE, not a slot**, and draws as one merged cell: a
+  meeting is three quarters of an hour and typing the same words into
+  four cells is not a thing anybody does twice. The editor asks
+  "until", not "how long" — the teacher knows it ends at eleven, not
+  that it is three slots.
 - **Staff, not students** (`PersonMultiChips`, several at once). A
-  block is COVERED by somebody; a meeting HAS people in it, and the
-  case this was written for is plural.
+  block is COVERED by somebody; a meeting HAS people in it.
 - **Nothing reads a note.** `runChecks` does not treat it as a place to
   be, so an adult in a meeting and on a block at once is not flagged.
-  It is a reminder, and the moment it starts constraining the schedule
-  it is a block in disguise.
-- **Only TODAY's notes are pushed**, resolved to staff NAMES — a linked
-  screen has no staff list to look an id up in. A board showing next
-  Thursday's meeting all week is worse than showing none, and the row
-  is polled all day, so this adds bytes in the tens.
-- **No notes, no column.** It appears on the board only when the day
-  has one. An empty column every day is wall width spent on nothing.
+  It is a reminder, and the moment it constrains the schedule it is a
+  block in disguise.
+- **The push merges both for TODAY ONLY**, resolved to staff NAMES,
+  with the same date-wins rule — a board cannot work out which
+  weekday's standing notes apply, and it is told what happens today
+  rather than how each line got on the list.
+- **No notes, no column** on the board. An empty column every day is
+  wall width spent on nothing.
 - The board lays the notes out in the **same `layoutBoard` call** as
   the blocks, under a `NOTES_COL` key, because the ladder is clipped to
   the part of the day the blocks reach — a second call would build its
-  own rows and the notes would line up with nothing.
+  own rows and the notes would line up with nothing. A standing note
+  late in the day therefore LENGTHENS the board, which can cost every
+  cell its second line; that is the right call on a wall and the wrong
+  one for a test about whether staff names travelled, so that suite
+  gives the board a tall viewport.
 
 ## A locked cell is settled, and nothing argues with it
 
@@ -798,7 +820,14 @@ version of the same check.
 ## Verify by driving the app
 
 Changes get checked with Playwright against `npm run preview`, not by
-reasoning about the diff. Browsers are at `/opt/pw-browsers/`.
+reasoning about the diff.
+
+**No suite names the browser's path.** `PLAYWRIGHT_BROWSERS_PATH` is
+set in the container and `chromium.launch()` resolves it, so a plain
+launch is the portable one. Every suite used to hardcode
+`/opt/pw-browsers/chromium-1194/chrome-linux/chrome`, and the day the
+image moved to 1243 — under `chrome-linux64`, at that — all 25 failed
+at once on a path, not on anything they were testing.
 
 Two traps that have each cost a debugging session:
 

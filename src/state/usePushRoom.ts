@@ -11,7 +11,7 @@ import {
 } from "../lib/sync";
 import { absentIdsOn } from "../lib/absences";
 import { todayISO } from "../lib/days";
-import { effectiveDaySchedule, mergeStudentDay } from "../lib/scheduling";
+import { dayKeyOf, effectiveDaySchedule, mergeStudentDay } from "../lib/scheduling";
 import { serviceLabel } from "../lib/colors";
 import { recentSamples } from "../lib/goalOrder";
 import { MORSE_SEED } from "../lib/morseSeed";
@@ -69,6 +69,7 @@ export function usePushRoom() {
   const specialsGrid = usePlanStore((s) => s.specialsGrid);
   const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
   const scheduleNotes = usePlanStore((s) => s.scheduleNotes);
+  const weekNotes = usePlanStore((s) => s.weekNotes);
 
   /** Today's schedule (its per-date override if one exists, else the
    * default weekday), names resolved, tagged with today's date. */
@@ -108,20 +109,39 @@ export function usePushRoom() {
     }
     blocks.sort((a, b) => a.startSlot - b.startSlot);
     const staffColors = Object.fromEntries(staff.map((s) => [s.name, s.color]));
-    // Only today's. A note is per date, and a board showing next
-    // Thursday's meeting all week is worse than showing none.
-    const notes = (scheduleNotes[date] ?? []).map((n) => ({
-      time: `${fmtTime(slotRange(n.from)[0])}-${fmtTime(slotRange(n.to)[1])}`,
-      text: n.text,
-      who: (n.staffIds ?? []).map(nameOfStaff).filter(Boolean) as string[],
-    }));
+    // Only today's, from both lists: the standing note for today's
+    // weekday and whatever was written on today's date. A board showing
+    // next Thursday's meeting all week is worse than showing none.
+    //
+    // Where the two overlap the DATE wins, the way the grid draws it —
+    // a note on one Wednesday is the teacher saying what happens
+    // instead this week.
+    const weekday = dayKeyOf(date);
+    const standing = weekday ? (weekNotes[weekday] ?? []) : [];
+    const dated = scheduleNotes[date] ?? [];
+    const taken = new Set<number>();
+    for (const n of dated)
+      for (let i = n.from; i <= n.to; i++) taken.add(i);
+    const notes = [
+      ...standing.filter((n) => {
+        for (let i = n.from; i <= n.to; i++) if (taken.has(i)) return false;
+        return true;
+      }),
+      ...dated,
+    ]
+      .sort((a, b) => a.from - b.from)
+      .map((n) => ({
+        time: `${fmtTime(slotRange(n.from)[0])}-${fmtTime(slotRange(n.to)[1])}`,
+        text: n.text,
+        who: (n.staffIds ?? []).map(nameOfStaff).filter(Boolean) as string[],
+      }));
     return {
       date,
       blocks: blocks.map(({ startSlot: _s, ...rest }) => rest),
       staffColors,
       ...(notes.length ? { notes } : {}),
     };
-  }, [masterSchedule, scheduleNotes, scheduleOverrides, specialsDayByDate, specialsGrid, staff, students]);
+  }, [masterSchedule, scheduleNotes, scheduleOverrides, specialsDayByDate, specialsGrid, staff, students, weekNotes]);
 
   const buildRoomState = useCallback(
     (pinFallback = ""): RoomState => {

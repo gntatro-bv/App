@@ -34,7 +34,7 @@ const state = {
   plans: [], buses: [],
 };
 
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1300, height: 1100 } });
 await ctx.clock.install({ time: new Date("2026-11-04T09:00:00") });
 const page = await ctx.newPage();

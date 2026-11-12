@@ -8,20 +8,22 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ FAIL: " + m); } };
 
 /**
- * The Notes column: the day's exceptions, beside the children.
+ * The Notes column, beside the children.
  *
  * A meeting is not a child's lesson and does not belong in anybody's
  * column, so it gets a column of its own — after the last child and
  * before the right-hand clock on the board. It is written on the
  * Program Schedule and read on the wall.
  *
- * Notes live on a DATE and never on the default week: an IEP meeting
- * next Thursday must not come back every Thursday after that.
+ * Two kinds. A note on the DEFAULT WEEK happens every week on that
+ * weekday — the Wednesday staff meeting. A note on a DATE is the
+ * exception: this Thursday, not every Thursday. A real Wednesday shows
+ * both, and where they overlap the date wins.
  */
 const TODAY = "2026-09-16"; // a Wednesday
 const T = { sped: 0, genEd: 0, genEdNS: 0, speech: 0, ot: 0, pt: 0, extra: 0 };
 
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1500, height: 1000 } });
 const db = fakeSupabase(ctx, { host: HOST });
 await ctx.clock.install({ time: new Date(`${TODAY}T09:30:00`) });
@@ -60,6 +62,9 @@ await page.addInitScript(([host, room, keys]) => {
 const stored = () =>
   page.evaluate(() =>
     JSON.parse(localStorage.getItem("lesson-plan-app")).state.scheduleNotes);
+const weekly = () =>
+  page.evaluate(() =>
+    JSON.parse(localStorage.getItem("lesson-plan-app")).state.weekNotes);
 
 await page.goto(`${BASE}#/schedule`);
 await page.waitForTimeout(1500);
@@ -71,22 +76,48 @@ console.log("— The column is there, after the last child —");
      `Notes is the last column, past the children (${heads.map(h => h.split("\n")[0]).join(" | ")})`);
 }
 
-console.log("— On the default week it says where notes live —");
+console.log("— The default week takes the standing ones —");
+await page.locator('[data-day-tab="wed"]').click();
+await page.waitForTimeout(400);
+ok(await page.locator("[data-note-cell]").count() === 28,
+   "every slot offers a cell on the default week too");
+await page.locator('[data-note-cell="24"]').click();
+await page.waitForTimeout(400);
+ok(/Every Wednesday/i.test(await page.locator("[data-note-editor]").innerText()),
+   "and the editor says so, because there is no other answer here");
+ok(await page.locator("[data-note-every]").count() === 0,
+   "so it does not ask — a choice with one answer is not a choice");
+await page.locator("[data-note-text]").fill("Staff meeting");
+await page.locator("[data-note-until]").selectOption({ index: 2 });
+await page.locator('[data-note-who="p1"]').click();
+await page.locator("[data-note-save]").click();
+await page.waitForTimeout(600);
 {
-  const text = await page.locator("[data-schedule-grid] tbody").innerText();
-  ok(/specific date/i.test(text),
-     "the column explains itself rather than offering cells that save nowhere");
-  ok(await page.locator("[data-note-cell]").count() === 0,
-     "and there is nothing to click");
+  const w = await weekly();
+  ok(w.wed?.length === 1, "it is filed against the weekday, not a date");
+  ok(w.wed[0].from === 24 && w.wed[0].to === 26, "with the slots it covers");
+  ok(Object.keys(await stored()).length === 0, "and no date gained a note");
 }
+ok(await page.locator('[data-note-every="1"]').count() === 1,
+   "the cell is marked as a standing one");
+
+console.log("— And only on its own weekday —");
+await page.locator('[data-day-tab="thu"]').click();
+await page.waitForTimeout(400);
+ok(await page.locator("[data-note-id]").count() === 0,
+   "Thursday is clean — a Wednesday meeting is not every day");
+await page.locator('[data-day-tab="mon"]').click();
+await page.waitForTimeout(400);
 
 console.log("— On a date, a note can be written —");
 await page.locator('button:text-is("Specific date")').click();
 await page.waitForTimeout(500);
 await page.locator('input[type="date"]').fill(TODAY);
 await page.waitForTimeout(600);
-ok(await page.locator("[data-note-cell]").count() === 28,
-   "every slot offers a note cell");
+ok(await page.locator("[data-note-cell]").count() === 26,
+   "every free slot offers a note cell, the standing one taking three of them");
+ok(await page.locator('[data-note-every="1"]').count() === 1,
+   "and the Wednesday staff meeting already shows, because this date IS a Wednesday");
 await page.locator('[data-note-cell="4"]').click();
 await page.waitForTimeout(400);
 ok(await page.locator("[data-note-editor]").count() === 1, "clicking one opens the editor");
@@ -109,15 +140,16 @@ await page.waitForTimeout(600);
 console.log("— It is one merged cell, not four —");
 {
   const cells = page.locator("[data-note-id]");
-  ok(await cells.count() === 1, "one cell for the whole meeting");
+  ok(await cells.count() === 2, "the date's own note and the standing one");
   ok(await cells.first().getAttribute("rowspan") === "4", "spanning its four slots");
   const text = await cells.first().innerText();
   ok(/IEP meeting/.test(text), "showing the words");
+  ok(!/↻/.test(text), "with no ↻ — this one is not a standing note");
   // innerText applies text-transform, and the names are set in small
   // caps on this cell — so compare case-insensitively.
   ok(/dee/i.test(text) && /rae/i.test(text), "and naming who is in it");
-  ok(await page.locator("[data-note-cell]").count() === 25,
-     "the slots it covers stop offering empty cells (28 − 4 + 1 clickable)");
+  ok(await page.locator("[data-note-cell]").count() === 23,
+     "the slots the two of them cover stop offering empty cells");
 }
 
 console.log("— A note belongs to its date and no other —");
@@ -157,7 +189,10 @@ await page.locator('button:text-is("Specific date")').click();
 await page.waitForTimeout(400);
 await page.locator('input[type="date"]').fill(TODAY);
 await page.waitForTimeout(600);
-ok(await page.locator("[data-note-id]").count() === 1, "still there after a reload");
+ok(await page.locator('[data-note-every="1"]').count() === 1,
+   "the standing note is still there after a reload");
+ok(await page.locator("[data-note-id]").count() === 2,
+   "and so is the date's own, side by side in the one column");
 
 console.log("— Today's notes reach the board —");
 await page.getByRole("button", { name: /Push schedule/ }).click();
@@ -165,13 +200,22 @@ await page.waitForTimeout(1500);
 {
   const room = db.all().find((r) => r.state?.schedule);
   const pushed = room?.state?.schedule?.notes ?? [];
-  ok(pushed.length === 1, `the push carries the note (${pushed.length})`);
-  ok(pushed[0]?.time === "9:45-10:45", `as a time range (${pushed[0]?.time})`);
+  ok(pushed.length === 2, `the push carries both of today's notes (${pushed.length})`);
+  ok(pushed[0]?.time === "9:45-10:45", `the date's own, as a time range (${pushed[0]?.time})`);
+  ok(/Staff meeting/.test(pushed[1]?.text ?? ""),
+     "and the standing one for today's weekday, which a board cannot work out for itself");
+  ok(pushed.every((n) => !("every" in n)),
+     "the board is told what happens today, not how it got on the list");
   ok(pushed[0]?.who?.join() === "Dee,Rae",
      "with the adults by NAME — a board has no staff list to look an id up in");
 }
 
 const screen = await ctx.newPage();
+// A wall, not a laptop. The standing note runs the day out to 3pm, and
+// on a short screen the board drops every second line — staff names
+// included — which is the right call there and the wrong one for a
+// test about whether the names travelled.
+await screen.setViewportSize({ width: 1500, height: 1500 });
 screen.on("pageerror", (e) => console.log("PAGEERROR(board):", e.message));
 await screen.goto(`${BASE}#/board?c=${CFG}`);
 await screen.waitForTimeout(2500);
@@ -180,13 +224,76 @@ await screen.waitForTimeout(2500);
   ok(heads.join("|").includes("Notes"), "the board grows a Notes column");
   ok(heads[heads.length - 1] === "Time" && heads[heads.length - 2] === "Notes",
      `sitting after the children and before the right-hand clock (${heads.join(" | ")})`);
-  const cell = screen.locator("[data-note]");
-  ok(await cell.count() === 1, "with the note in it");
-  ok(/Rm 4/.test(await cell.innerText()), "reading what the teacher typed");
-  ok(/Dee/.test(await cell.innerText()), "and naming who is in it");
+  const cells2 = screen.locator("[data-note]");
+  ok(await cells2.count() === 2, "with both of today's notes in it");
+  const all = (await cells2.allInnerTexts()).join(" | ");
+  ok(/Rm 4/.test(all), "reading what the teacher typed");
+  ok(/dee/i.test(all), `and naming who is in it (${all})`);
+  ok(/Staff meeting/.test(all), "and the standing one beside it");
 }
 
+console.log("— Switching a note from one date to every week moves it —");
+await page.locator('[data-note-cell="12"]').click();
+await page.waitForTimeout(400);
+await page.locator("[data-note-text]").fill("Reading buddies");
+await page.locator("[data-note-save]").click();
+await page.waitForTimeout(600);
+ok((await stored())[TODAY].length === 2, "it starts as this date's own");
+await page.locator('[data-note-cell="12"]').click();
+await page.waitForTimeout(400);
+await page.locator('[data-note-every="every"]').click();
+await page.locator("[data-note-save]").click();
+await page.waitForTimeout(600);
+ok((await stored())[TODAY].length === 1,
+   "switching to every week takes it OUT of the date's list");
+ok((await weekly()).wed.length === 2,
+   "and puts it in the weekday's, so it is not drawn twice on the day it was changed");
+await page.locator('[data-note-cell="12"]').click();
+await page.waitForTimeout(400);
+await page.locator("[data-note-remove]").click();
+await page.waitForTimeout(500);
+ok((await weekly()).wed.length === 1, "and Remove takes it off the weekday it moved to");
+
+console.log("— A note on the date wins where the two overlap —");
+await page.locator('[data-note-cell="24"]').click();
+await page.waitForTimeout(400);
+ok(/Every Wednesday/i.test(await page.locator("[data-note-editor]").innerText()),
+   "clicking a standing note opens the standing note");
+await page.locator("[data-note-cancel]").click();
+await page.waitForTimeout(300);
+await page.locator('[data-note-cell="23"]').click();
+await page.waitForTimeout(400);
+await page.locator("[data-note-text]").fill("Meeting moved — gym");
+await page.locator("[data-note-until]").selectOption({ index: 3 });
+await page.locator("[data-note-save]").click();
+await page.waitForTimeout(700);
+{
+  const texts = (await page.locator("[data-note-id]").allInnerTexts()).join(" | ");
+  ok(/Meeting moved/.test(texts), "the date's note is drawn");
+  ok(!/Staff meeting/.test(texts),
+     "and the standing one it covers is not — a note written on one Wednesday is what happens INSTEAD");
+  ok((await weekly()).wed.length === 1,
+     "while the standing note itself is untouched on the weekday");
+}
+await page.locator('[data-note-cell="23"]').click();
+await page.waitForTimeout(400);
+await page.locator("[data-note-remove]").click();
+await page.waitForTimeout(600);
+ok(await page.locator('[data-note-every="1"]').count() === 1,
+   "and it comes back the moment the exception is removed");
+
 console.log("— No notes, no column —");
+await page.evaluate(() => {
+  const p = JSON.parse(localStorage.getItem("lesson-plan-app"));
+  p.state.weekNotes = {};
+  localStorage.setItem("lesson-plan-app", JSON.stringify(p));
+});
+await page.reload();
+await page.waitForTimeout(1500);
+await page.locator('button:text-is("Specific date")').click();
+await page.waitForTimeout(400);
+await page.locator('input[type="date"]').fill(TODAY);
+await page.waitForTimeout(700);
 await page.locator("[data-note-id]").first().click();
 await page.waitForTimeout(400);
 await page.locator("[data-note-remove]").click();

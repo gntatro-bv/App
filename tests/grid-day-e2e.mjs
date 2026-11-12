@@ -3,7 +3,7 @@ const BASE = "http://localhost:4403/App/";
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ FAIL: " + m); } };
 
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const browser = await chromium.launch();
 // Short enough that the grid must be scrolled, as it is on a laptop.
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 700 } });
 const page = await ctx.newPage();

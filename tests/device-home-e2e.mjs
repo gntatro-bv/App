@@ -7,7 +7,7 @@ const CFG = linkParam({ url: HOST, anonKey: "anon", roomId: ROOM });
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ FAIL: " + m); } };
 
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const browser = await chromium.launch();
 
 /**
  * An installed Android app launches at the manifest's start_url — "./",

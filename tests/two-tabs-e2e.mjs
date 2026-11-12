@@ -40,7 +40,7 @@ const state = {
   plans: [], buses: [],
 };
 
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
 fakeSupabase(ctx, { host: HOST });
 await ctx.addInitScript((s) => {

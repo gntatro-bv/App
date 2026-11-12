@@ -8,7 +8,7 @@ const ok = (c, m) => { if (c) { pass++; console.log(`  ✓ ${m}`); } else { fail
 const REAL = ["Avery", "Blake", "Casey", "Devon", "Emery", "Finley",
               "Harper", "Jordan", "Quinn", "Tatro", "Morse",
               "Para 1", "Para 2", "Para 3", "Para 4", "Para 5"];
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1200, height: 1000 } });
 await ctx.route("**/rest/v1/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
 const page = await ctx.newPage();

@@ -78,6 +78,9 @@ export function ScheduleView() {
   const scheduleNotes = usePlanStore((s) => s.scheduleNotes);
   const saveScheduleNote = usePlanStore((s) => s.saveScheduleNote);
   const removeScheduleNote = usePlanStore((s) => s.removeScheduleNote);
+  const weekNotes = usePlanStore((s) => s.weekNotes);
+  const saveWeekNote = usePlanStore((s) => s.saveWeekNote);
+  const removeWeekNote = usePlanStore((s) => s.removeWeekNote);
   const copyScheduleSlot = usePlanStore((s) => s.copyScheduleSlot);
   const moveStudent = usePlanStore((s) => s.moveStudent);
   const copyStudentSchedule = usePlanStore((s) => s.copyStudentSchedule);
@@ -116,6 +119,9 @@ export function ScheduleView() {
   /** The note being written, if any. A new one has an id of its own
    * already, so saving and re-saving it edits rather than piles up. */
   const [noteDraft, setNoteDraft] = useState<ScheduleNote | null>(null);
+  /** Is the note being written a standing one (every week) or this
+   * date's own? On the default week there is only one answer. */
+  const [noteEvery, setNoteEvery] = useState(false);
   const [rangeActivity, setRangeActivity] = useState("");
   const [rangeService, setRangeService] = useState<Service | "">("");
   const [rangeStaffId, setRangeStaffId] = useState("");
@@ -303,21 +309,84 @@ export function ScheduleView() {
   const slotRangeLabel = (from: number, to: number) =>
     `${fmtTime(slotRange(from)[0])}–${fmtTime(slotRange(to)[1])}`;
 
-  // Notes hang off a DATE. On the default week there is nothing to
-  // hang them on, so the column says where they live instead of
-  // offering cells that could not be saved anywhere.
-  const notes = editDate ? (scheduleNotes[editDate] ?? []) : [];
-  /** Slot → the note covering it, and whether this is its first slot. */
-  const noteAt = new Map<number, { note: ScheduleNote; start: boolean }>();
-  for (const n of notes)
-    for (let i = n.from; i <= n.to; i++)
-      noteAt.set(i, { note: n, start: i === n.from });
+  // Two kinds, and the column shows both.
+  //
+  // A note on the DEFAULT WEEK happens every week on that weekday —
+  // the Wednesday staff meeting, the Friday assembly. A note on a DATE
+  // is the exception: this Thursday, not every Thursday.
+  //
+  // The weekday a date falls on is what joins them, so a real Wednesday
+  // shows the standing Wednesday note AND whatever was written on that
+  // date alone.
+  const noteDay: DayKey | null = editDate ? editWeekday : day;
+  const standing = noteDay ? (weekNotes[noteDay] ?? []) : [];
+  const dated = editDate ? (scheduleNotes[editDate] ?? []) : [];
+
+  /**
+   * Slot → the note covering it, whether this is its first slot, and
+   * whether it is the standing one.
+   *
+   * The date's own notes are laid down LAST, so where the two overlap
+   * the date wins. That is the right way round: a note written on one
+   * Wednesday is the teacher saying what happens instead this week,
+   * and a standing note drawn over the top of it would hide the very
+   * thing that was worth writing down.
+   */
+  const noteAt = new Map<
+    number,
+    { note: ScheduleNote; start: boolean; every: boolean }
+  >();
+  const lay = (list: ScheduleNote[], every: boolean) => {
+    for (const n of list)
+      for (let i = n.from; i <= n.to; i++)
+        noteAt.set(i, { note: n, start: i === n.from, every });
+  };
+  lay(standing, true);
+  lay(dated, false);
+  // A standing note the date partly covers must not still claim to
+  // start where it did, or it would draw a merged cell over the top of
+  // the exception. Re-mark the first slot each note still owns.
+  const seen = new Set<string>();
+  for (let i = 0; i < MORSE_SEED.slotTimes.length; i++) {
+    const here = noteAt.get(i);
+    if (!here) continue;
+    noteAt.set(i, { ...here, start: !seen.has(here.note.id) });
+    seen.add(here.note.id);
+  }
+  /** How many slots from `slot` this note still owns, for the rowspan. */
+  const noteSpan = (slot: number, id: string) => {
+    let n = 0;
+    while (noteAt.get(slot + n)?.note.id === id) n++;
+    return Math.max(1, n);
+  };
+
+  /**
+   * Write the note where the "When" buttons say it belongs.
+   *
+   * Switching a note from "this date only" to "every Wednesday" has to
+   * take it OUT of the other list, or the teacher would see it twice
+   * on the date they changed it — once standing, once dated — and
+   * removing one would leave the other behind.
+   */
+  const saveNote = () => {
+    if (!noteDraft || !noteDay) return;
+    const was = noteAt.get(noteDraft.from);
+    const moved = was?.note.id === noteDraft.id && was.every !== noteEvery;
+    if (moved) {
+      if (was.every) removeWeekNote(noteDay, noteDraft.id);
+      else if (editDate) removeScheduleNote(editDate, noteDraft.id);
+    }
+    if (noteEvery) saveWeekNote(noteDay, noteDraft);
+    else if (editDate) saveScheduleNote(editDate, noteDraft);
+    setNoteDraft(null);
+  };
 
   const openNote = (slot: number) => {
-    const here = noteAt.get(slot)?.note;
+    const here = noteAt.get(slot);
     setNoteDraft(
-      here ?? { id: uid(), from: slot, to: slot, text: "", staffIds: [] },
+      here?.note ?? { id: uid(), from: slot, to: slot, text: "", staffIds: [] },
     );
+    setNoteEvery(here ? here.every : !editDate);
   };
 
   /** Name a skipped cell the way the teacher would say it. */
@@ -1359,12 +1428,20 @@ export function ScheduleView() {
         </div>
       )}
 
-      {noteDraft && editDate && (
+      {noteDraft && noteDay && (
         <div
           data-note-editor
-          className="sticky top-0 z-40 mb-3 flex flex-wrap items-center gap-2 rounded border-2 border-amber-400 bg-amber-50 p-2 shadow-lg no-print"
+          className={`sticky top-0 z-40 mb-3 flex flex-wrap items-center gap-2 rounded border-2 p-2 shadow-lg no-print ${
+            noteEvery
+              ? "border-sky-400 bg-sky-50"
+              : "border-amber-400 bg-amber-50"
+          }`}
         >
-          <span className="text-sm font-semibold text-amber-900">
+          <span
+            className={`text-sm font-semibold ${
+              noteEvery ? "text-sky-900" : "text-amber-900"
+            }`}
+          >
             📝 Note · {slotRangeLabel(noteDraft.from, noteDraft.to)}
           </span>
           <input
@@ -1375,18 +1452,15 @@ export function ScheduleView() {
               setNoteDraft({ ...noteDraft, text: e.target.value })
             }
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                saveScheduleNote(editDate, noteDraft);
-                setNoteDraft(null);
-              }
+              if (e.key === "Enter") saveNote();
               if (e.key === "Escape") setNoteDraft(null);
             }}
-            placeholder="IEP meeting, fire drill, visitor…"
+            placeholder="Staff meeting, assembly, IEP meeting…"
             className="w-64 rounded border border-slate-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500"
           />
           {/* Until, not how long: the teacher knows the meeting ends at
               eleven, not that it is three slots. */}
-          <label className="flex items-center gap-1 text-xs font-medium text-amber-900">
+          <label className="flex items-center gap-1 text-xs font-medium text-slate-700">
             until
             <select
               data-note-until
@@ -1405,6 +1479,38 @@ export function ScheduleView() {
               )}
             </select>
           </label>
+          {/* How often, asked only where there are two answers. On the
+              default week every note is a standing one by definition. */}
+          {editDate ? (
+            <div className="flex items-center gap-1">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                When:
+              </span>
+              {(
+                [
+                  [false, `${formatDate(editDate)} only`],
+                  [true, `↻ Every ${dayLabel(noteDay)}`],
+                ] as [boolean, string][]
+              ).map(([v, label]) => (
+                <button
+                  key={String(v)}
+                  data-note-every={v ? "every" : "once"}
+                  onClick={() => setNoteEvery(v)}
+                  className={`rounded border px-2 py-1 text-xs font-medium ${
+                    noteEvery === v
+                      ? "border-slate-900 bg-slate-800 text-white"
+                      : "border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-xs font-medium text-sky-800">
+              ↻ Every {dayLabel(noteDay)}
+            </span>
+          )}
           <PersonMultiChips
             staff={activeStaff}
             value={noteDraft.staffIds ?? []}
@@ -1413,11 +1519,12 @@ export function ScheduleView() {
           <div className="ml-auto flex gap-1.5">
             <button
               data-note-save
-              onClick={() => {
-                saveScheduleNote(editDate, noteDraft);
-                setNoteDraft(null);
-              }}
-              className="rounded bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700"
+              onClick={saveNote}
+              className={`rounded px-3 py-1.5 text-sm font-medium text-white ${
+                noteEvery
+                  ? "bg-sky-700 hover:bg-sky-800"
+                  : "bg-amber-600 hover:bg-amber-700"
+              }`}
             >
               Save
             </button>
@@ -1425,7 +1532,9 @@ export function ScheduleView() {
               <button
                 data-note-remove
                 onClick={() => {
-                  removeScheduleNote(editDate, noteDraft.id);
+                  const was = noteAt.get(noteDraft.from)!;
+                  if (was.every) removeWeekNote(noteDay, noteDraft.id);
+                  else if (editDate) removeScheduleNote(editDate, noteDraft.id);
                   setNoteDraft(null);
                 }}
                 className="rounded border border-rose-300 bg-white px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50"
@@ -1528,7 +1637,7 @@ export function ScheduleView() {
               >
                 Notes
                 <div className="text-[9px] font-normal text-slate-300">
-                  {editDate ? "meetings, visitors" : "per date"}
+                  {editDate ? "↻ every week · this date" : "every week"}
                 </div>
               </th>
             </tr>
@@ -1601,17 +1710,6 @@ export function ScheduleView() {
                     as one merged cell, like a block on the board — a
                     meeting typed into four rows is four meetings. */}
                 {(() => {
-                  if (!editDate)
-                    return slot === 0 ? (
-                      <td
-                        rowSpan={MORSE_SEED.slotTimes.length}
-                        className="border border-slate-500 bg-slate-50 p-2 align-top text-[10px] leading-snug text-slate-500"
-                      >
-                        Notes go on a <b>specific date</b> — a meeting
-                        next Thursday is not every Thursday. Switch above
-                        to write one.
-                      </td>
-                    ) : null;
                   const here = noteAt.get(slot);
                   if (here && !here.start) return null;
                   if (!here)
@@ -1633,16 +1731,39 @@ export function ScheduleView() {
                     <td
                       data-note-cell={slot}
                       data-note-id={here.note.id}
-                      rowSpan={here.note.to - here.note.from + 1}
+                      data-note-every={here.every ? "1" : undefined}
+                      rowSpan={noteSpan(slot, here.note.id)}
                       onClick={() => openNote(slot)}
-                      title={`${slotRangeLabel(here.note.from, here.note.to)} — click to edit`}
-                      className="cursor-pointer border border-amber-500 bg-amber-100 p-1 align-top leading-tight text-amber-950 hover:bg-amber-200"
+                      title={`${slotRangeLabel(here.note.from, here.note.to)} — ${
+                        here.every ? `every ${dayLabel(noteDay!)}` : "this date only"
+                      }. Click to edit.`}
+                      className={`cursor-pointer border p-1 align-top leading-tight ${
+                        here.every
+                          ? "border-sky-400 bg-sky-100 text-sky-950 hover:bg-sky-200"
+                          : "border-amber-500 bg-amber-100 text-amber-950 hover:bg-amber-200"
+                      }`}
                     >
                       <span className="block whitespace-pre-wrap break-words font-medium">
+                        {/* The marker says which kind it is at a glance.
+                            Colour alone would not: on a real Wednesday
+                            the two sit in the same column, and "is this
+                            every week?" is the question you ask. */}
+                        {here.every && (
+                          <span
+                            title={`Every ${dayLabel(noteDay!)}`}
+                            className="mr-0.5 text-[9px]"
+                          >
+                            ↻
+                          </span>
+                        )}
                         {here.note.text}
                       </span>
                       {who.length > 0 && (
-                        <span className="mt-0.5 block text-[9px] font-semibold uppercase tracking-wide text-amber-800">
+                        <span
+                          className={`mt-0.5 block text-[9px] font-semibold uppercase tracking-wide ${
+                            here.every ? "text-sky-800" : "text-amber-800"
+                          }`}
+                        >
                           {who.join(", ")}
                         </span>
                       )}

@@ -34,7 +34,7 @@ const state = {
   plans: [], buses: [],
 };
 
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 1100 } });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));

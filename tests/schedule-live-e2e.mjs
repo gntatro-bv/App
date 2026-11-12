@@ -11,7 +11,7 @@ const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail
  * A block retagged on the Program Schedule, or a child ticked absent on
  * the Data Tracker, has to reach the board without anyone pressing Push.
  */
-const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
 const db = fakeSupabase(ctx, { host: HOST });
 await ctx.clock.install({ time: new Date("2026-09-14T09:30:00") });

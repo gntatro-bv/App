@@ -560,6 +560,28 @@ export function demoState() {
     // Today's exceptions. Notes are per date, so a demo with none on
     // TODAY shows an empty column on the board and an empty one in the
     // editor — the feature demonstrating nothing.
+    // The standing ones: the things that happen every week. A demo
+    // with only dated notes shows half the column.
+    weekNotes: {
+      wed: [
+        {
+          id: "demo-week-1",
+          from: 24,
+          to: 26,
+          text: "Staff meeting",
+          staffIds: [DEMO_STAFF[0].id],
+        },
+      ],
+      fri: [
+        {
+          id: "demo-week-2",
+          from: 2,
+          to: 4,
+          text: "Assembly — whole school",
+          staffIds: [],
+        },
+      ],
+    },
     scheduleNotes: {
       [iso(new Date())]: [
         {

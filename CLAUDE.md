@@ -733,6 +733,31 @@ opens on the period containing today.
   the quarter until a fortnight into it reads as seventeen days. The
   calendar boundary did not make that gap shorter.
 
+## The district report adds its own quarters up
+
+Owed minutes are the number a district asks about at the END of a
+year, and adding four quarters together by hand off four printouts is
+exactly the sum a report should be doing for you. So the period picker
+offers **Whole year** after the parts it is made of.
+
+- **Its ends come from the PARTS, not from `termStart`/`termEnd`.** ESY
+  normally falls outside the term, and a year that stopped at the
+  term's end would quietly drop it — service owed over the summer is
+  still service owed.
+- **It is last in the list and never the default.** It is the sum, not
+  another part, and a teacher opening this in October wants October.
+- **With one period there is no sum to offer**, so the option is not
+  there at all: a calendar with no quarter ends set already has the
+  whole of it on one tab.
+- **The wording follows the period** (`span`): "this quarter", "this
+  ESY session", "this year", and the band says ANNUAL rather than
+  QUARTERLY. Four hard-coded "this quarter"s on a year-long report is
+  the kind of thing that gets read closely by exactly the audience it
+  is wrong for.
+- The parts need not tile the year. Where they leave a gap — data
+  logged over a break between quarters — the year is MORE than their
+  sum, which is the right answer and the reason to have it.
+
 ## The parent report shows the picture, not the paperwork
 
 It is a page that goes home, so it says what a parent came to find out

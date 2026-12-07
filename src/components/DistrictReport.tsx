@@ -48,17 +48,44 @@ export function DistrictReport() {
   const classInfo = usePlanStore((s) => s.classInfo);
   const today = todayISO();
 
-  const quarters = [
+  const parts = [
     ...quartersOf(calendar.termStart, calendar.termEnd, calendar.quarterEnds),
     ...(calendar.esyStart && calendar.esyEnd
       ? [{ label: "ESY", start: calendar.esyStart, end: calendar.esyEnd }]
       : []),
   ];
+  // The whole thing, after the parts it is made of. Owed minutes are
+  // the number a district asks about at the END of a year, and adding
+  // four quarters up by hand off four printouts is exactly the sum a
+  // report should be doing for you — ESY included, since service owed
+  // over the summer is still service owed.
+  //
+  // Its ends come from the parts rather than from termStart/termEnd:
+  // ESY normally falls outside the term, and a year that stopped at
+  // the term's end would quietly drop it.
+  const whole =
+    parts.length > 1
+      ? {
+          label: "Whole year",
+          start: parts.reduce((a, p) => (p.start < a ? p.start : a), parts[0].start),
+          end: parts.reduce((a, p) => (p.end > a ? p.end : a), parts[0].end),
+        }
+      : null;
+  const quarters = whole ? [...parts, whole] : parts;
   const [qi, setQi] = useState(() => {
-    const i = quarters.findIndex((q) => today >= q.start && today <= q.end);
+    // Open on the period containing today, which is never the whole
+    // year: a teacher coming here in October wants October.
+    const i = parts.findIndex((p) => today >= p.start && today <= p.end);
     return i >= 0 ? i : 0;
   });
   const q = quarters[Math.min(qi, quarters.length - 1)];
+  const wholeYear = q.label === "Whole year";
+  /** "this quarter" is wrong on a report covering all of them. */
+  const span = wholeYear
+    ? "this year"
+    : q.label === "ESY"
+      ? "this ESY session"
+      : "this quarter";
   const teacherName = staff.find((s) => s.isTeacher)?.name ?? "";
   const roster = students.filter((s) => !s.archived);
 
@@ -216,7 +243,7 @@ export function DistrictReport() {
           style={{ background: ACCENT }}
         >
           <div className="text-xs font-semibold uppercase tracking-widest opacity-80">
-            Quarterly Impact Report
+            {wholeYear ? "Annual Impact Report" : "Quarterly Impact Report"}
           </div>
           <h1 className="text-2xl font-bold leading-tight">
             INT-R Program{teacherName ? ` · ${teacherName}` : ""}
@@ -258,7 +285,7 @@ export function DistrictReport() {
           </div>
 
           {/* Student progress */}
-          <Section title="Student progress this quarter">
+          <Section title={`Student progress ${span}`}>
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b-2 border-slate-300 text-left text-xs uppercase tracking-wide text-slate-500">
@@ -297,7 +324,7 @@ export function DistrictReport() {
             </table>
             <p className="mt-2 text-xs text-slate-500">
               {agg.dataPoints.toLocaleString()} data points logged across{" "}
-              {agg.goalsTracked} actively-tracked goals this quarter.
+              {agg.goalsTracked} actively-tracked goals {span}.
               {agg.trialA > 0
                 ? ` Where individual trials were tallied, students answered ${agg.trialC} of ${agg.trialA} correctly.`
                 : ""}
@@ -330,7 +357,7 @@ export function DistrictReport() {
               })}
             </div>
             <p className="mt-2 text-sm font-semibold" style={{ color: OWED }}>
-              {fmtMin(agg.svcOwed)} of service owed to students this quarter.
+              {fmtMin(agg.svcOwed)} of service owed to students {span}.
             </p>
           </Section>
 
@@ -395,7 +422,7 @@ export function DistrictReport() {
               />
             </div>
             <p className="mt-2 text-sm font-semibold" style={{ color: OWED }}>
-              {fmtMin(agg.breakOwed)} of duty-free time missed this quarter
+              {fmtMin(agg.breakOwed)} of duty-free time missed {span}
               (covering classroom needs).
             </p>
           </Section>

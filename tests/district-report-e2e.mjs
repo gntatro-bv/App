@@ -4,11 +4,15 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ FAIL: " + m); } };
 
 /**
- * The district report can show the whole year, not only one quarter.
+ * The district report's two choices: how long, and how much of it.
  *
- * Owed minutes are the number a district asks about at the END of a
- * year, and adding four quarters up by hand off four printouts is
- * exactly the sum a report should be doing for you.
+ * The WHOLE YEAR, because owed minutes are the number a district asks
+ * about at the end of one, and adding four quarters up by hand off
+ * four printouts is exactly the sum a report should be doing for you.
+ *
+ * And which SECTIONS print, because progress and owed minutes answer
+ * different questions and go to different rooms — a meeting about one
+ * does not want the other in the hand-out.
  */
 const T = { sped: 0, genEd: 0, genEdNS: 0, speech: 0, ot: 0, pt: 0, extra: 0 };
 const miss = (id, date, min) => ({
@@ -138,6 +142,79 @@ await page.waitForTimeout(1500);
   const list = await periods();
   ok(!list.includes("Whole year"),
      `one period is already the whole of it, so no sum is offered (${list.join(" | ")})`);
+}
+
+console.log("— The sections are ticked on and off —");
+await page.evaluate(() => {
+  const p = JSON.parse(localStorage.getItem("lesson-plan-app"));
+  p.state.calendar.quarterEnds = ["2026-10-30", "2027-01-15", "2027-03-26"];
+  p.state.calendar.esyStart = "2027-06-28";
+  p.state.calendar.esyEnd = "2027-07-24";
+  localStorage.setItem("lesson-plan-app", JSON.stringify(p));
+});
+await page.reload();
+await page.waitForTimeout(1500);
+const secs = () =>
+  page.locator("[data-sec]").evaluateAll((e) => e.map((x) => x.getAttribute("data-sec")));
+const kpis = () => page.locator(".report-card [data-kpi]").allInnerTexts();
+
+{
+  ok((await secs()).join() === "progress,services,duty",
+     `all three are on to begin with (${(await secs()).join(" ")})`);
+  ok((await kpis()).length === 6, "and all six headline numbers show");
+}
+
+console.log("— Just the missed services —");
+await page.uncheck('[data-show="progress"]');
+await page.uncheck('[data-show="duty"]');
+await page.waitForTimeout(500);
+{
+  ok((await secs()).join() === "services", "only the service sections are left");
+  const k = (await kpis()).join(" | ");
+  ok(!/Goals improving/.test(k),
+     `and no headline for a section that is not there (${k})`);
+  ok(!/Duty-free/.test(k), "nor for the other one");
+  ok(/Service min owed/.test(k), "the service numbers stay");
+  ok(/Students served/.test(k), "and so does the roster count, which belongs to neither");
+  const foot = await page.locator(".report-card p").last().innerText();
+  ok(/Service figures/.test(foot) && !/duty-free/i.test(foot),
+     `the closing note promises only what is printed (${foot.replace(/\s+/g, " ")})`);
+}
+
+console.log("— The last one cannot be unticked —");
+ok(await page.locator('[data-show="services"]').isDisabled(),
+   "a report with nothing on it is not a report");
+ok(!(await page.locator('[data-show="progress"]').isDisabled()),
+   "but the others can still be put back");
+
+console.log("— Just the goals and progress —");
+await page.check('[data-show="progress"]');
+await page.waitForTimeout(300);
+await page.uncheck('[data-show="services"]');
+await page.waitForTimeout(500);
+{
+  ok((await secs()).join() === "progress", "only the progress section is left");
+  const k = (await kpis()).join(" | ");
+  ok(/Goals improving/.test(k) && !/Service min owed/.test(k),
+     "and the headline numbers swap over with it");
+  const foot = await page.locator(".report-card p").last().innerText();
+  ok(!/figures reflect documented gaps/.test(foot),
+     "with nothing owed on the page, the note about gaps goes too");
+}
+
+console.log("— The ticks are for the screen, not the paper —");
+{
+  const printed = await page.locator('[data-show="progress"]').evaluate((el) => {
+    const box = el.closest("label");
+    return getComputedStyle(box).display;
+  });
+  ok(printed !== "none", "they show on screen");
+  await page.emulateMedia({ media: "print" });
+  await page.waitForTimeout(200);
+  const onPaper = await page.locator('[data-show="progress"]').evaluate((el) =>
+    getComputedStyle(el.closest("label")).display);
+  ok(onPaper === "none", "and not on the printout, where they would be noise");
+  await page.emulateMedia({ media: "screen" });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -758,6 +758,29 @@ offers **Whole year** after the parts it is made of.
   logged over a break between quarters — the year is MORE than their
   sum, which is the right answer and the reason to have it.
 
+**And three ticks decide what prints**: Goals & progress, Missed
+services, Duty-free time. The halves answer different questions and go
+to different rooms — progress is "the programme is working", owed
+minutes are "here is what the district has to make up" — and the page
+an audience does not need is the page they read first.
+
+- **The headline numbers follow the ticks**, and so does the closing
+  note. "Goals improving" above a report with no progress section is
+  the summary of something that is not there, and a note promising
+  duty-free figures under a page without them is the report describing
+  itself wrongly. Students served stays either way: it belongs to
+  neither section.
+- **The last tick cannot be cleared.** The box is disabled rather than
+  the press ignored, because a report with nothing on it is not a
+  report and finding that out by printing one is not a good way to
+  learn it.
+- **The ticks are `no-print`.** They are how the page was chosen, not
+  part of it, and the suite asserts that under
+  `emulateMedia({ media: "print" })` rather than trusting the class.
+- Not persisted. It is a choice made in the minute before printing,
+  and a remembered one would mean a teacher's next report quietly
+  leaves out a section they had forgotten they turned off.
+
 ## The parent report shows the picture, not the paperwork
 
 It is a page that goes home, so it says what a parent came to find out

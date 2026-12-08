@@ -80,6 +80,21 @@ export function DistrictReport() {
   });
   const q = quarters[Math.min(qi, quarters.length - 1)];
   const wholeYear = q.label === "Whole year";
+  /**
+   * Which sections print.
+   *
+   * The two halves of this report answer different questions and go to
+   * different rooms: progress is "the programme is working", owed
+   * minutes are "here is what the district has to make up". A meeting
+   * about one of them does not want the other in the hand-out, and the
+   * page the audience does not need is the page they read first.
+   */
+  const [show, setShow] = useState({ progress: true, services: true, duty: true });
+  const on = (k: keyof typeof show) => show[k];
+  /** Unticking the last one would print an empty report, so it cannot
+   * be unticked — the box is disabled rather than the press ignored. */
+  const only = (k: keyof typeof show) =>
+    show[k] && Object.values(show).filter(Boolean).length === 1;
   /** "this quarter" is wrong on a report covering all of them. */
   const span = wholeYear
     ? "this year"
@@ -215,7 +230,38 @@ export function DistrictReport() {
         >
           ← Data Tracker
         </a>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              ["progress", "Goals & progress"],
+              ["services", "Missed services"],
+              ["duty", "Duty-free time"],
+            ] as [keyof typeof show, string][]
+          ).map(([k, label]) => (
+            <label
+              key={k}
+              title={
+                only(k)
+                  ? "A report with nothing on it is not a report"
+                  : `Show the ${label.toLowerCase()} section`
+              }
+              className={`flex items-center gap-1.5 rounded border px-2 py-1.5 text-sm no-print ${
+                show[k]
+                  ? "border-indigo-300 bg-indigo-50 font-medium text-indigo-900"
+                  : "border-slate-300 bg-white text-slate-600"
+              }`}
+            >
+              <input
+                type="checkbox"
+                data-show={k}
+                checked={show[k]}
+                disabled={only(k)}
+                onChange={(e) => setShow({ ...show, [k]: e.target.checked })}
+                className="h-4 w-4 accent-indigo-600"
+              />
+              {label}
+            </label>
+          ))}
           <select
             value={qi}
             onChange={(e) => setQi(Number(e.target.value))}
@@ -256,34 +302,49 @@ export function DistrictReport() {
 
         <div className="p-6">
           {/* KPI row */}
+          {/* The headline numbers follow the ticks too. A "Goals
+              improving" box above a report with no progress section in
+              it is the summary of something that is not there. */}
           <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Kpi label="Students served" value={roster.length} />
-            <Kpi
-              label="Data points collected"
-              value={agg.dataPoints.toLocaleString()}
-            />
-            <Kpi
-              label="Goals improving"
-              value={`${agg.goalsImproving}/${agg.goalsTracked}`}
-              tone={GOOD}
-            />
-            <Kpi
-              label="Service sessions missed"
-              value={agg.svcSessions.toLocaleString()}
-              tone={agg.svcSessions > 0 ? OWED : undefined}
-            />
-            <Kpi
-              label="Service min owed"
-              value={agg.svcOwed.toLocaleString()}
-              tone={agg.svcOwed > 0 ? OWED : undefined}
-            />
-            <Kpi
-              label="Duty-free min missed"
-              value={agg.breakOwed.toLocaleString()}
-              tone={agg.breakOwed > 0 ? OWED : undefined}
-            />
+            {on("progress") && (
+              <>
+                <Kpi
+                  label="Data points collected"
+                  value={agg.dataPoints.toLocaleString()}
+                />
+                <Kpi
+                  label="Goals improving"
+                  value={`${agg.goalsImproving}/${agg.goalsTracked}`}
+                  tone={GOOD}
+                />
+              </>
+            )}
+            {on("services") && (
+              <>
+                <Kpi
+                  label="Service sessions missed"
+                  value={agg.svcSessions.toLocaleString()}
+                  tone={agg.svcSessions > 0 ? OWED : undefined}
+                />
+                <Kpi
+                  label="Service min owed"
+                  value={agg.svcOwed.toLocaleString()}
+                  tone={agg.svcOwed > 0 ? OWED : undefined}
+                />
+              </>
+            )}
+            {on("duty") && (
+              <Kpi
+                label="Duty-free min missed"
+                value={agg.breakOwed.toLocaleString()}
+                tone={agg.breakOwed > 0 ? OWED : undefined}
+              />
+            )}
           </div>
 
+          {on("progress") && (
+            <div data-sec="progress">
           {/* Student progress */}
           <Section title={`Student progress ${span}`}>
             <table className="w-full border-collapse text-sm">
@@ -331,6 +392,11 @@ export function DistrictReport() {
             </p>
           </Section>
 
+            </div>
+          )}
+
+          {on("services") && (
+            <div data-sec="services">
           {/* Service delivery */}
           <Section title="Service delivery — minutes owed (make-up)">
             <div className="flex flex-col gap-2">
@@ -401,9 +467,14 @@ export function DistrictReport() {
             </table>
           </Section>
 
+            </div>
+          )}
+
           {/* Duty-free time + footer stay together so the closing note
               never lands alone on a page. */}
           <div style={{ breakInside: "avoid" }}>
+          {on("duty") && (
+          <div data-sec="duty">
           <Section title="Teacher duty-free time (contractual)">
             <div className="grid grid-cols-2 gap-3 text-sm">
               <Stat
@@ -426,11 +497,24 @@ export function DistrictReport() {
               (covering classroom needs).
             </p>
           </Section>
+          </div>
+          )}
 
           <p className="mt-4 border-t border-slate-200 pt-3 text-xs text-slate-500">
             Prepared from daily data collection in the INT-R classroom.
-            Service and duty-free figures reflect documented gaps during{" "}
-            {q.label.toLowerCase()}.
+            {/* Only promise what is actually printed. A note about
+                duty-free figures under a report with none on it is the
+                report describing a page that is not there. */}
+            {(on("services") || on("duty")) && (
+              <>
+                {" "}
+                {[on("services") && "Service", on("duty") && "duty-free"]
+                  .filter(Boolean)
+                  .join(" and ")}{" "}
+                figures reflect documented gaps during{" "}
+                {q.label.toLowerCase()}.
+              </>
+            )}
             {classInfo.trim() ? "" : ""}
           </p>
           </div>
@@ -450,7 +534,7 @@ function Kpi({
   tone?: string;
 }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+    <div data-kpi className="rounded-lg border border-slate-200 bg-slate-50 p-3">
       <div
         className="text-2xl font-bold tabular-nums"
         style={{ color: tone ?? "#0f172a" }}

@@ -383,6 +383,9 @@ console.log("— A WHOLE DAY fits, which is the case this board exists for —")
       return {
         rows: t.querySelectorAll("tbody tr").length,
         overflowY: wrap.scrollHeight - wrap.clientHeight,
+        // The board is not capped, so it grows rather than scrolls:
+        // the PAGE is what runs off the bottom of the wall.
+        page: document.documentElement.scrollHeight - innerHeight,
         overflowX: wrap.scrollWidth - wrap.clientWidth,
         font: parseFloat(getComputedStyle(body).fontSize),
         timeFont: parseFloat(getComputedStyle(t.querySelector("tbody td")).fontSize),
@@ -392,6 +395,7 @@ console.log("— A WHOLE DAY fits, which is the case this board exists for —")
     });
     ok(m.rows === 28, `${w}×${h}: the whole day is on the ladder (${m.rows} rows)`);
     ok(m.overflowY <= 4, `${w}×${h}: and on the screen, not off the bottom (${m.overflowY}px over)`);
+    ok(m.page <= 4, `${w}×${h}: with no page scroll under it either (${m.page}px)`);
     ok(m.overflowX <= 1, `${w}×${h}: with nothing off the side either (${m.overflowX}px)`);
     ok(m.fills > 0.95, `${w}×${h}: filling the height it was given (${m.fills.toFixed(2)})`);
     if (w === 1920) {
@@ -406,6 +410,88 @@ console.log("— A WHOLE DAY fits, which is the case this board exists for —")
     }
     await ctx.close();
   }
+}
+
+console.log("— A big rectangle carries big type; a small one does not —");
+{
+  // The teacher's real day is not uniform: a 15-minute snack sits
+  // beside an hour of Specials. A 15-minute rung is ~33px on a 1080
+  // wall, which pins the board's base size at its 15px floor — and
+  // that floor was then handed to the hour-long block too, which has
+  // four times the room. So an hour of Specials was set in the size a
+  // quarter-hour of snack needs, in a box three quarters empty.
+  const fmt = (m) => {
+    const h = Math.floor(m / 60);
+    return `${h > 12 ? h - 12 : h}:${String(m % 60).padStart(2, "0")}`;
+  };
+  const KIDS = NAMES.slice(0, 9);
+  // 425 minutes exactly: 8:40 to 3:45, every minute painted.
+  const PLAN = [
+    [20, "Arrival"], [30, "Morning Meeting"], [45, "Shared reading"],
+    [15, "Snack"], [60, "Math group"], [30, "Phonics group"],
+    [30, "Lunch"], [15, "Recess"], [60, "Specials"],
+    [45, "IEP Work"], [30, "Science/SS"], [15, "Writing"],
+    [30, "Pack Backpack/Closure"],
+  ];
+  const mixed = {
+    pin: "1234", paras: ["Dana"], pushedAt: new Date().toISOString(),
+    students: KIDS.map((n, i) => ({ id: `m${i}`, name: n, teacher: "Ms. Bell — B2", goals: [] })),
+    schedule: {
+      date: new Date().toISOString().slice(0, 10),
+      blocks: KIDS.flatMap((n, ki) => {
+        let at = 520;
+        return PLAN.map(([len], j) => {
+          const b = {
+            time: `${fmt(at)}–${fmt(at + len)}`, student: n,
+            activity: PLAN[(j + ki) % PLAN.length][1],
+            staff: ["Dana", "Marco"][(j + ki) % 2], service: "INT-R",
+          };
+          at += len;
+          return b;
+        });
+      }),
+      staffColors: { Dana: "#bfdbfe", Marco: "#e9d5ff" },
+    },
+  };
+
+  const { p, ctx } = await openBoard(1920, 1080, mixed);
+  const m = await p.evaluate(() => {
+    const t = document.querySelector("table");
+    const wrap = t.parentElement;
+    const by = {};
+    for (const c of t.querySelectorAll("tbody td[rowspan]")) {
+      if (c.className.includes("tabular") || !c.textContent.trim()) continue;
+      const act = c.querySelector(".font-semibold");
+      (by[+c.getAttribute("rowspan")] ??= []).push(
+        Math.round(parseFloat(getComputedStyle(act).fontSize)));
+    }
+    const fifteens = [...t.querySelectorAll("tbody tr")]
+      .filter((r) => +r.dataset.rowMins === 15)
+      .map((r) => Math.round(r.getBoundingClientRect().height));
+    let spill = 0;
+    for (const c of t.querySelectorAll("tbody td"))
+      if (c.scrollWidth > c.clientWidth + 1) spill++;
+    return {
+      rows: t.querySelectorAll("tbody tr").length,
+      short: Math.max(0, ...(by[1] ?? [0])),
+      long: Math.max(0, ...(by[4] ?? [])),
+      // The REAL fit test. Nothing caps the board's height, so it grows
+      // to hold its contents and its own scrollHeight can never exceed
+      // its clientHeight — the page is what ends up scrolling, and the
+      // page is what a teacher sees run off the bottom of the wall.
+      page: document.documentElement.scrollHeight - innerHeight,
+      rungs: [Math.min(...fifteens), Math.max(...fifteens)],
+      spill,
+    };
+  });
+  ok(m.rows === 28, `the whole mixed day is on the ladder (${m.rows} rows)`);
+  ok(m.long >= m.short * 1.8,
+     `an hour-long block is read from the back of the room (${m.long}px against the quarter-hour's ${m.short}px)`);
+  ok(m.page <= 4, `and the page itself does not scroll (${m.page}px over)`);
+  ok(m.rungs[1] - m.rungs[0] <= 4,
+     `a grown cell still lives inside its rung — every quarter-hour the same thickness (${m.rungs[0]}–${m.rungs[1]}px)`);
+  ok(m.spill === 0, "and no word juts out of its own cell");
+  await ctx.close();
 }
 
 console.log("— The measured correction pulls back on width, not only height —");

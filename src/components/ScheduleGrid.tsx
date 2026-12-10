@@ -125,6 +125,72 @@ function wordCapFor(perCol: number, blocks: { activity: string }[]): number {
 }
 
 /**
+ * How much bigger than the board's base size one cell may get.
+ *
+ * Loose, because `CEILING` is the real guard and the cell's own
+ * rectangle is the one that usually bites first — but not unbounded: a
+ * block has to read as part of the same board as its neighbours.
+ */
+const CELL_GROW = 3;
+
+/**
+ * The type for ONE cell, sized to that cell's own rectangle.
+ *
+ * The rectangles are right — a row's height is its length of time, so a
+ * block spanning an hour is four times the box of one spanning a
+ * quarter. What was wrong is that both got the same type, which left an
+ * hour-long Specials set in the size a 15-minute snack needs and three
+ * quarters of the square empty. The board is read from the back of the
+ * room, so a big box spends its room on big letters.
+ *
+ * Three bounds, smallest wins:
+ *  - the longest UNBREAKABLE word still inside the column (past this a
+ *    word juts out of its own cell);
+ *  - the text, WRAPPED, still inside the cell's own height — including
+ *    the service-and-adult line when that is being shown;
+ *  - `CELL_GROW` x the board's base size.
+ *
+ * It only ever grows. The board's base is the floor, so a cell with no
+ * room to spare is exactly as it was and the measured correction below
+ * still governs the whole table.
+ */
+function cellFontFor(
+  text: string,
+  perCol: number,
+  height: number,
+  base: number,
+  twoLines: boolean,
+  pad: number,
+): number {
+  if (!height || !perCol) return base;
+  let longest = 1;
+  for (const word of text.split(/[\s/\u2013-]+/))
+    if (word.length > longest) longest = word.length;
+  const chars = Math.max(1, text.length);
+  // The cell's padding, the chip's own, and a pixel of border either
+  // side: none of it is available to the letters.
+  const inner = Math.max(8, perCol - pad * 2 - 10);
+  // A tenth of the cell is left unspent. A row's height IS its length
+  // of time, and a cell that outgrows its rung by a pixel drags the row
+  // taller — which makes the ladder lie about the day. Slack here is
+  // cheaper than a correction afterwards.
+  const avail = Math.max(8, (height - pad * 2 - 6) * 0.85);
+  let best = base;
+  const cap = Math.min(CEILING, Math.round(base * CELL_GROW));
+  for (let size = base + 1; size <= cap; size += 1) {
+    // 0.62 rather than 0.58: these labels are set semibold.
+    if (longest * 0.62 * size > inner) break;
+    // Deliberately pessimistic: a wrap lands early far more often than
+    // it lands late.
+    const lines = Math.max(1, Math.ceil((chars * 0.66 * size) / inner));
+    const needed = (lines + (twoLines ? 0.9 : 0)) * size * 1.4;
+    if (needed > avail) break;
+    best = size;
+  }
+  return best;
+}
+
+/**
  * Below this, a column is too narrow to read and fitting stops being a
  * kindness. The board link opens on phones too — someone in the office
  * checking where a child is — and thirteen equal columns on a handset
@@ -303,6 +369,15 @@ export function ScheduleGrid({
   // actually fits and step down if it does not. Shrink only, bounded,
   // and reset whenever the inputs change — a loop that could grow
   // again would oscillate forever between two sizes.
+  //
+  // It governs the BASE only. The per-cell growth below is bounded by
+  // the cell's own rung height instead, and deliberately not by this
+  // loop: a full day overflows because the SHORTEST blocks cannot
+  // carry the base size, which is nothing to do with how much room an
+  // hour-long block has going spare. Spending the growth on that
+  // overflow fixed nothing and cost every long block its type — the
+  // whole of what this is for. The two move together anyway, since the
+  // growth is a multiple of the base.
   const [shrink, setShrink] = useState(0);
   const shape = `${width}|${availHeight}|${rows.length}|${cols.length}`;
   const lastShape = useRef(shape);
@@ -375,6 +450,16 @@ export function ScheduleGrid({
       ? Math.max(0.35, (availHeight - headRoom) / dayMinutes)
       : null;
 
+  /** How tall one cell actually is: the clock, not the content. A
+   *  merged block owns every rung it spans, so it owns their height. */
+  const cellHeight = (ri: number, span: number) => {
+    if (rowPx === null) return 0;
+    let mins = 0;
+    for (let i = ri; i < Math.min(rows.length, ri + span); i += 1)
+      mins += rows[i].to - rows[i].from;
+    return rowPx * mins;
+  };
+
   useLayoutEffect(() => {
     if (!fitting || !availHeight) return;
     const el = wrapRef.current;
@@ -387,7 +472,13 @@ export function ScheduleGrid({
     // the table off the side of the screen, and a board with the last
     // child hidden behind an edge has failed at its only job — so the
     // same measured correction pulls both ways.
-    const tooTall = el.scrollHeight > availHeight + 4;
+    // The board's own height, not its scrollHeight. Nothing caps this
+    // container's height, so it GROWS to hold whatever is in it and
+    // scrollHeight is forever equal to clientHeight — which made this
+    // the dead half of a check whose comment claimed otherwise, and
+    // left the day running off the bottom of the window while the
+    // board reported no overflow at all.
+    const tooTall = el.clientHeight > availHeight + 4;
     const tooWide = el.scrollWidth > el.clientWidth + 1;
     if ((tooTall || tooWide) && shrink < 8) setShrink(shrink + 1);
   }, [fitting, availHeight, shrink, shape]);
@@ -574,6 +665,28 @@ export function ScheduleGrid({
                     >
                       <div className="flex h-full flex-col gap-1">
                         {cell.blocks.map((b, i) => {
+                          // This block's share of the cell: a stacked
+                          // cell splits its height between them.
+                          const share =
+                            cellHeight(ri, cell.span) /
+                            Math.max(1, cell.blocks.length);
+                          const sub =
+                            !!(b.staff || b.service) &&
+                            !out &&
+                            !b.absent &&
+                            showSub;
+                          // Sized to THIS rectangle, not to the board.
+                          const size =
+                            fitting && rowPx !== null
+                              ? cellFontFor(
+                                  b.activity,
+                                  perCol,
+                                  share,
+                                  font.base,
+                                  sub,
+                                  cellPad ?? 0,
+                                )
+                              : font.base;
                           // A child who is out is blacked out across the
                           // day: what they were down for is not what is
                           // happening, and the square should say so.
@@ -605,10 +718,13 @@ export function ScheduleGrid({
                                 className={`font-semibold ${
                                   fitting ? "break-words hyphens-auto" : ""
                                 }`}
+                                style={
+                                  fitting ? { fontSize: size } : undefined
+                                }
                               >
                                 {fitting ? breakable(b.activity) : b.activity}
                               </div>
-                              {(b.staff || b.service) && !out && !b.absent && showSub && (
+                              {sub && (
                                 <div
                                   className={
                                     fitting
@@ -617,7 +733,16 @@ export function ScheduleGrid({
                                           dense ? "text-[9px]" : "text-[10px]"
                                         }`
                                   }
-                                  style={fitting ? { fontSize: font.sub } : undefined}
+                                  style={
+                                    fitting
+                                      ? {
+                                          fontSize: Math.max(
+                                            8,
+                                            Math.round(size * 0.78),
+                                          ),
+                                        }
+                                      : undefined
+                                  }
                                 >
                                   {b.service ? `${b.service} · ` : ""}
                                   {b.staff}
@@ -656,16 +781,36 @@ export function ScheduleGrid({
                       >
                         {cell.blocks.map((b, i) => {
                           const who = noteByText.get(b.activity)?.who ?? [];
+                          // A meeting gets its room spent the same way
+                          // a block does — three quarters of an hour of
+                          // amber with one small line in it reads as an
+                          // empty column from the back of the room.
+                          const sub = who.length > 0 && showSub;
+                          const size =
+                            fitting && rowPx !== null
+                              ? cellFontFor(
+                                  b.activity,
+                                  perCol,
+                                  cellHeight(ri, cell.span) /
+                                    Math.max(1, cell.blocks.length),
+                                  font.base,
+                                  sub,
+                                  cellPad ?? 0,
+                                )
+                              : font.base;
                           return (
                             <div key={i} className="text-center">
                               <div
                                 className={`font-semibold ${
                                   fitting ? "break-words hyphens-auto" : ""
                                 }`}
+                                style={
+                                  fitting ? { fontSize: size } : undefined
+                                }
                               >
                                 {fitting ? breakable(b.activity) : b.activity}
                               </div>
-                              {who.length > 0 && showSub && (
+                              {sub && (
                                 <div
                                   className={
                                     fitting
@@ -675,7 +820,14 @@ export function ScheduleGrid({
                                         }`
                                   }
                                   style={
-                                    fitting ? { fontSize: font.sub } : undefined
+                                    fitting
+                                      ? {
+                                          fontSize: Math.max(
+                                            8,
+                                            Math.round(size * 0.78),
+                                          ),
+                                        }
+                                      : undefined
                                   }
                                 >
                                   {who.join(", ")}

@@ -181,6 +181,40 @@ Two props separate the wall from the phone:
   raising the ceiling to 40 pushed the floor to 24 and boards started
   dropping their service-and-adult line three pixels earlier than they
   had to.
+- **The size is then picked PER CELL, because the rectangles are not
+  the same size** (`cellFontFor`). One size for the whole board is one
+  size for the SHORTEST block on it: a 15-minute rung is ~33px on a
+  1080 wall, which pins the base at its 15px floor — and that floor was
+  then handed to the hour of Specials beside it, which has four times
+  the room. So an hour-long block was set in the type a quarter-hour of
+  snack needs, in a box three quarters empty. Each cell now takes the
+  largest size that fits its own rectangle: the longest unbreakable
+  word inside the column, the wrapped text inside the cell's own rung
+  height, and `CELL_GROW` x the base. It only ever GROWS, so the base
+  stays the floor and a cell with no room to spare is exactly as it
+  was.
+- **A tenth of the cell is left unspent, and the estimate is
+  deliberately pessimistic.** A row's height IS its length of time, and
+  a cell that outgrows its rung by a pixel drags the row taller — which
+  makes the ladder lie about the day. The suite asserts every
+  quarter-hour row stays the same thickness with the growth on.
+- **The growth is bounded by construction, NOT by the measured
+  correction.** Hanging it off the shrink loop was tried and was
+  actively worse: a full day overflows because the shortest blocks
+  cannot carry the base size, which has nothing to do with how much
+  room an hour-long block has going spare, so the loop spent the growth
+  on an overflow it could not fix and every long block lost its type —
+  the whole of what the feature is for. The two move together anyway,
+  since the cap is a multiple of the base.
+- **The correction's height check was DEAD for months.** It compared
+  the board's `scrollHeight` to the budget, but nothing caps that
+  container's height — it grows to hold its contents, so `scrollHeight`
+  is forever equal to `clientHeight` and the test could never be true.
+  Only the width half was ever doing anything. It is `clientHeight` now.
+  The same mistake was in the suite, where `wrap.scrollHeight -
+  wrap.clientHeight` is a quantity that is structurally zero: a day
+  running off the bottom of the wall scrolls the PAGE, so that is what
+  a fit test has to measure.
 - `breakable()` offers a line break after each slash and dash, because
   "Pack Backpack/Closure" is one token to the browser and a narrow
   column split it as "Backpack/Clos ure".

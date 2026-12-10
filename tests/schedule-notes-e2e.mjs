@@ -228,7 +228,18 @@ await screen.waitForTimeout(2500);
   ok(await cells2.count() === 2, "with both of today's notes in it");
   const all = (await cells2.allInnerTexts()).join(" | ");
   ok(/Rm 4/.test(all), "reading what the teacher typed");
-  ok(/dee/i.test(all), `and naming who is in it (${all})`);
+  // A note's adults are a SECOND line, and a long board drops every
+  // second line rather than its size — the right call on a wall, and
+  // one this suite must not pin down. So the question is whether a
+  // note behaves like a block: if blocks are showing their adult, the
+  // note shows its people too. That the names travelled at all is the
+  // push assertion above, which does not depend on the fitting.
+  const subsShown = await screen.evaluate(
+    () => document.querySelectorAll("tbody td .opacity-80").length > 0);
+  ok(!subsShown || /dee/i.test(all),
+     subsShown
+       ? `and naming who is in it (${all})`
+       : "and its people follow the same rule as a block's adult — dropped together on a long day");
   ok(/Staff meeting/.test(all), "and the standing one beside it");
 }
 

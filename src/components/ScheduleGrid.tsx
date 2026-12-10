@@ -17,6 +17,10 @@ import { MORSE_SEED } from "../lib/morseSeed";
  * should look like the same board, just larger, and a rule counting
  * heads would give the wall the laptop's tiny type.
  */
+/** Nothing on this board goes bigger than this, however much room
+ *  there is. Past it the type stops reading as a schedule. */
+const CEILING = 40;
+
 function fontFor(perCol: number): { base: number; sub: number } {
   // Continuous rather than stepped, and with a much higher ceiling: the
   // board is read from across the room, so the type takes all the width
@@ -30,7 +34,7 @@ function fontFor(perCol: number): { base: number; sub: number } {
   const base = Math.max(
     9,
     Math.min(
-      28,
+      CEILING,
       Math.max(Math.round(perCol / 8.5), Math.min(15, Math.round(perCol / 6.6))),
     ),
   );
@@ -84,13 +88,41 @@ function nameSizeFor(perCol: number, cols: string[], base: number): number {
  * whole table wider than the screen and the fit is lost. Roughly three
  * ems plus the padding.
  */
-const TIME_W_MIN = 66;
+const TIME_W_MIN = 48;
 /** "10:00" is five tabular digits plus a colon — about three ems — and
- *  the cell's own padding on both sides. The two ends of the range are
- *  stacked rather than run together, so the dash never has to fit on
- *  the same line. */
+ *  the cell's own padding on both sides. One reading per row, never a
+ *  range, so the dash never has to fit.
+ *
+ *  It is measured from the TIME's own size, not the body's: the clock
+ *  is set smaller, and a column reserving width for type it does not
+ *  use is width taken off the children for nothing. */
 const timeWidthFor = (base: number) =>
-  Math.max(TIME_W_MIN, Math.round(base * 3.1 + base * 0.22 * 2 + 4));
+  Math.max(TIME_W_MIN, Math.round(timeSizeFor(base) * 3.1 + base * 0.22 * 2 + 4));
+
+/** The clock's own size: below the body, never below legible. */
+const timeSizeFor = (base: number) => Math.max(11, Math.round(base * 0.72));
+
+/**
+ * The largest size at which the longest UNBREAKABLE word still fits a
+ * column.
+ *
+ * `fontFor` is deliberately cautious, because wider type wraps onto
+ * more lines and a long day cannot afford them. But a SHORT day has
+ * height going spare, and on a wall the right thing to do with spare
+ * height is spend it on size. The only hard limit then is a word that
+ * cannot break: past this, "Inclusion" juts out of its own cell.
+ *
+ * Measured after `breakable`'s own split points, since a reader — and
+ * the browser — may break "Science/SS" at the slash.
+ */
+function wordCapFor(perCol: number, blocks: { activity: string }[]): number {
+  let longest = 1;
+  for (const b of blocks)
+    for (const word of b.activity.split(/[\s/–-]+/))
+      if (word.length > longest) longest = word.length;
+  // ~0.58em a character in this face, plus the cell's own padding.
+  return Math.floor((perCol - 4) / (longest * 0.58 + 0.44));
+}
 
 /**
  * Below this, a column is too narrow to read and fitting stops being a
@@ -296,15 +328,33 @@ export function ScheduleGrid({
   // is nothing to be gained by pretending otherwise. A long day then
   // scrolls, which is the honest failure: a board nobody can read from
   // their seat has failed at the only job it has.
-  const floor = Math.min(widthBase, Math.max(15, Math.round(widthBase * 0.6)));
+  // Capped at 20, not left to climb with the ceiling. The floor is
+  // about LEGIBILITY — 15px is what this board showed before any
+  // fitting existed — and a wide board refusing to shrink past 24px
+  // does not become more readable, it just drops the service-and-adult
+  // line earlier than it had to.
+  const floor = Math.min(
+    widthBase,
+    Math.max(15, Math.min(20, Math.round(widthBase * 0.6))),
+  );
   const twoLineFont = fontForHeight(availHeight, rows.length, 2);
   const showSub = !fitting || width === 0 || twoLineFont >= floor;
   const heightFont = showSub
     ? twoLineFont
     : fontForHeight(availHeight, rows.length, 1);
+  // Width sets a cautious size; height says whether the board can
+  // afford a bigger one. Where it can — a short day, a big wall — the
+  // type grows past the width curve and simply wraps, bounded by the
+  // longest word still fitting its column. The measured correction
+  // below is what catches an estimate that turned out optimistic, so
+  // being hopeful here is safe and being timid costs legibility.
+  const roomy =
+    fitting && width > 0
+      ? Math.min(heightFont, wordCapFor(perCol, blocks))
+      : 0;
   const wanted =
     fitting && width > 0
-      ? Math.min(widthBase, Math.max(floor, heightFont))
+      ? Math.max(floor, Math.min(CEILING, Math.max(widthBase, roomy)))
       : 13;
   const baseSize = Math.max(
     fitting && width > 0 ? floor : 9,
@@ -330,7 +380,16 @@ export function ScheduleGrid({
     const el = wrapRef.current;
     if (!el) return;
     // 4px of slack: a sub-pixel row is not worth another pass.
-    if (el.scrollHeight > availHeight + 4 && shrink < 8) setShrink(shrink + 1);
+    //
+    // WIDTH as well as height, because the size is now allowed to grow
+    // past what the width curve would have picked when the day is
+    // short enough to afford it. A word too wide for its column pushes
+    // the table off the side of the screen, and a board with the last
+    // child hidden behind an edge has failed at its only job — so the
+    // same measured correction pulls both ways.
+    const tooTall = el.scrollHeight > availHeight + 4;
+    const tooWide = el.scrollWidth > el.clientWidth + 1;
+    if ((tooTall || tooWide) && shrink < 8) setShrink(shrink + 1);
   }, [fitting, availHeight, shrink, shape]);
 
   const halfStart =
@@ -348,6 +407,13 @@ export function ScheduleGrid({
     fitting ? "leading-tight" : "whitespace-nowrap"
   }`;
   const padStyle = cellPad === undefined ? undefined : { padding: cellPad };
+  // The clock is reference, not content. Set below the body size it
+  // can never be what decides a row's height, which leaves the whole
+  // budget to the activities — the thing actually read from the back
+  // of the room. It still has to be legible up close, hence the floor.
+  const timeStyle = fitting
+    ? { ...padStyle, fontSize: timeSizeFor(font.base) }
+    : padStyle;
 
   return (
     <div
@@ -381,7 +447,7 @@ export function ScheduleGrid({
               className={`sticky left-0 z-10 border border-slate-700 bg-slate-800 ${
                 fitting ? "" : pad
               }`}
-              style={padStyle}
+              style={timeStyle}
             >
               Time
             </th>
@@ -431,7 +497,7 @@ export function ScheduleGrid({
                 scrolled off the screen entirely. */}
             <th
               className={`border border-slate-700 ${fitting ? "" : pad}`}
-              style={padStyle}
+              style={timeStyle}
             >
               Time
             </th>
@@ -461,8 +527,13 @@ export function ScheduleGrid({
                     : { height: Math.round(rowPx * (row.to - row.from)) }
                 }
               >
-                <td className={`sticky left-0 z-10 ${timeClass}`} style={padStyle}>
-                  <TimeLabel from={row.from} to={row.to} stacked={fitting} />
+                <td className={`sticky left-0 z-10 ${timeClass}`} style={timeStyle}>
+                  <TimeLabel
+                    from={row.from}
+                    to={row.to}
+                    stacked={fitting}
+                    last={ri === rows.length - 1}
+                  />
                 </td>
                 {cols.map((c) => {
                   const cell = cells.get(c)?.get(ri);
@@ -616,8 +687,13 @@ export function ScheduleGrid({
                       </td>
                     );
                   })()}
-                <td className={timeClass} style={padStyle}>
-                  <TimeLabel from={row.from} to={row.to} stacked={fitting} />
+                <td className={timeClass} style={timeStyle}>
+                  <TimeLabel
+                    from={row.from}
+                    to={row.to}
+                    stacked={fitting}
+                    last={ri === rows.length - 1}
+                  />
                 </td>
               </tr>
             );
@@ -634,14 +710,33 @@ export function ScheduleGrid({
  * dash it needs half as much again, and that width comes straight out
  * of the children's columns.
  */
+/**
+ * The time a row covers.
+ *
+ * On a fitted board it is ONE line — the start — because the row below
+ * starts where this one ends, so a column of start times reads as a
+ * clock without saying anything twice. The last row adds its end,
+ * which is the only one a reader cannot infer.
+ *
+ * This is a height decision, and it was the whole of the board's worst
+ * bug: two stacked clock readings put a floor of two lines under every
+ * row, 28 of them on a full day, and the day ran nearly 300px off the
+ * bottom of a 1080 wall while the body text sat pinned at its 15px
+ * minimum. The time is reference — you read it when hunting for a row,
+ * not from the back of the room — so it must never be the thing that
+ * decides how much room the activities get.
+ */
 function TimeLabel({
   from,
   to,
   stacked,
+  last = false,
 }: {
   from: number;
   to: number;
   stacked: boolean;
+  /** The last row of the day, whose end nothing else states. */
+  last?: boolean;
 }) {
   if (!stacked)
     return (
@@ -652,7 +747,7 @@ function TimeLabel({
   return (
     <>
       <span className="block">{fmtTime(from)}</span>
-      <span className="block opacity-70">{fmtTime(to)}</span>
+      {last && <span className="block opacity-70">{fmtTime(to)}</span>}
     </>
   );
 }

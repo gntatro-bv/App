@@ -338,6 +338,90 @@ console.log("— On a phone it gives up and scrolls, which is the honest answer 
   await ctx.close();
 }
 
+console.log("— A WHOLE DAY fits, which is the case this board exists for —");
+{
+  // 8:40 to 3:45 on the real ladder: 28 rungs, nine children, every
+  // slot painted. This is the teacher's actual board, and it used to
+  // run nearly 300px off the bottom of a 1080 wall with the type
+  // pinned at its 15px floor — because the time column printed TWO
+  // clock readings a row and put a two-line floor under all 28.
+  const fmt = (m) =>
+    `${Math.floor(m / 60) > 12 ? Math.floor(m / 60) - 12 : Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+  const starts = [];
+  for (let i = 0; i < 28; i++) starts.push(i === 0 ? 520 : 540 + (i - 1) * 15);
+  const KIDS = NAMES.slice(0, 9);
+  const ACTS = ["Shared reading", "Phonics group", "IEP Work", "Science/SS",
+                "Math group", "Specials", "Lunch", "Recess", "Writing"];
+  const fullDay = {
+    pin: "1234", paras: ["Dana"], pushedAt: new Date().toISOString(),
+    students: KIDS.map((n, i) => ({ id: `f${i}`, name: n, teacher: "Ms. Bell — B2", goals: [] })),
+    schedule: {
+      date: new Date().toISOString().slice(0, 10),
+      blocks: KIDS.flatMap((n, ki) =>
+        Array.from({ length: 14 }, (_, j) => {
+          const i = j * 2;
+          return {
+            time: `${fmt(starts[i])}–${fmt((starts[Math.min(i + 1, 27)] ?? 1005) + 15)}`,
+            student: n, activity: ACTS[(i + ki) % ACTS.length],
+            staff: ["Dana", "Marco"][(i + ki) % 2], service: "INT-R",
+          };
+        })),
+      staffColors: { Dana: "#bfdbfe", Marco: "#e9d5ff" },
+    },
+  };
+
+  for (const [w, h] of [[1920, 1080], [1366, 768]]) {
+    const { p, ctx } = await openBoard(w, h, fullDay);
+    const m = await p.evaluate(() => {
+      const t = document.querySelector("table");
+      const wrap = t.closest("div");
+      const body = [...t.querySelectorAll("tbody td")]
+        .find((c) => c.textContent.trim() && !c.className.includes("tabular"));
+      const timeCell = t.querySelector("tbody td.tabular-nums, tbody td");
+      const times = [...t.querySelectorAll("tbody tr")].map(
+        (r) => r.firstElementChild.innerText.trim().split("\n").length);
+      return {
+        rows: t.querySelectorAll("tbody tr").length,
+        overflowY: wrap.scrollHeight - wrap.clientHeight,
+        overflowX: wrap.scrollWidth - wrap.clientWidth,
+        font: parseFloat(getComputedStyle(body).fontSize),
+        timeFont: parseFloat(getComputedStyle(t.querySelector("tbody td")).fontSize),
+        timeLines: times,
+        fills: wrap.clientHeight / (innerHeight - wrap.getBoundingClientRect().top),
+      };
+    });
+    ok(m.rows === 28, `${w}×${h}: the whole day is on the ladder (${m.rows} rows)`);
+    ok(m.overflowY <= 4, `${w}×${h}: and on the screen, not off the bottom (${m.overflowY}px over)`);
+    ok(m.overflowX <= 1, `${w}×${h}: with nothing off the side either (${m.overflowX}px)`);
+    ok(m.fills > 0.95, `${w}×${h}: filling the height it was given (${m.fills.toFixed(2)})`);
+    if (w === 1920) {
+      ok(m.font >= 20,
+         `a 1080 wall carries real type for a full day, not the floor (${m.font}px)`);
+      ok(m.timeFont < m.font,
+         `the clock is set below the body (${m.timeFont} vs ${m.font}), so it never decides a row's height`);
+      ok(m.timeLines.slice(0, -1).every((n) => n === 1),
+         "one reading a row — the row below starts where this one ends");
+      ok(m.timeLines[m.timeLines.length - 1] === 2,
+         "except the last, whose end nothing else states");
+    }
+    await ctx.close();
+  }
+}
+
+console.log("— The measured correction pulls back on width, not only height —");
+{
+  // A short day leaves height going spare, so the type is allowed past
+  // what the width curve alone would pick — and then the only thing
+  // stopping it is the measurement. Thirteen children with long labels
+  // is the narrowest this board gets.
+  const { p, ctx } = await openBoard(1920, 1080, bigRoom);
+  const m = await measure(p);
+  ok(m.sideways === 0 && m.page === 0,
+     "even grown into spare height, nothing ends up off the side");
+  ok(m.spill === 0, "and no word juts out of its own cell");
+  await ctx.close();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();
 process.exit(fail ? 1 : 0);

@@ -147,11 +147,40 @@ Two props separate the wall from the phone:
   overflows, the size steps down (6% a pass, bounded, shrink-only, and
   reset whenever the inputs change — a loop that could grow again would
   oscillate between two sizes forever).
-- **The time columns' width follows the type** (`timeWidthFor`), in a
-  second pass, because "10:00" is five unbreakable digits: at 23px it
-  no longer fits 66px and the cell pushes the whole table off the
-  screen. The two ends of the range are stacked rather than joined by a
-  dash, so the column only has to be as wide as one clock reading.
+- **The CLOCK must never decide how tall a row is.** This was the
+  board's worst bug and it hid for months behind a width decision.
+  The time column printed both ends of the range, stacked — two lines
+  — which put a two-line floor under every row. On a full 8:40–3:45
+  day that is 28 rows, so the day ran nearly 300px off the bottom of
+  a 1080 wall WITH the body text pinned at its 15px minimum: the one
+  case the board exists for, both illegible and cut off. Now it
+  prints one reading a row (the row below starts where this one ends;
+  only the last row states its end) and sets it at 0.72× the body,
+  so the budget belongs to the activities. The same day now fits at
+  22px on 1080 and at 15px on a 1366×768 laptop.
+- **The time columns' width follows the CLOCK's type** (`timeWidthFor`
+  → `timeSizeFor`), in a second pass, because "10:00" is five
+  unbreakable digits and a column reserving width for type it does not
+  use is width taken off the children for nothing. The two headers are
+  sized with their column too — "Time" at the body size in a column
+  sized for the clock was one pixel of sideways scroll.
+- **Width sets a cautious size; height says whether a bigger one is
+  affordable.** `fontFor` is deliberately timid because wider type
+  wraps onto more lines, but a SHORT day has height going spare and on
+  a wall the right thing to do with spare height is spend it on size.
+  So the type may grow past the width curve, bounded by `wordCapFor` —
+  the longest UNBREAKABLE word still fitting its column, measured
+  after `breakable`'s own split points.
+- **Which means the measured correction has to pull both ways.** The
+  shrink loop checked height only; letting the type outgrow the width
+  curve made it possible to push the last child off the side, so it
+  now shrinks on `scrollWidth` too. Estimate, then measure, in both
+  directions.
+- **The shrink floor is about legibility, not scale** — 15 to 20px,
+  never climbing with the ceiling. It had been `widthBase * 0.6`, so
+  raising the ceiling to 40 pushed the floor to 24 and boards started
+  dropping their service-and-adult line three pixels earlier than they
+  had to.
 - `breakable()` offers a line break after each slash and dash, because
   "Pack Backpack/Closure" is one token to the browser and a narrow
   column split it as "Backpack/Clos ure".

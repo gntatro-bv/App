@@ -1,0 +1,36 @@
+# Builds the Mac app.
+#
+# It runs here rather than on the teacher's laptop for two reasons: a
+# .dmg can only be built ON macOS (the Linux container this repo is
+# usually worked in cannot do it at all), and a district-managed laptop
+# is the last place to be installing a build toolchain. This way the
+# only thing that ever has to reach the Mac is the finished file.
+#
+# It does not run on every push — the desktop app is released when there
+# is something to release, while the web copy deploys continuously.
+name: Build the Mac app
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # Builds the web bundle with relative paths (APP_BASE=./, set by
+      # the desktop:build script) and wraps it. Unsigned on purpose:
+      # see the note in CLAUDE.md about what that costs on a managed Mac.
+      - run: npm run desktop:pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: INT-R-Data-mac
+          path: release/*.dmg
+          if-no-files-found: error

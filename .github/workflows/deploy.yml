@@ -23,7 +23,11 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      # The desktop shell's toolchain is a ~150MB download that this job
+      # has no use for: it builds the web copy and nothing else.
       - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - run: npm run build
       - uses: actions/configure-pages@v5
         with:

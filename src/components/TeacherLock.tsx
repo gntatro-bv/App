@@ -58,7 +58,9 @@ export function TeacherGate({ children }: { children: React.ReactNode }) {
       <h1 className="mb-1 text-center text-2xl font-bold">🔒 Lesson Planner</h1>
       <p className="mb-4 text-center text-sm text-slate-600">
         {setting
-          ? "Set a passcode for this device. You'll enter it each time the browser reopens."
+          ? // "the app", not "the browser": the same screen now opens in a
+            // desktop window with no browser anywhere in sight.
+            "Set a passcode for this device. You'll enter it each time the app reopens."
           : "Enter your passcode."}
       </p>
       <form onSubmit={submit} className="flex flex-col gap-2">

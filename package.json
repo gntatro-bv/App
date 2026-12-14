@@ -3,12 +3,35 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "desktop:build": "APP_BASE=./ npm run build",
+    "desktop": "npm run desktop:build && electron .",
+    "desktop:pack": "npm run desktop:build && electron-builder --publish never",
     "test": "node tests/scheduleCheck.test.mjs && node tests/literacyQueue.test.mjs && node tests/literacyWords.test.mjs && node tests/assessmentCoverage.test.mjs && node tests/rubrics.test.mjs && node tests/goalExport.test.mjs && node tests/schoolDaysPdf.test.mjs && node tests/sealedSync.test.mjs && node tests/onTask.test.mjs",
     "e2e": "for f in tests/*-e2e.mjs; do echo \"== $f\"; node \"$f\" || exit 1; done"
+  },
+  "build": {
+    "appId": "org.morse.intr-data",
+    "productName": "INT-R Data",
+    "directories": { "output": "release" },
+    "files": ["dist/**", "electron/**", "package.json"],
+    "win": { "target": ["nsis"], "icon": "public/icon-512.png" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["universal"] }],
+      "icon": "public/icon-512.png",
+      "category": "public.app-category.education",
+      "identity": null
+    },
+    "linux": { "target": ["AppImage"], "icon": "public/icon-512.png", "category": "Education" }
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -19,9 +42,11 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
-    "tailwindcss": "^3.4.10",
     "autoprefixer": "^10.4.20",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "postcss": "^8.4.41",
+    "tailwindcss": "^3.4.10",
     "typescript": "^5.5.4",
     "vite": "^5.4.1"
   }

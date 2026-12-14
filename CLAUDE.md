@@ -916,6 +916,65 @@ Two traps that have each cost a debugging session:
   suite about state surviving a reload has to run on a real seeded store,
   not the demo.
 
+## The desktop app, and the two strings that must never change
+
+The same source now ships two ways: the web copy GitHub Pages serves,
+and a Mac app (`electron/main.cjs`, `npm run desktop`). The shell is
+deliberately thin — it opens a window on the built web app and grants
+the renderer no Node at all. Nothing in it knows what a goal or a child
+is.
+
+- **`base` is no longer baked in** (`APP_BASE`, default `/App/`). A
+  GitHub Pages project site is served under the REPO's name, so moving
+  the repo to another account or renaming it means setting this, or
+  every script and stylesheet 404s on a page that still loads. The
+  desktop build passes `./`, because it opens index.html off the disk
+  where a path starting `/` is the root of the FILESYSTEM — absolute
+  paths there are a blank window.
+- **The app is served from `intr://app`, not `file://`.** Every score,
+  goal and schedule is in localStorage and localStorage is keyed by
+  ORIGIN; `file://` has no real origin, and browsers and Electron have
+  each changed their minds about its storage more than once. The scheme
+  is registered standard (so it has an origin) and secure — which also
+  buys WebCrypto, so the AES-256-GCM sealing works exactly as it does on
+  https. Verified in the packaged app, not assumed.
+- **`app.setName("INT-R Data")` pins the data FOLDER.** Electron names
+  it from package.json `name` when run from source and from the packaged
+  productName once installed — two different folders, so without this a
+  teacher's data sits in one while the installed app opens the other,
+  empty. Pinning it was tested by watching exactly that happen.
+- **Those two strings — the scheme and the name — orphan a year of real
+  data if they change.** Neither is a label to tidy up later.
+- **One copy at a time** (`requestSingleInstanceLock`). Two running
+  copies is the "two tabs ate each other's work" bug in a new wrapper:
+  both hold the whole store and write all of it on any change. A second
+  launch raises the window already open.
+- **The backup always asks where to save** (`will-download`). It is one
+  `<a download>` of a JSON blob and the ONLY way a year of data moves
+  between copies — including into a new install. Electron's default is
+  to save it somewhere without saying so, which for this file is
+  indistinguishable from the button not working.
+- **A new install opens EMPTY, and that is not a bug.** The data lives
+  under the web copy's origin; the desktop app is a different origin.
+  Export a backup from the browser, restore it in the app.
+- **The Mac build only runs on a Mac** (`.github/workflows/desktop.yml`,
+  `macos-latest`). electron-builder cannot make a .dmg on Linux, so the
+  container this repo is usually worked in cannot produce one — it was
+  tried, and it fails in macOS-only tooling. Universal binary, because
+  a school Mac may be Intel or Apple Silicon and nobody wants to ask.
+- **It is UNSIGNED** (`identity: null`, explicit so CI does not fail
+  hunting for a certificate). An unsigned app is Gatekeeper's problem on
+  arrival, and on a district-MANAGED Mac it may simply refuse to open.
+  Signing means an Apple Developer account.
+- `ELECTRON_SKIP_BINARY_DOWNLOAD=1` on the Pages job: that job builds
+  the web copy and has no use for a ~150MB toolchain.
+
+**The share links are still the web copy.** A para's phone, the office
+board and a colleague's rubric form open a URL; none of them can open a
+desktop app, so packaging does not take the app off the web — it takes
+the TEACHER's half off it. The hosted copy still has to live somewhere,
+under whichever account is meant to own it.
+
 ## This repo
 
 - Vite + React + TypeScript + Zustand (`persist`, currently version 25)

@@ -135,7 +135,17 @@ Two props separate the wall from the phone:
 - **When a long day cannot afford two lines, the SECOND LINE goes, not
   the size.** The service and the adult are already carried by the
   cell's colour; the activity is what is read from the back of the
-  room. `showSub` decides it.
+  room. `showSub` decides it for the day.
+- **But it goes only from the blocks that cannot hold it.** On the
+  ladder a half-hour block is two rungs tall, and dropping its "INT-R ·
+  Dana" because a quarter hour elsewhere had no room left the teacher
+  with a wall that never said who or where. `subFits` asks each cell
+  separately: its rungs' height against the activity and the line,
+  wrapped and MEASURED in the page's font (a cautious per-character
+  guess dropped the line from "Morning meeting", which fits). It never
+  changes the size, which was chosen for the short blocks and stands.
+  An underestimate would grow a row and set off the shrink loop, which
+  costs every cell its size, so it keeps 4px back.
 - **There is a floor, and below it the board scrolls and says so.**
   Never smaller than 15px — what this board showed before any fitting
   existed — unless the columns are too narrow to carry 15px anyway, in

@@ -145,6 +145,50 @@ function breakable(text: string): string {
   return text.replace(/([/\-])/g, "$1\u200B");
 }
 
+/** One canvas, reused, for measuring text in the board's own font. */
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+
+/** The width of `text` at `size` px in the page's font, or a wide
+ * guess where no canvas is to be had. */
+function textWidth(text: string, size: number, weight: number): number {
+  if (measureCtx === undefined)
+    measureCtx =
+      typeof document === "undefined"
+        ? null
+        : document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return text.length * size * 0.6;
+  const family = getComputedStyle(document.body).fontFamily || "sans-serif";
+  measureCtx.font = `${weight} ${size}px ${family}`;
+  return measureCtx.measureText(text).width;
+}
+
+/**
+ * How many lines `text` takes in a column `width` pixels wide at `size`
+ * px: a greedy wrap on spaces, slashes and dashes (where `breakable`
+ * lets the browser stop), with a word too long for the line split
+ * wherever it runs out. Measured, not guessed — a guess cautious enough
+ * to be safe dropped the line from "Morning meeting", which fits.
+ */
+function linesFor(text: string, width: number, size: number, weight: number): number {
+  let lines = 1;
+  let line = "";
+  for (const word of text.split(/(?<=[\s/\-])/)) {
+    const tried = line + word;
+    if (line && textWidth(tried.trimEnd(), size, weight) > width) {
+      lines++;
+      line = word;
+    } else {
+      line = tried;
+    }
+    const w = textWidth(line.trimEnd(), size, weight);
+    if (w > width) {
+      lines += Math.ceil(w / width) - 1;
+      line = "";
+    }
+  }
+  return lines;
+}
+
 /** The shape the grid needs from a pushed schedule block. */
 export interface GridBlock {
   time: string;
@@ -415,6 +459,40 @@ export function ScheduleGrid({
     ? { ...padStyle, fontSize: timeSizeFor(font.base) }
     : padStyle;
 
+  // A long day drops the second line for the day as a whole, because a
+  // quarter-hour row cannot carry two. But on the ladder a row IS a
+  // length of time, so an hour of Specials is four rows tall and has
+  // the room a quarter hour does not. Each block therefore gets its own
+  // answer: keep the service-and-adult line wherever the block's own
+  // height holds it at the size already chosen. The size is never
+  // touched for it — that decision was made for the short blocks, and
+  // stands.
+  const subFits = (
+    ri: number,
+    span: number,
+    items: { activity: string; sub: string }[],
+  ): boolean => {
+    if (showSub) return true;
+    if (rowPx === null || cellPad === undefined || perCol <= 0) return false;
+    let tall = 0;
+    for (let i = ri; i < ri + span && i < rows.length; i++)
+      tall += Math.round(rowPx * (rows[i].to - rows[i].from));
+    // The cell's padding and border, then the gap between stacked
+    // blocks, then each block's own py-0.5.
+    const each = (tall - 2 * cellPad - 2 - 4 * (items.length - 1)) / items.length - 4;
+    // px-1 on the block, the cell's padding and border.
+    const inner = perCol - 2 * cellPad - 2 - 8;
+    // 4px kept back: a row pushed taller by a rounding error sets off
+    // the shrink loop, and that would cost every cell its size.
+    return items.every(
+      ({ activity, sub }) =>
+        1.25 *
+          (font.base * linesFor(activity, inner, font.base, 600) +
+            font.sub * linesFor(sub, inner, font.sub, 400)) <=
+        each - 4,
+    );
+  };
+
   return (
     <div
       ref={wrapRef}
@@ -573,7 +651,16 @@ export function ScheduleGrid({
                       }`}
                     >
                       <div className="flex h-full flex-col gap-1">
-                        {cell.blocks.map((b, i) => {
+                        {(() => {
+                          const roomy = subFits(
+                            ri,
+                            cell.span,
+                            cell.blocks.map((b) => ({
+                              activity: b.activity,
+                              sub: `${b.service ? `${b.service} · ` : ""}${b.staff ?? ""}`,
+                            })),
+                          );
+                          return cell.blocks.map((b, i) => {
                           // A child who is out is blacked out across the
                           // day: what they were down for is not what is
                           // happening, and the square should say so.
@@ -608,7 +695,7 @@ export function ScheduleGrid({
                               >
                                 {fitting ? breakable(b.activity) : b.activity}
                               </div>
-                              {(b.staff || b.service) && !out && !b.absent && showSub && (
+                              {(b.staff || b.service) && !out && !b.absent && roomy && (
                                 <div
                                   className={
                                     fitting
@@ -625,7 +712,8 @@ export function ScheduleGrid({
                               )}
                             </div>
                           );
-                        })}
+                          });
+                        })()}
                       </div>
                     </td>
                   );
@@ -654,7 +742,16 @@ export function ScheduleGrid({
                           fitting ? "" : dense ? "p-0.5" : "p-1"
                         }`}
                       >
-                        {cell.blocks.map((b, i) => {
+                        {(() => {
+                          const roomy = subFits(
+                            ri,
+                            cell.span,
+                            cell.blocks.map((b) => ({
+                              activity: b.activity,
+                              sub: (noteByText.get(b.activity)?.who ?? []).join(", "),
+                            })),
+                          );
+                          return cell.blocks.map((b, i) => {
                           const who = noteByText.get(b.activity)?.who ?? [];
                           return (
                             <div key={i} className="text-center">
@@ -665,7 +762,7 @@ export function ScheduleGrid({
                               >
                                 {fitting ? breakable(b.activity) : b.activity}
                               </div>
-                              {who.length > 0 && showSub && (
+                              {who.length > 0 && roomy && (
                                 <div
                                   className={
                                     fitting
@@ -683,7 +780,8 @@ export function ScheduleGrid({
                               )}
                             </div>
                           );
-                        })}
+                          });
+                        })()}
                       </td>
                     );
                   })()}

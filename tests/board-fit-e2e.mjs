@@ -422,6 +422,65 @@ console.log("— The measured correction pulls back on width, not only height �
   await ctx.close();
 }
 
+console.log("— A long day drops the second line only where it does not fit —");
+{
+  // The real shape of a day: 8:40–3:45, mostly half-hour blocks, a
+  // first slot of 20 minutes and a last of 15. A 1080 wall cannot give
+  // every quarter hour two lines, so the day as a whole goes to one —
+  // but a half-hour block is two rungs tall and has the room. It keeps
+  // its "INT-R · Dana"; the quarter-hour at the end does not. The type
+  // is sized as before: the line is fitted to the size, never the
+  // other way round.
+  const hm = (m) => `${Math.floor(m / 60) > 12 ? Math.floor(m / 60) - 12 : Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+  const ranges = [];
+  for (let m = 520; m < 945; ) {
+    const e = Math.min(m + (m === 520 ? 20 : 30), 945);
+    ranges.push(`${hm(m)}–${hm(e)}`);
+    m = e;
+  }
+  const ACTS = ["Morning meeting", "Math", "Reading", "Recess", "Specials", "Lunch", "Writing", "Science/SS", "Pack up"];
+  const day = {
+    ...bigRoom,
+    students: bigRoom.students.slice(0, 10),
+    schedule: {
+      ...bigRoom.schedule,
+      blocks: NAMES.slice(0, 10).flatMap((n, ni) =>
+        ranges.map((time, k) => ({
+          time,
+          student: n,
+          activity: ACTS[(ni + k) % ACTS.length],
+          staff: k % 2 ? "Dana" : "Marco",
+          service: k % 2 ? "INT-R" : "Gen Ed",
+        })),
+      ),
+    },
+  };
+  const { p, ctx } = await openBoard(1920, 1080, day);
+  const m = await p.evaluate(() => {
+    const t = document.querySelector("table");
+    const wrap = t.parentElement;
+    const rows = [...t.querySelectorAll("tbody tr")];
+    const last = rows[rows.length - 1];
+    const halfHours = [...t.querySelectorAll("tbody td[rowspan='2']:not([data-note])")];
+    return {
+      rows: rows.length,
+      font: parseFloat(getComputedStyle(t).fontSize),
+      tall: wrap.getBoundingClientRect().bottom - window.innerHeight,
+      sideways: wrap.scrollWidth - wrap.clientWidth,
+      halfHours: halfHours.length,
+      halfWithLine: halfHours.filter((c) => c.querySelector(".opacity-80")).length,
+      lastWithLine: last.querySelectorAll(".opacity-80").length,
+    };
+  });
+  ok(m.rows === 28, `the whole day is on the ladder (${m.rows} rows)`);
+  ok(m.font >= 18, `the activities keep their size (${m.font}px)`);
+  ok(m.halfWithLine >= m.halfHours * 0.8,
+     `the half-hour blocks keep their service and adult (${m.halfWithLine} of ${m.halfHours})`);
+  ok(m.lastWithLine === 0, "the quarter hour at the end does not try to");
+  ok(m.tall <= 4 && m.sideways === 0, `and the day still fits the wall (${Math.round(m.tall)}px past the bottom)`);
+  await ctx.close();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();
 process.exit(fail ? 1 : 0);

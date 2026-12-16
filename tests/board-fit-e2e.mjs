@@ -481,6 +481,56 @@ console.log("— A long day drops the second line only where it does not fit —
   await ctx.close();
 }
 
+console.log("— The names stay at the top when the day scrolls —");
+{
+  // A day too long for the screen scrolls, and a board whose names
+  // have scrolled off the top is a grid of coloured boxes belonging to
+  // nobody. The grid scrolls in its own box so the header can pin to it.
+  const NAMES13 = NAMES;
+  const long = {
+    ...bigRoom,
+    schedule: {
+      ...bigRoom.schedule,
+      blocks: NAMES13.flatMap((n) =>
+        Array.from({ length: 28 }, (_, i) => ({
+          time: `${8 + Math.floor(i / 4)}:${String((i % 4) * 15).padStart(2, "0")}–${8 + Math.floor((i + 1) / 4)}:${String(((i + 1) % 4) * 15).padStart(2, "0")}`,
+          student: n, activity: LONG[i % LONG.length], staff: "Dana", service: "INT-R",
+        })),
+      ),
+    },
+  };
+  const { p, ctx } = await openBoard(1366, 600, long);
+  const m = await p.evaluate(async () => {
+    const wrap = document.querySelector("table").parentElement;
+    const scrolls = wrap.scrollHeight > wrap.clientHeight + 1;
+    wrap.scrollTop = 400;
+    await new Promise((r) => setTimeout(r, 100));
+    const top = wrap.getBoundingClientRect().top;
+    const ths = [...document.querySelectorAll("thead th")];
+    const name = ths[2].getBoundingClientRect();
+    return {
+      scrolls,
+      moved: wrap.scrollTop,
+      page: document.documentElement.scrollHeight - innerHeight,
+      offsets: ths.map((t) => Math.round(t.getBoundingClientRect().top - top)),
+      seen: document.elementFromPoint(name.left + 10, name.top + 8)?.closest("th")?.dataset.colName,
+    };
+  });
+  ok(m.scrolls && m.moved > 300, `the long day scrolls, inside the grid (${m.moved}px)`);
+  ok(m.offsets.every((o) => o <= 2), `every heading is still at the top (${[...new Set(m.offsets)]}px)`);
+  ok(m.seen === NAMES13[1], `and is what is drawn there, over the cells (${m.seen})`);
+  ok(m.page <= 0, "with no second scrollbar on the page");
+  await ctx.close();
+
+  const fits = await openBoard(1920, 1080);
+  const f = await fits.p.evaluate(() => {
+    const wrap = document.querySelector("table").parentElement;
+    return wrap.scrollHeight - wrap.clientHeight;
+  });
+  ok(f <= 0, `a day that fits grows no scrollbar (${f}px over)`);
+  await fits.ctx.close();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();
 process.exit(fail ? 1 : 0);

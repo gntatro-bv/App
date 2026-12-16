@@ -498,7 +498,18 @@ export function ScheduleGrid({
       ref={wrapRef}
       className={`rounded-lg border border-slate-300 bg-white ${
         fitting ? "overflow-x-hidden" : "overflow-x-auto"
-      }`}
+      } ${fit ? "overflow-y-auto" : ""}`}
+      // On the wall the grid scrolls inside its own box, sized to the
+      // screen, so the names row can stay pinned at the top when a long
+      // day runs past the bottom. A box that scrolls only sideways (which
+      // this one has to, to clip or scroll the width) is the thing a
+      // sticky header pins to, and it never moves vertically — so the
+      // header scrolled away with the page.
+      // 6px over the budget: its 2px of border, plus the 4px the shrink
+      // loop forgives before calling a day too tall. Without it a board
+      // that fits grew a scrollbar for two pixels. The budget leaves 10px
+      // under the grid, so this still ends on the screen.
+      style={fit && availHeight ? { maxHeight: availHeight + 6 } : undefined}
     >
       <table
         className={`w-full border-collapse ${
@@ -522,7 +533,7 @@ export function ScheduleGrid({
         <thead>
           <tr className="bg-slate-800 text-white">
             <th
-              className={`sticky left-0 z-10 border border-slate-700 bg-slate-800 ${
+              className={`sticky left-0 ${fit ? "top-0 z-30" : "z-10"} border border-slate-700 bg-slate-800 ${
                 fitting ? "" : pad
               }`}
               style={timeStyle}
@@ -535,7 +546,9 @@ export function ScheduleGrid({
                 data-col-name={c}
                 className={`border border-slate-700 ${fitting ? "" : pad} ${
                   fitting ? "break-words leading-tight" : ""
-                } ${absentNames.has(c) ? "text-slate-400 line-through" : ""}`}
+                } ${fit ? "sticky top-0 z-20 bg-slate-800" : ""} ${
+                  absentNames.has(c) ? "text-slate-400 line-through" : ""
+                }`}
                 // The name is read from across the room, so it is sized
                 // for that rather than inheriting the cells' size.
                 style={
@@ -562,7 +575,7 @@ export function ScheduleGrid({
             ))}
             {hasNotes && (
               <th
-                className={`border border-amber-700 bg-amber-700 ${
+                className={`border border-amber-700 bg-amber-700 ${fit ? "sticky top-0 z-20" : ""} ${
                   fitting ? "" : pad
                 }`}
                 style={padStyle}
@@ -574,7 +587,9 @@ export function ScheduleGrid({
                 is a long way from the last student, and on a phone it has
                 scrolled off the screen entirely. */}
             <th
-              className={`border border-slate-700 ${fitting ? "" : pad}`}
+              className={`border border-slate-700 ${fitting ? "" : pad} ${
+                fit ? "sticky top-0 z-20 bg-slate-800" : ""
+              }`}
               style={timeStyle}
             >
               Time

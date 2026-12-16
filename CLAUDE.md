@@ -198,6 +198,16 @@ Two props separate the wall from the phone:
   opened on phones too, and thirteen equal columns on a handset is
   thirteen slivers. `fit` is what the caller asked for; `fitting` is
   whether it can honestly be done at this width.
+- **The names row stays pinned when the day scrolls.** A sticky header
+  pins to its nearest scrolling box, and the grid's box has to scroll
+  (or clip) sideways — so it never moved vertically and the header went
+  off the top with the page. Under `fit` the box now scrolls in BOTH
+  directions, capped at the measured height, and every heading is
+  `sticky top-0` with its own background. The cap is the budget plus
+  6px (the box's border and the shrink loop's 4px of forgiveness), or a
+  board that fits grew a scrollbar for two pixels; the board page has
+  no bottom padding so the cap still ends on the screen. The phone's
+  "Everyone" tab does not pass `fit` and is untouched.
 - With fixed widths nothing may push a column wider than its share, so
   the cells wrap (`break-words`) and the time columns stop being
   `whitespace-nowrap`.

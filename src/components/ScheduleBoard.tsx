@@ -102,7 +102,7 @@ export function ScheduleBoard() {
     // The chrome above the grid is kept deliberately small: every pixel
     // it takes is a pixel of height the schedule cannot use, and the
     // schedule is the thing being read from the back of the room.
-    <div className="w-full px-2 py-1.5">
+    <div className="w-full px-2 pt-1.5">
       <header className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-base font-bold">
           🗓 Today's Schedule{" "}

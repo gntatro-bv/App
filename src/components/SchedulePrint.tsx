@@ -7,6 +7,7 @@ import {
   serviceLabel,
 } from "../lib/colors";
 import { dayLabel, todayDayKey, todayISO } from "../lib/days";
+import { DAYS, type DayKey, type DaySchedule, type ScheduleCell } from "../types";
 import { MORSE_SEED } from "../lib/morseSeed";
 import {
   dayKeyOf,
@@ -34,37 +35,196 @@ function pageBox(orient: Orient): { w: number; h: number } {
   };
 }
 
+/** One page of the print: a day's grid, laid out at the printable
+ * width and zoomed until it lands on one sheet. */
+interface SheetProps {
+  weekday: DayKey;
+  /** The real date this sheet is for, or null for the default week's
+   * plain weekday. */
+  date: string | null;
+  grid: DaySchedule | undefined;
+  modified: boolean;
+  /** Per-child Specials names for a real date; none on a plain weekday,
+   * which has no rotation to look up. */
+  swapFor?: (studentId: string) => Record<number, string>;
+  orient: Orient;
+  testName: string | null;
+  onFit: (scale: number) => void;
+}
+
 /**
- * One-page printable day schedule (override-aware) with the color key.
- * A real page instead of a mode switch, so "Print today" always lands
- * somewhere visibly printable.
+ * Printable day schedules with the color key: today's (override-aware)
+ * as one page, or the whole default week as five. A real page instead of
+ * a mode switch, so "Print" always lands somewhere visibly printable.
  *
- * Fitting is measured, not guessed: the sheet is laid out at the exact
+ * Fitting is measured, not guessed: each sheet is laid out at the exact
  * width of the printable area, its real height is read off the DOM, and
  * the zoom is whatever makes it land inside one page — key and buses
  * included. A fixed zoom looked right until a roster grew.
  */
-export function SchedulePrint({ date }: { date?: string }) {
-  const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
+export function SchedulePrint({ date, week = false }: { date?: string; week?: boolean }) {
   const schedule = usePlanStore((s) => s.masterSchedule);
   const overrides = usePlanStore((s) => s.scheduleOverrides);
-  const staff = usePlanStore((s) => s.staff);
-  const buses = usePlanStore((s) => s.buses);
   const specialsGrid = usePlanStore((s) => s.specialsGrid);
   const specialsDayByDate = usePlanStore((s) => s.specialsDayByDate);
   const testName = useTestName();
 
-  const day = date ?? todayISO();
-  const weekday = dayKeyOf(day) ?? todayDayKey();
-  // The sheet is for one real date, so Specials can name itself.
-  const rotation = specialsDayByDate[day];
-  const grid = effectiveDaySchedule(schedule, overrides, day) ?? schedule[weekday];
-  const modified = !!overrides[day];
-  const activeStaff = staff.filter((s) => s.active);
-
   const [orient, setOrient] = useState<Orient>(() =>
     localStorage.getItem(ORIENT_KEY) === "portrait" ? "portrait" : "landscape",
   );
+  useEffect(() => {
+    localStorage.setItem(ORIENT_KEY, orient);
+  }, [orient]);
+
+  const sheets: Omit<SheetProps, "orient" | "testName" | "onFit">[] = week
+    ? // The WEEK is the default week — what a test schedule is, and what
+      // the real one is before any day's changes. No dates, so no
+      // one-day overrides and no Specials rotation: "Monday" here means
+      // every Monday.
+      DAYS.map((d) => ({
+        weekday: d.key,
+        date: null,
+        grid: schedule[d.key],
+        modified: false,
+      }))
+    : (() => {
+        const day = date ?? todayISO();
+        const weekday = dayKeyOf(day) ?? todayDayKey();
+        // The sheet is for one real date, so Specials can name itself.
+        const rotation = specialsDayByDate[day];
+        const grid =
+          effectiveDaySchedule(schedule, overrides, day) ?? schedule[weekday];
+        return [
+          {
+            weekday,
+            date: day,
+            grid,
+            modified: !!overrides[day],
+            swapFor:
+              rotation === undefined
+                ? undefined
+                : (id: string) =>
+                    specialsLabels(
+                      (grid?.[id] ?? []) as (ScheduleCell | null)[],
+                      entriesFor(specialsGrid, rotation, id),
+                      rotation === "",
+                    ),
+          },
+        ];
+      })();
+
+  // Every sheet reports its own zoom; the slowest decides when the page
+  // is ready to print and what the header says.
+  const [scales, setScales] = useState<Record<string, number>>({});
+  const fitted = sheets.every((sh) => scales[sh.weekday] > 0);
+  const smallest = fitted
+    ? Math.min(...sheets.map((sh) => scales[sh.weekday]))
+    : 0;
+  const key = week ? "week" : (date ?? todayISO());
+
+  // Don't open the print dialog until every sheet has been fitted, or
+  // the preview shows the unscaled version.
+  useEffect(() => {
+    if (!fitted) return;
+    const t = setTimeout(() => window.print(), 400);
+    return () => clearTimeout(t);
+    // Only on first fit for this page — not every time orientation changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, fitted]);
+
+  return (
+    <div className="mx-auto max-w-[1400px] p-3 print:p-0">
+      {/* Slim margins, and a zoom measured from the real content so the
+          schedule, key, and bus list land on ONE page. */}
+      <style>{`@media print {
+        @page { size: letter ${orient}; margin: ${MARGIN.top}in ${MARGIN.x}in ${MARGIN.bottom}in ${MARGIN.x}in; }
+      }`}</style>
+      <header className="mb-2 flex flex-wrap items-center justify-between gap-2 no-print">
+        <a
+          href="#/schedule"
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
+        >
+          ← Back to editing
+        </a>
+        <div className="flex items-center gap-2">
+          <div className="flex overflow-hidden rounded border border-slate-300">
+            {(
+              [
+                ["landscape", "▭ Landscape"],
+                ["portrait", "▯ Portrait"],
+              ] as [Orient, string][]
+            ).map(([o, label]) => (
+              <button
+                key={o}
+                data-orient={o}
+                onClick={() => setOrient(o)}
+                className={`px-3 py-1.5 text-sm font-medium ${
+                  orient === o
+                    ? "bg-indigo-600 text-white"
+                    : "bg-white text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span data-fit className="text-xs text-slate-500">
+            {week && "5 pages, one a day · "}
+            {smallest
+              ? smallest >= 0.999
+                ? "fits at full size"
+                : `scaled to ${Math.round(smallest * 100)}% to fit one page`
+              : "measuring…"}
+          </span>
+          <button
+            onClick={() => window.print()}
+            className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            🖨 Print
+          </button>
+        </div>
+      </header>
+
+      {sheets.map((sh, i) => (
+        <div
+          key={sh.weekday}
+          data-sheet={sh.weekday}
+          // A fresh sheet of paper for each day after the first, and a
+          // gap between them on screen so the preview reads as pages.
+          className={i > 0 ? "mt-6 print:mt-0" : undefined}
+          style={i > 0 ? { breakBefore: "page" } : undefined}
+        >
+          <Sheet
+            {...sh}
+            orient={orient}
+            testName={testName}
+            onFit={(scale) =>
+              setScales((m) =>
+                m[sh.weekday] === scale ? m : { ...m, [sh.weekday]: scale },
+              )
+            }
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Sheet({
+  weekday,
+  date,
+  grid,
+  modified,
+  swapFor,
+  orient,
+  testName,
+  onFit,
+}: SheetProps) {
+  const students = usePlanStore((s) => s.students).filter((st) => !st.archived);
+  const staff = usePlanStore((s) => s.staff);
+  const buses = usePlanStore((s) => s.buses);
+  const activeStaff = staff.filter((s) => s.active);
+
   const boxRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ scale: number; width: number } | null>(null);
   const box = pageBox(orient);
@@ -102,92 +262,24 @@ export function SchedulePrint({ date }: { date?: string }) {
       }
       el.style.zoom = String(scale);
       setFit({ scale, width });
+      onFit(scale);
     };
     measure();
     // Fonts land after first paint and take every row height with them.
     document.fonts?.ready.then(measure).catch(() => {});
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [orient, day, students.length, buses.length, activeStaff.length, grid, testName]);
-
-  const scale = fit?.scale ?? 0;
-
-  useEffect(() => {
-    localStorage.setItem(ORIENT_KEY, orient);
-  }, [orient]);
-
-  // Don't open the print dialog until the sheet has been fitted, or the
-  // preview shows the unscaled version.
-  useEffect(() => {
-    if (!scale) return;
-    const t = setTimeout(() => window.print(), 400);
-    return () => clearTimeout(t);
-    // Only on first fit for this date — not every time orientation changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day, scale > 0]);
+  }, [orient, date, weekday, students.length, buses.length, activeStaff.length, grid, testName]);
 
   return (
-    <div className="mx-auto max-w-[1400px] p-3 print:p-0">
-      {/* Slim margins, and a zoom measured from the real content so the
-          schedule, key, and bus list land on ONE page. Widening by 1/zoom
-          gets the space back that the zoom takes away — a wider layout
-          never needs more height than the narrower one it was measured
-          at, so the fit still holds. */}
-      <style>{`@media print {
-        @page { size: letter ${orient}; margin: ${MARGIN.top}in ${MARGIN.x}in ${MARGIN.bottom}in ${MARGIN.x}in; }
-      }`}</style>
-      <header className="mb-2 flex flex-wrap items-center justify-between gap-2 no-print">
-        <a
-          href="#/schedule"
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
-        >
-          ← Back to editing
-        </a>
-        <div className="flex items-center gap-2">
-          <div className="flex overflow-hidden rounded border border-slate-300">
-            {(
-              [
-                ["landscape", "▭ Landscape"],
-                ["portrait", "▯ Portrait"],
-              ] as [Orient, string][]
-            ).map(([o, label]) => (
-              <button
-                key={o}
-                data-orient={o}
-                onClick={() => setOrient(o)}
-                className={`px-3 py-1.5 text-sm font-medium ${
-                  orient === o
-                    ? "bg-indigo-600 text-white"
-                    : "bg-white text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <span data-fit className="text-xs text-slate-500">
-            {scale
-              ? scale >= 0.999
-                ? "fits at full size"
-                : `scaled to ${Math.round(scale * 100)}% to fit one page`
-              : "measuring…"}
-          </span>
-          <button
-            onClick={() => window.print()}
-            className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
-          >
-            🖨 Print
-          </button>
-        </div>
-      </header>
-
-      <div
-        ref={boxRef}
-        className="sched-fit"
-        // Same width and zoom on screen as on paper, so what is previewed
-        // is the page — and so the measurement is of the real thing.
-        style={{ width: fit?.width ?? box.w, zoom: fit?.scale ?? 1 }}
-      >
+    <div
+      ref={boxRef}
+      className="sched-fit"
+      // Same width and zoom on screen as on paper, so what is previewed
+      // is the page — and so the measurement is of the real thing.
+      style={{ width: fit?.width ?? box.w, zoom: fit?.scale ?? 1 }}
+    >
       <h1 className="mb-0.5 text-xl font-bold">
         {testName && (
           // Says so on the paper, because a printed test sheet left on a
@@ -196,7 +288,8 @@ export function SchedulePrint({ date }: { date?: string }) {
             🧪 Test — {testName}
           </span>
         )}
-        Program Schedule — {dayLabel(weekday)}, {formatDate(day)}
+        Program Schedule — {dayLabel(weekday)}
+        {date ? `, ${formatDate(date)}` : ""}
         {modified && (
           <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">
             ✎ modified from default
@@ -238,14 +331,7 @@ export function SchedulePrint({ date }: { date?: string }) {
               </td>
               {students.map((st) => {
                 const cell = grid?.[st.id]?.[slot] ?? null;
-                const swap =
-                  rotation === undefined
-                    ? undefined
-                    : specialsLabels(
-                        grid?.[st.id] ?? [],
-                        entriesFor(specialsGrid, rotation, st.id),
-                        rotation === "",
-                      )[slot];
+                const swap = swapFor?.(st.id)[slot];
                 const person = cell?.staffId
                   ? staff.find((x) => x.id === cell.staffId)
                   : undefined;
@@ -320,7 +406,6 @@ export function SchedulePrint({ date }: { date?: string }) {
           ))}
         </div>
       )}
-      </div>
     </div>
   );
 }

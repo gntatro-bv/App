@@ -827,6 +827,14 @@ export function ScheduleView() {
             🖨 Print today
           </a>
           <a
+            href="#/schedule/print-week"
+            data-print-week
+            title="Every day of the default week, Monday to Friday, one page each"
+            className="rounded border border-indigo-600 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+          >
+            🖨 Print week
+          </a>
+          <a
             href="#/student-week"
             title="One student's whole week — times across, days down. Printable for their gen-ed teacher."
             className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"

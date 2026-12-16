@@ -222,6 +222,14 @@ export function ScheduleTestBar() {
             >
               Rename
             </button>
+            <a
+              href="#/schedule/print-week"
+              data-test-print-week
+              title="Every day of this test week, Monday to Friday, one page each — marked TEST on the paper"
+              className="rounded border border-indigo-600 bg-white px-2 py-1 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+            >
+              🖨 Print every day
+            </a>
             <button
               onClick={promote}
               data-test-promote

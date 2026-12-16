@@ -355,6 +355,15 @@ consequences worth remembering:
 Per-date overrides stay with the real schedule — they record days that
 actually happened.
 
+**A test prints as a week.** "🖨 Print every day" on the test bar (and
+"Print week" beside "Print today" for the real one) opens
+`#/schedule/print-week`: Monday to Friday of the default week, a page
+each, every page fitted on its own. Plain weekdays, never dates — a test
+has no dates, so there are no one-day changes or Specials rotation to
+apply, and "Monday" means every Monday. Each sheet carries the TEST
+badge, as the one-day sheet already did. The suite counts pages off a
+real PDF.
+
 **Promoting is undoable, and destroys nothing.** `promoteScenario` keeps
 the week it replaced as a `Replaced …` scenario and records
 `lastPromotion` — the snapshot's id and the promoted test's NAME, which

@@ -531,6 +531,51 @@ console.log("— The names stay at the top when the day scrolls —");
   await fits.ctx.close();
 }
 
+console.log("— The current half hour is a dark band with a line top and bottom —");
+{
+  // Read from across the room, so darker than the phone's and outlined.
+  // The outline sits BEHIND the blocks: on top it struck through their
+  // words, and a struck-through word on this board means absent.
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const p = await ctx.newPage();
+  const at = new Date(); at.setHours(9, 40, 0, 0);
+  await p.clock.install({ time: at });
+  await p.addInitScript(() => sessionStorage.setItem("teacher-lock-skipped", "1"));
+  await p.goto(`${BASE}?demo=1#/board`);
+  await p.clock.runFor(2500);
+  await p.waitForLoadState("load");
+  await p.clock.runFor(2500);
+  await p.waitForSelector("[data-now-band]");
+  const m = await p.evaluate(() => {
+    const band = document.querySelector("[data-now-band]");
+    const lit = [...document.querySelectorAll("tbody tr[data-live]")];
+    const b = band.getBoundingClientRect();
+    const blocks = [...document.querySelectorAll("tbody td:not([data-note]) .rounded")];
+    const crossing = blocks.filter((d) => {
+      const r = d.getBoundingClientRect();
+      return r.top < b.top && r.bottom > b.top;
+    });
+    return {
+      times: lit.map((r) => r.querySelector("td").innerText.trim()),
+      top: Math.round(b.top) - Math.round(lit[0].getBoundingClientRect().top),
+      bottom: Math.round(b.bottom) - Math.round(lit.at(-1).getBoundingClientRect().bottom),
+      fill: getComputedStyle(lit[0]).backgroundColor,
+      line: getComputedStyle(band).borderTopWidth,
+      clockEdge: getComputedStyle(lit[0].querySelector("td")).boxShadow,
+      crossing: crossing.length,
+      above: crossing.every((d) => Number(getComputedStyle(d).zIndex) > Number(getComputedStyle(band).zIndex)),
+      opaque: crossing.every((d) => getComputedStyle(d).backgroundColor !== "rgba(0, 0, 0, 0)"),
+    };
+  });
+  ok(m.times.join() === "9:30,9:45", `the band is 9:30 to 10:00 at 9:40 (${m.times})`);
+  ok(m.fill === "rgb(148, 163, 184)", `darker than the phone's grey (${m.fill})`);
+  ok(m.line === "3px" && m.top === 0 && m.bottom === 0, "a 3px line on its exact top and bottom edges");
+  ok(/inset/.test(m.clockEdge), "the sticky clock carries the line too");
+  ok(m.crossing > 0 && m.above, `the blocks it crosses sit above the line (${m.crossing})`);
+  ok(m.opaque, "and every one of them is opaque, so no word is struck through");
+  await ctx.close();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();
 process.exit(fail ? 1 : 0);

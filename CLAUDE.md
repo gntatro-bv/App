@@ -208,6 +208,17 @@ Two props separate the wall from the phone:
   board that fits grew a scrollbar for two pixels; the board page has
   no bottom padding so the cap still ends on the screen. The phone's
   "Everyone" tab does not pass `fit` and is untouched.
+- **The current half hour is a dark band, outlined top and bottom** —
+  on the wall only (`litFill`, `data-now-band`); the phone keeps its
+  paler grey. The outline is ONE layer over the grid, not cell borders,
+  because a block running through the band is a merged cell from an
+  earlier row and borders would stop at its edges. It sits BEHIND the
+  blocks (band z-0, blocks and notes z-[1], clocks z-10, names z-20):
+  drawn on top it struck through their words, and a struck-through word
+  on this board means absent. So a block with no adult gets a white
+  background on the wall, or the line still runs through it, and the
+  two sticky clocks draw their own edge as an inset shadow (a border in
+  a collapsed table moves every row a pixel).
 - With fixed widths nothing may push a column wider than its share, so
   the cells wrap (`break-words`) and the time columns stop being
   `whitespace-nowrap`.

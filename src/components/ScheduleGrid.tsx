@@ -440,15 +440,15 @@ export function ScheduleGrid({
     Math.floor((now.getHours() * 60 + now.getMinutes()) / 30) * 30;
   const live = (row: { from: number; to: number }) =>
     row.from < halfStart + 30 && row.to > halfStart;
-  // The wall's band is darker than the phone's, and outlined: it is
-  // read from across the room, where a pale wash beside pastel cells
-  // all but disappears.
-  const litFill = fit ? "bg-slate-400" : "bg-slate-300";
+  // A darker band, outlined top and bottom — on the wall, where a pale
+  // wash beside pastel cells all but disappeared from across the room,
+  // and on the para phones, which asked for the same.
+  const litFill = "bg-slate-400";
   const litRows = rows.flatMap((r, i) => (live(r) ? [i] : []));
   // The clocks' share of the outline. An inset shadow rather than a
   // border, which in a collapsed table would move every row by a pixel.
   const nowEdge = (ri: number): React.CSSProperties | undefined => {
-    if (!fit || !litRows.length) return undefined;
+    if (!litRows.length) return undefined;
     const top = ri === litRows[0];
     const bottom = ri === litRows[litRows.length - 1];
     if (!top && !bottom) return undefined;
@@ -473,22 +473,31 @@ export function ScheduleGrid({
   // they are sticky and paint above anything beneath them.
   // Measured off the lit rows after layout, so it follows the ladder,
   // the type and the clock without doing any of their arithmetic.
-  const [band, setBand] = useState<{ top: number; height: number } | null>(null);
+  // The WIDTH is the table's, not the box's: on a phone the table is
+  // wider than the screen and scrolls sideways, and a line as wide as
+  // the box would stop at the first screenful.
+  const [band, setBand] = useState<{ top: number; height: number; width: number } | null>(null);
   useLayoutEffect(() => {
-    if (!fit) return;
     const wrap = wrapRef.current;
     const lit = wrap?.querySelectorAll<HTMLElement>("tbody tr[data-live]");
-    let next: { top: number; height: number } | null = null;
-    if (wrap && lit && lit.length) {
+    const table = wrap?.querySelector("table");
+    let next: { top: number; height: number; width: number } | null = null;
+    if (wrap && table && lit && lit.length) {
       const origin = wrap.getBoundingClientRect().top - wrap.scrollTop + wrap.clientTop;
       const first = lit[0].getBoundingClientRect();
       const last = lit[lit.length - 1].getBoundingClientRect();
       next = {
         top: Math.round(first.top - origin),
         height: Math.round(last.bottom - first.top),
+        width: table.offsetWidth,
       };
     }
-    if (next?.top !== band?.top || next?.height !== band?.height) setBand(next);
+    if (
+      next?.top !== band?.top ||
+      next?.height !== band?.height ||
+      next?.width !== band?.width
+    )
+      setBand(next);
   });
 
   const pad = dense ? "p-1" : "p-1.5";
@@ -548,7 +557,7 @@ export function ScheduleGrid({
       ref={wrapRef}
       className={`rounded-lg border border-slate-300 bg-white ${
         fitting ? "overflow-x-hidden" : "overflow-x-auto"
-      } ${fit ? "relative overflow-y-auto" : ""}`}
+      } relative ${fit ? "overflow-y-auto" : ""}`}
       // On the wall the grid scrolls inside its own box, sized to the
       // screen, so the names row can stay pinned at the top when a long
       // day runs past the bottom. A box that scrolls only sideways (which
@@ -754,7 +763,7 @@ export function ScheduleGrid({
                                 // A block nobody covers has no colour of its
                                 // own; white keeps the band's line and fill
                                 // from running through its words.
-                                fit ? `relative z-[1] ${bg || out ? "" : "bg-white"}` : ""
+                                `relative z-[1] ${bg || out ? "" : "bg-white"}`
                               }`}
                               style={
                                 bg
@@ -812,7 +821,7 @@ export function ScheduleGrid({
                         data-note
                         rowSpan={cell.span}
                         style={padStyle}
-                        className={`border border-amber-300 bg-amber-100 align-middle leading-tight text-amber-950 ${fit ? "relative z-[1]" : ""} ${
+                        className={`border border-amber-300 bg-amber-100 align-middle leading-tight text-amber-950 relative z-[1] ${
                           fitting ? "" : dense ? "p-0.5" : "p-1"
                         }`}
                       >
@@ -860,7 +869,7 @@ export function ScheduleGrid({
                     );
                   })()}
                 <td
-                  className={`${timeClass} ${fit ? "relative z-10" : ""}`}
+                  className={`${timeClass} relative z-10`}
                   style={{ ...timeStyle, ...nowEdge(ri) }}
                 >
                   <TimeLabel
@@ -875,15 +884,15 @@ export function ScheduleGrid({
           })}
         </tbody>
       </table>
-      {fit && band && (
+      {band && (
         <div
           data-now-band
           aria-hidden
           // z-0: above the bare cells and the band's fill, below the
           // blocks and notes (z-[1]), the sticky clocks (z-10) and the
           // sticky names row (z-20).
-          className="pointer-events-none absolute inset-x-0 z-0 border-y-[3px] border-slate-800"
-          style={{ top: band.top, height: band.height }}
+          className="pointer-events-none absolute left-0 z-0 border-y-[3px] border-slate-800"
+          style={{ top: band.top, height: band.height, width: band.width }}
         />
       )}
     </div>
